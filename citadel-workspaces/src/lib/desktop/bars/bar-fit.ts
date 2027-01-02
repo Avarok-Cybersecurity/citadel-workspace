@@ -8,7 +8,9 @@
  * It gives way in this order, each step only when the one before was not enough: fewer names,
  * the search as a glyph, an app's windows together, one suspended box and a count, the VPN's word
  * and the day (both still said to whoever asks), the desktops but the current one, Tidy (it
- * is in the Window menu and the ground's too), and last the windows at the end behind "+n". Nothing is ever cut off or pushed out of the bar.
+ * is in the Window menu and the ground's too), a call's time (the call itself stays), and last
+ * the windows at the end behind "+n". Nothing is ever cut off or pushed out of the bar. A bar
+ * that keeps its search field longer than its names (bar-spec.ts `keeps`) swaps the first two.
  */
 import type { DeskTask } from '../window-types';
 import type { BarFit, NameLevel } from './bar-spec';
@@ -59,6 +61,8 @@ export interface BarLayout {
   readonly allDesks: boolean;
   /** Tidy stands in the bar. */
   readonly tidy: boolean;
+  /** A running call says how long it has run. */
+  readonly callTime: boolean;
   /** A named window's box, px: as wide as the room lets it be, between the bar's least and most. */
   readonly namedWidth: number;
   /** What the bar's content takes, px. */
@@ -67,7 +71,7 @@ export interface BarLayout {
   readonly vpnWidth: number;
 }
 
-interface Shape { readonly names: NameLevel; readonly stacked: boolean; readonly search: 'field' | 'icon'; readonly boxes: number; readonly words: boolean; readonly allDesks: boolean; readonly tidy: boolean }
+interface Shape { readonly names: NameLevel; readonly stacked: boolean; readonly search: 'field' | 'icon'; readonly boxes: number; readonly words: boolean; readonly allDesks: boolean; readonly tidy: boolean; readonly callTime: boolean }
 
 /** Beside a name in its box, beyond the plate: the gap before it and the box's own padding. */
 const NAME_PAD: number = 10;
@@ -98,20 +102,24 @@ function aroundWidth(input: FitInput, shape: Shape): { readonly total: number; r
   const clock: number = fit.clock + (shape.words ? input.clockLetters : input.timeLetters) * fit.letter;
   const vpn: number = input.vpnWord === null ? 0 : fit.vpn + (shape.words ? input.vpnWord.length * fit.letter : 0);
   const desks: number = 2 * fit.deskTool + (shape.allDesks ? input.desks : Math.min(input.desks, 1)) * fit.desk + fit.deskOn;
-  const total: number = fit.pad + fit.start + (input.startWord ? fit.startWord : 0) + (shape.search === 'field' ? fit.findField : fit.findIcon) + (shape.tidy ? fit.tidy : 0) + desks + shape.boxes * fit.box + (input.call ? fit.call : 0) + vpn + clock;
+  const total: number = fit.pad + fit.start + (input.startWord ? fit.startWord : 0) + (shape.search === 'field' ? fit.findField : fit.findIcon) + (shape.tidy ? fit.tidy : 0) + desks + shape.boxes * fit.box + (input.call ? (shape.callTime ? fit.call : fit.callLeast) : 0) + vpn + clock;
   return { total, clock, vpn };
 }
 
 /** The shapes a bar may take, the fullest first. */
-function shapesOf({ fit, suspended, boxesMost }: FitInput): Shape[] {
+function shapesOf({ fit, suspended, boxesMost, widthPx }: FitInput): Shape[] {
   const boxes: number = Math.min(suspended, boxesMost);
   const last: NameLevel = fit.names[fit.names.length - 1];
-  const full = { boxes, words: true, allDesks: true, tidy: true } as const;
-  const open: Shape[] = fit.names.flatMap((names: NameLevel): Shape[] => [{ names, stacked: false, search: 'field', ...full }, { names, stacked: false, search: 'icon', ...full }]);
-  const together: Shape = { names: last, stacked: true, search: 'icon', ...full };
+  const full = { boxes, words: true, allDesks: true, tidy: true, callTime: true } as const;
+  const at = (names: NameLevel, search: 'field' | 'icon'): Shape => ({ names, stacked: false, search, ...full });
+  // Below the width it opens out at, a bar starts from its tightest: it is that bar's look, not a want of room.
+  const open: Shape[] = widthPx < fit.openFrom ? [at(last, 'icon')]
+    : fit.keeps === 'names' ? fit.names.flatMap((names: NameLevel): Shape[] => [at(names, 'field'), at(names, 'icon')])
+    : [...fit.names.map((names: NameLevel): Shape => at(names, 'field')), at(last, 'icon')];
+  const together: Shape = { ...at(last, 'icon'), stacked: true };
   const oneBox: Shape = { ...together, boxes: Math.min(boxes, 1) };
   const bare: Shape = { ...oneBox, words: false, allDesks: false };
-  return [...open, together, oneBox, { ...oneBox, words: false }, bare, { ...bare, tidy: false }];
+  return [...open, together, oneBox, { ...oneBox, words: false }, bare, { ...bare, tidy: false }, { ...bare, tidy: false, callTime: false }];
 }
 
 export function barLayout(input: FitInput): BarLayout {

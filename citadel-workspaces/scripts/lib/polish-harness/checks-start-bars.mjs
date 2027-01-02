@@ -6,6 +6,7 @@ import { forEveryStyle } from './start-bar-styles.mjs';
 import { START_BAR_USE_CHECKS } from './checks-start-bars-use.mjs';
 import { START_BAR_CHOICE_CHECKS } from './checks-start-bars-choice.mjs';
 import { START_BAR_MOVE_CHECKS } from './checks-start-bars-moves.mjs';
+import { START_BAR_EDGE_CHECKS } from './checks-start-bars-edges.mjs';
 
 /**
  * The start bars, in a real browser: every bar in every look (a person chooses the two apart), at
@@ -89,7 +90,7 @@ const SHAPES = [
   { name: 'an icon', selector: 'svg:not(.desk-glyph svg, .desk-mark svg, .desk-brand svg, .desk-zz-box svg, .desk-file svg)', paint: 'ink' },
   { name: 'the call\'s bars', selector: '.sb-wave s', paint: 'ink' },
   { name: 'a window\'s light', selector: '.sb-light s', paint: 'fill' },
-  { name: 'the dot of a window that asks', selector: '.sb-dot', paint: 'fill' },
+  { name: 'the dot of a window that asks', selector: '.sb-dot > b', paint: 'fill' },
   { name: 'the VPN\'s dot', selector: '.sb-vpn-on', paint: 'fill' },
   { name: 'the call', selector: '.sb-call', paint: 'fill' },
   { name: 'the desktop you are on', selector: '.sb-desk[aria-current="true"] > i, .sb-org > i', paint: 'fill' },
@@ -107,11 +108,12 @@ async function everyWordAndShapeReadsAsPainted({ page, url, viewport }) {
     await page.locator('.sb').waitFor();
     await settled(page);
     const { texts, shapes } = await paintedParts(page, '.sb', SHAPES, APP_PICTURES);
-    assert.ok(texts.length >= (phoneOf(viewport) ? 2 : 8), `${told}: only ${texts.length} pieces of text were measured`);
+    // The least any bar writes: the time, the day, a call's time or the VPN's word, the desktops' numbers, the name of the window in front.
+    assert.ok(texts.length >= (phoneOf(viewport) ? 2 : 6), `${told}: only ${texts.length} pieces of text were measured`);
     assert.ok(shapes.length >= (phoneOf(viewport) ? 4 : 12), `${told}: only ${shapes.length} shapes were measured`);
     const low = [...texts.filter((t) => t.ratio < (t.large ? 3 : 4.5)).map((t) => `"${t.name}" ${t.ratio.toFixed(2)}:1`), ...shapes.filter((s) => s.ratio < 3).map((s) => `${s.name} ${s.ratio.toFixed(2)}:1`)];
     assert.deepEqual(low, [], `${told}: what does not read against what is painted under it`);
   }
 }
 
-export const START_BAR_CHECKS = { ...forEveryStyle({ aFullBarFitsAtEveryWidth, aFingerHasFortyFourPixels, everyWordAndShapeReadsAsPainted }), ...START_BAR_USE_CHECKS, ...START_BAR_MOVE_CHECKS, ...START_BAR_CHOICE_CHECKS };
+export const START_BAR_CHECKS = { ...forEveryStyle({ aFullBarFitsAtEveryWidth, aFingerHasFortyFourPixels, everyWordAndShapeReadsAsPainted }), ...START_BAR_USE_CHECKS, ...START_BAR_MOVE_CHECKS, ...START_BAR_EDGE_CHECKS, ...START_BAR_CHOICE_CHECKS };

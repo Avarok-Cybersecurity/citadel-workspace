@@ -7,7 +7,7 @@
  * and the bar's stylesheet (through `fitVars`) read the same numbers, so what was computed is
  * what is drawn.
  */
-export const BAR_IDS = ['baseline'] as const;
+export const BAR_IDS = ['baseline', 'sill', 'islands'] as const;
 export type BarId = (typeof BAR_IDS)[number];
 /** The bar a person who has not chosen gets. */
 export const FIRST_BAR: BarId = 'baseline';
@@ -40,13 +40,19 @@ export interface BarFit {
   readonly between: number;
   /** The levels this bar may show, the fullest first. */
   readonly names: readonly NameLevel[];
+  /** The desktop's width from which the bar opens out: below it only its tightest names stand and the search is a glyph, whatever room there is. Infinity: it never does. */
+  readonly openFrom: number;
+  /** What it holds on to longer as room runs out: the windows' names, or the search as a field. */
+  readonly keeps: 'names' | 'search';
   /** A desktop's marker, what the current one adds, and one of the two tools beside them (the organisation, a new desktop). */
   readonly desk: number;
   readonly deskOn: number;
   readonly deskTool: number;
   /** One suspended box with its gap. */
   readonly box: number;
+  /** A running call with its time, and without. */
   readonly call: number;
+  readonly callLeast: number;
   /** The VPN's shield alone, and what a word beside it adds per character. */
   readonly vpn: number;
   readonly letter: number;
@@ -56,6 +62,12 @@ export interface BarFit {
 
 /** The room a bar takes from the windows, px from the foot: at rest, and while the window in front fills the screen. */
 export interface BarRoom { readonly rest: number; readonly filled: number }
+
+/**
+ * A bar on a phone: the row's height, the most it stands in from the screen's sides (both together; less where the row needs the room), and
+ * what of the foot the ground shows through under it (0 where the row stands under the stage, its whole reach where it floats or has round corners).
+ */
+export interface BarPhone { readonly height: number; readonly inset: number; readonly under: number }
 
 /** The bar in miniature, for where it is chosen: how much of the width it takes, how many pieces, whether it stands off the edge, and how tall. */
 export interface BarSketch { readonly span: 'full' | 'content'; readonly pieces: 1 | 3; readonly floats: boolean; readonly height: number; readonly ink: 'look' | 'black' }
@@ -68,12 +80,13 @@ export interface BarSpec {
   readonly fit: BarFit;
   readonly room: BarRoom;
   readonly sketch: BarSketch;
-  /** On a phone it is one row of this height. */
-  readonly phoneHeight: number;
+  readonly phone: BarPhone;
 }
 
 /** A finger's reach, px: what a control is at least, both ways, where the pointer is a finger. */
 export const FINGER: number = 44;
+/** Between two suspended boxes, px: a box's measure (`box`) is the box and this gap. */
+export const BOX_GAP: number = 3;
 
 /**
  * The same bar under a finger: every control at least a finger wide. Nothing else changes, so its
@@ -82,7 +95,7 @@ export const FINGER: number = 44;
  */
 export function forFingers(fit: BarFit): BarFit {
   const reach = (px: number): number => Math.max(px, FINGER);
-  return { ...fit, start: reach(fit.start), findIcon: reach(fit.findIcon), tidy: reach(fit.tidy), plate: reach(fit.plate), desk: reach(fit.desk), deskTool: reach(fit.deskTool), box: reach(fit.box), vpn: reach(fit.vpn) };
+  return { ...fit, start: reach(fit.start), findIcon: reach(fit.findIcon), tidy: reach(fit.tidy), plate: reach(fit.plate), desk: reach(fit.desk), deskTool: reach(fit.deskTool), box: Math.max(fit.box, FINGER + BOX_GAP), vpn: reach(fit.vpn) };
 }
 
 /** A bar's measures as the custom properties its stylesheet reads. */
@@ -90,6 +103,6 @@ export function fitVars(fit: BarFit): Record<string, string> {
   return {
     '--sb-start': `${fit.start}px`, '--sb-find': `${fit.findField}px`, '--sb-find-icon': `${fit.findIcon}px`, '--sb-tidy': `${fit.tidy}px`,
     '--sb-plate': `${fit.plate}px`, '--sb-count': `${fit.count}px`, '--sb-between': `${fit.between}px`,
-    '--sb-desk': `${fit.desk}px`, '--sb-tool': `${fit.deskTool}px`, '--sb-desk-on': `${fit.desk + fit.deskOn}px`, '--sb-box': `${fit.box}px`, '--sb-call': `${fit.call}px`, '--sb-vpn': `${fit.vpn}px`,
+    '--sb-desk': `${fit.desk}px`, '--sb-tool': `${fit.deskTool}px`, '--sb-desk-on': `${fit.desk + fit.deskOn}px`, '--sb-box': `${fit.box}px`, '--sb-box-gap': `${BOX_GAP}px`, '--sb-call': `${fit.call}px`, '--sb-call-least': `${fit.callLeast}px`, '--sb-vpn': `${fit.vpn}px`,
   };
 }

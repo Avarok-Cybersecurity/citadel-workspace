@@ -42,7 +42,8 @@ export function PhoneDesk({ shell }: { shell: DeskShellProps }): JSX.Element {
   const front: DeskWindow | null = frontWindow(state.windows);
   const home = (): void => windows.filter((w: DeskWindow): boolean => !w.minimised).forEach((w: DeskWindow): void => dispatch({ kind: 'minimise', id: w.id }));
   const root: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  // On a phone the bar stands under the windows, in the flow: it keeps nothing of their room.
+  // On a phone the bar stands under the windows, in the flow: it keeps nothing of their room. Where a bar floats or has
+  // round corners the ground runs on under it (`phone.under`, structure.css), and the windows still end above it.
   useMeasuredArea(root, onArea, 0);
   const barSpec: BarSpec = shell.startBar.bar?.spec ?? BUILT_IN_BARS[shell.startBar.chosen];
   const chrome: DeskChromeProps = { ...shell, org };
@@ -51,7 +52,7 @@ export function PhoneDesk({ shell }: { shell: DeskShellProps }): JSX.Element {
   const Foot: StartBar['Foot'] | null = shell.startBar.bar?.Foot ?? null;
   const lookIn: ReturnType<typeof lookRoot> = lookRoot(useLook());
   return (
-    <div ref={root} {...lookIn} className="desk flex h-full min-h-0 w-full flex-col overflow-hidden" data-testid="desk-phone" style={{ ...lookIn.style, '--desk-keep': '0px' } as CSSProperties}>
+    <div ref={root} {...lookIn} className="desk flex h-full min-h-0 w-full flex-col overflow-hidden" data-testid="desk-phone" style={{ ...lookIn.style, '--desk-keep': '0px', '--desk-under': `${barSpec.phone.under}px` } as CSSProperties}>
       <PhoneBar {...shell} org={org} over={root} onHome={home} />
       <div ref={stage} className="desk-stage relative min-h-0 flex-1 overflow-hidden">
         <div className="desk-ground" hidden={front !== null}>

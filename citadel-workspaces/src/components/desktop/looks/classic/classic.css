@@ -107,7 +107,7 @@
   --sb-desk-on-bg: var(--desk-ink); --sb-desk-on-ink: hsl(var(--primary));
   --sb-go: color-mix(in oklab, hsl(var(--success)) 38%, var(--desk-ink)); --sb-go-bg: var(--sb-go); --sb-go-ink: color-mix(in oklab, var(--sb-flat) 30%, hsl(var(--desk-shade)));
   --sb-amber: color-mix(in oklab, hsl(var(--warning)) 42%, var(--desk-ink)); --sb-stop: color-mix(in oklab, hsl(var(--destructive)) 30%, var(--desk-ink));
-  --sb-ring: var(--desk-ink); --sb-shade: color-mix(in oklab, hsl(var(--desk-shade)) 55%, transparent); --sb-ease: cubic-bezier(0.2, 0.8, 0.2, 1); --sb-away: 0.55; --sb-asleep: 0.85;
+  --sb-ring: var(--desk-ink); --sb-shade: color-mix(in oklab, hsl(var(--desk-shade)) 55%, transparent); --sb-ease: cubic-bezier(0.2, 0.8, 0.2, 1); --sb-away: 0.9; --sb-asleep: 0.85;
   --sb-lift: 0 14px 34px -14px color-mix(in oklab, hsl(var(--desk-shade)) 60%, transparent), inset 0 1px 0 color-mix(in oklab, var(--desk-ink) 22%, transparent);
 }
 /* This bar is dark in both schemes, and the light scheme's green is a dark one: mixed with white it turns grey. Where the

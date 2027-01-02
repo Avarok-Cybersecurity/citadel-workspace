@@ -72,7 +72,9 @@
 /* With no name beside it the count stands against its plate: the pair reads as one thing, apart from the next. */
 .sb-win[data-many='true']:not([data-named='true']) { gap: 3px; }
 .sb-win:not([data-named='true']) > .sb-count { margin-left: 0; }
-.sb-dot { position: absolute; left: 24px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--sb-go); box-shadow: 0 0 0 2px var(--sb-flat); }
+/* The dot stands on a disc of the bar's own surface, so it reads whatever plate is under it. */
+.sb-dot { position: absolute; left: 22px; top: 1px; width: 13px; height: 13px; padding: 2px; border-radius: 50%; background: var(--sb-flat); }
+.sb-dot > b { display: block; width: 9px; height: 9px; border-radius: 50%; background: var(--sb-go); }
 /* A list that is open names its windows itself. */
 .sb .sb-win[aria-expanded='true'] > .sb-tip { opacity: 0; }
 /* What changed place (use-slides.ts) starts from where it stood and comes to where it stands: transform and opacity only. */
@@ -87,7 +89,7 @@
 @keyframes sb-came { from { transform: translateX(var(--sb-from)); opacity: 0.45; } }
 @keyframes sb-appear { from { opacity: 0; } }
 /* Behind "+n" there is no plate for the dot to sit on: it stands at the box's corner. */
-.sb-count[data-more='true'] ~ .sb-dot { left: auto; right: 5px; }
+.sb-count[data-more='true'] ~ .sb-dot { left: auto; right: 3px; }
 .sb-light { position: absolute; left: 0; right: 0; bottom: var(--sb-light-at); display: flex; justify-content: center; gap: 2px; height: 3px; pointer-events: none; }
 .sb-light s { width: 10px; height: 3px; border-radius: 2px; background: var(--sb-quiet); }
 .sb-light s[data-standing='front'] { width: 24px; background: var(--sb-light); box-shadow: 0 0 10px color-mix(in oklab, var(--sb-light) 70%, transparent); }
@@ -112,6 +114,7 @@
 /* a running call: the one place the bar is green. The VPN: a shield that says its state in a shape and a word */
 .sb-call { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; width: calc(var(--sb-call) - 6px); height: 28px; border-radius: 14px; background: var(--sb-go-bg); color: var(--sb-go-ink); font-size: 12px; font-weight: 700; }
 .sb .sb-call { color: var(--sb-go-ink); }
+.sb-call[data-time='false'] { width: calc(var(--sb-call-least) - 6px); }
 .sb-wave { display: flex; align-items: center; gap: 2px; height: 12px; }
 .sb-wave s { width: 2px; height: 12px; border-radius: 1px; background: currentColor; transform: scaleY(0.7); }
 .sb-vpn { width: var(--sb-vpn); padding: 0; font-size: 12px; font-weight: 650; white-space: nowrap; }
@@ -126,8 +129,8 @@
 .sb-clock span { color: var(--sb-quiet); font-size: 11px; }
 
 /* suspended (looks/shell/suspended): stopped and kept. Grey, a quarter of a window's box, against the clock, with the mark of a pause */
-.sb .desk-zz { --zz-ring: transparent; --zz-wash: var(--sb-well); --zz-wash-on: var(--sb-hover); gap: 3px; }
-.desk .sb .desk-zz-box { width: calc(var(--sb-box) - 3px); height: var(--sb-h); color: var(--sb-ink); box-shadow: none; }
+.sb .desk-zz { --zz-ring: transparent; --zz-wash: var(--sb-well); --zz-wash-on: var(--sb-hover); gap: var(--sb-box-gap); }
+.desk .sb .desk-zz-box { width: calc(var(--sb-box) - var(--sb-box-gap)); height: var(--sb-h); color: var(--sb-ink); box-shadow: none; }
 .sb .desk-zz-box > * { width: 20px !important; height: 20px !important; opacity: var(--sb-asleep); }
 .sb .desk-zz-box[aria-haspopup]::before { content: ''; position: absolute; right: 6px; bottom: 6px; width: 2px; height: 6px; border-radius: 1px; background: currentColor; box-shadow: -3.5px 0 0 currentColor; }
 .sb .desk-zz-box[data-testid='desk-suspended-more']::before { content: none; }
@@ -176,7 +179,7 @@
 .sb-plates > :nth-child(1) { z-index: 3; } .sb-plates > :nth-child(2) { z-index: 2; } .sb-plates > :nth-child(3) { z-index: 1; }
 .sb-plates > * { position: relative; box-shadow: 0 0 0 1.5px var(--sb-flat); }
 .sb[data-phone='true'] .sb-count { width: var(--sb-count); min-width: 0; margin: 0; padding: 0; background: none; font-size: 13px; }
-.sb[data-phone='true'] .sb-dot { left: auto; right: 4px; top: 4px; }
+.sb[data-phone='true'] .sb-dot { left: auto; right: 2px; top: 2px; }
 .sb[data-phone='true'] .sb-org { gap: 6px; padding: 0 7px; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .sb[data-phone='true'] .sb-org > i { display: flex; align-items: center; justify-content: center; width: 30px; height: 20px; border-radius: 6px; background: var(--sb-desk-on-bg); color: var(--sb-desk-on-ink); font-size: 12px; font-weight: 750; }
 .sb[data-phone='true'] .sb-org > span { color: var(--sb-quiet); }

@@ -118,7 +118,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
 
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- F6 from whichever window has the keyboard moves it to the next: the windows are the controls, this only hears the key on its way up
-    <div {...lookIn} ref={root} tabIndex={-1} className="desk relative flex h-full min-h-0 w-full flex-col overflow-hidden outline-none" data-testid="desk" style={{ ...lookIn.style, '--desk-keep': `${model.keep}px` } as CSSProperties} onKeyDown={onKey}>
+    <div {...lookIn} ref={root} tabIndex={-1} className="desk relative flex h-full min-h-0 w-full flex-col overflow-hidden outline-none" data-testid="desk" style={{ ...lookIn.style, '--desk-keep': `${model.keep}px`, '--desk-under': '0px' } as CSSProperties} onKeyDown={onKey}>
       {/* Behind everything, bars included: a look's drawing runs from edge to edge, and the bars stand on it. */}
       {look.Backdrop !== null && <look.Backdrop />}
       <DeskBar {...chrome} atDesk={atDesk} over={stageBox} />

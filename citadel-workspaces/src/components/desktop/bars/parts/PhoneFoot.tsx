@@ -33,7 +33,7 @@ export function PhoneFoot({ shell, model, spec, hands }: StartBarProps): JSX.Ele
   const windows: BarWindow[] = model.windows.filter((w: BarWindow): boolean => w.id !== launcher?.id).sort(frontFirst);
   const front: BarWindow | undefined = model.windows.find((w: BarWindow): boolean => w.standing === 'front');
   const entry = (id: number): DeskEntry => { const win: DeskWindow | undefined = state.windows.find((w: DeskWindow): boolean => w.id === id); return win === undefined ? LAUNCHER_ENTRY : entryOf(win); };
-  const fit: PhoneLayout = phoneLayout({ widthPx: area?.w ?? 0, windows: windows.length, suspended: suspended.boxes.length > 0, call: model.call !== null, vpn: model.vpn !== null });
+  const fit: PhoneLayout = phoneLayout({ widthPx: area?.w ?? 0, insetMost: spec.phone.inset, windows: windows.length, suspended: suspended.boxes.length > 0, call: model.call !== null, vpn: model.vpn !== null });
   const number: number = here?.number ?? 1;
   const menu: BarMenu = {
     id: 'windows', label: 'Open windows',
@@ -44,14 +44,14 @@ export function PhoneFoot({ shell, model, spec, hands }: StartBarProps): JSX.Ele
   // Where the person is, not whether the map is open: that is aria-pressed's to say.
   const place: string = `The organisation. You are on ${here?.name ?? 'your desktop'}, desktop ${number} of ${model.desks.length}`;
   return (
-    <nav className="sb" data-bar={spec.id} data-phone="true" aria-label="Start bar" data-testid="desk-switcher" style={{ ...phoneVars(), height: `${spec.phoneHeight}px` } as CSSProperties}>
+    <nav className="sb" data-bar={spec.id} data-phone="true" aria-label="Start bar" data-testid="desk-switcher" style={{ ...phoneVars(), '--sb-inset': `${fit.inset / 2}px`, height: `${spec.phone.height}px` } as CSSProperties}>
       <button type="button" className="sb-ctl sb-start" data-testid="desk-start" aria-pressed={launcher !== undefined && front?.id === launcher.id} onClick={(): void => dispatch({ kind: 'open', app: { kind: 'launcher' }, reuse: true })} aria-label="All apps" title="All apps">{mark}</button>
       <FindPart shell={shell} as="icon" />
       {fit.plates > 0 && (
         <button type="button" className="sb-ctl sb-stack" {...slideMark('window', windows.map((w: BarWindow): number => w.id))} aria-haspopup="dialog" aria-expanded={listed} aria-label={words} data-testid="desk-windows" onClick={(): void => setListed(true)}>
           <span className="sb-plates" aria-hidden="true">{windows.slice(0, fit.plates).map((w: BarWindow): JSX.Element => <DeskGlyph key={w.id} entry={entry(w.id)} size={PLATE} />)}</span>
           {fit.count && <b className="sb-count" aria-hidden="true">{windows.length}</b>}
-          {asks && <i className="sb-dot" aria-hidden="true" />}
+          {asks && <i className="sb-dot" aria-hidden="true"><b /></i>}
           <i className="sb-light" aria-hidden="true">{windows.slice(0, 5).map((w: BarWindow): JSX.Element => <s key={w.id} data-standing={w.standing} />)}</i>
         </button>
       )}

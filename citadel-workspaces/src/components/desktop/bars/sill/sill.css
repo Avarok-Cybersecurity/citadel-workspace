@@ -1,0 +1,37 @@
+/*
+ * Sill (Sill.tsx): the notch's twin. Black in both schemes and in every look, so it brings its
+ * own inks: what stands on black is the same whatever the look. It rises out of the lower edge,
+ * as wide as what it holds and no wider than the desktop; while the window in front fills the
+ * screen it runs the whole width and its corners go. Sizes are its description's
+ * (lib/desktop/bars/builtin/sill.ts).
+ */
+.sb[data-bar='sill'] {
+  --sb-flat: #000; --sb-ink: #fff; --sb-quiet: hsl(240 6% 74%); --sb-well: rgb(255 255 255 / 0.1); --sb-hover: rgb(255 255 255 / 0.14); --sb-on: rgb(255 255 255 / 0.17);
+  --sb-light: hsl(256 95% 82%); --sb-mark: transparent; --sb-mark-ink: #fff; --sb-start-word: none; --sb-start-bg: transparent;
+  --sb-desk-on-bg: #fff; --sb-desk-on-ink: #000; --sb-go: hsl(140 62% 62%); --sb-go-bg: transparent; --sb-go-ink: hsl(140 62% 68%);
+  --sb-amber: hsl(38 92% 62%); --sb-stop: hsl(6 92% 72%); --sb-ring: hsl(199 95% 74%); --sb-shade: rgb(0 0 0 / 0.6); --sb-away: 0.75; --sb-asleep: 0.85;
+  /* The line that says where it ends when the wallpaper is as dark as it is: light enough to read against black and against anything nearly black. */
+  --sb-edge: hsl(240 5% 68%);
+  --sb-light-at: -5px; position: absolute; z-index: 40; left: 50%; bottom: 0; transform: translateX(-50%); width: max-content; max-width: 100%; height: 46px; padding: 0 10px; gap: 10px;
+  border-radius: 13px 13px 0 0; background: var(--sb-flat); box-shadow: inset 0 1px 0 var(--sb-edge), inset 1px 0 0 var(--sb-edge), inset -1px 0 0 var(--sb-edge), 0 -16px 36px -18px var(--sb-shade);
+}
+.sb[data-bar='sill'] .sb-zone { gap: 2px; }
+.sb[data-bar='sill'] .desk-brand { width: 30px; box-shadow: none; }
+.sb[data-bar='sill'] .desk-brand[data-brand='citadel'] { --citadel-arrow: var(--sb-light); }
+.sb[data-bar='sill'] .sb-win[data-named='true'] { padding: 0 11px 0 6px; }
+/* A call is the same green light as sharing in the notch: it moves inside the black, along the upper edge. */
+.sb[data-bar='sill'] .sb-call { padding: 0 7px; }
+.sb[data-bar='sill'][data-call='true']::before { content: ''; position: absolute; left: 16px; right: 16px; top: 3px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, hsl(140 72% 70% / 0.95), transparent) 30% 0 / 40% 100% no-repeat; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .sb[data-bar='sill'] { transition: border-radius 300ms var(--sb-ease); }
+  .sb[data-bar='sill'][data-call='true']::before { animation: sb-sill-live 3.6s ease-in-out infinite alternate; }
+}
+@keyframes sb-sill-live { from { background-position: 0 0; } to { background-position: 100% 0; } }
+
+.sb[data-bar='sill'][data-filled='true'] { left: 0; transform: none; width: 100%; border-radius: 0; box-shadow: inset 0 1px 0 var(--sb-edge); }
+.sb[data-bar='sill'][data-filled='true'] [data-zone='system'] { margin-left: auto; }
+
+.sb[data-bar='sill'][data-phone='true'] { --sb-light-at: -8px; position: relative; z-index: 40; left: 0; transform: none; width: 100%; gap: var(--sb-between); border-radius: 18px 18px 0 0; }
+.sb[data-bar='sill'][data-phone='true'] .desk-brand { width: 36px; height: 36px; }
+.sb[data-bar='sill'][data-phone='true'] .desk-brand svg { width: 23px; height: 23px; }
+@media (forced-colors: active) { .sb[data-bar='sill'] { border: 1px solid CanvasText; border-bottom: 0; } }

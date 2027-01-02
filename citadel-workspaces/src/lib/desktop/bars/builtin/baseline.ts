@@ -7,10 +7,10 @@ export const BASELINE_BAR: BarSpec = {
   about: 'The familiar bar across the foot: Start in the corner, windows by name, the clock at the end.',
   fit: {
     inset: 0, pad: 72, start: 42, startWord: 50, findField: 176, findIcon: 36, tidy: 36,
-    named: 220, namedLeast: 104, plate: 40, count: 22, stackStep: 0, between: 3, names: ['all', 'front'],
-    desk: 26, deskOn: 8, deskTool: 34, box: 47, call: 112, vpn: 36, letter: 7.5, clock: 16,
+    named: 220, namedLeast: 104, plate: 40, count: 22, stackStep: 0, between: 3, names: ['all', 'front'], openFrom: 0, keeps: 'names',
+    desk: 26, deskOn: 8, deskTool: 34, box: 47, call: 112, callLeast: 54, vpn: 36, letter: 7.5, clock: 16,
   },
   room: { rest: 48, filled: 48 },
   sketch: { span: 'full', pieces: 1, floats: false, height: 48, ink: 'look' },
-  phoneHeight: 60,
+  phone: { height: 60, inset: 0, under: 0 },
 };

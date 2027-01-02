@@ -40,6 +40,8 @@ const RENDERED_INDIRECTLY = new Map([
   // React Flow custom types: TopologyCanvas.tsx registers them as nodeTypes/edgeTypes `topology`, and React Flow renders one per graph node and edge.
   // A start bar: bars/baseline/index.tsx names them as the bar's `Bar` and `Foot`; looks/shell/DeskSurface.tsx renders the one as <Bar and looks/shell/PhoneDesk.tsx the other as <Foot.
   ['Baseline', 'desktop/bars/baseline/index.tsx BASELINE.Bar, rendered by looks/shell/DeskSurface.tsx as <Bar'],
+  ['Sill', 'desktop/bars/sill/index.tsx SILL.Bar, rendered by looks/shell/DeskSurface.tsx as <Bar'],
+  ['Islands', 'desktop/bars/islands/index.tsx ISLANDS.Bar, rendered by looks/shell/DeskSurface.tsx as <Bar'],
   ['PhoneFoot', 'desktop/bars/*/index.tsx the bar\'s Foot, rendered by looks/shell/PhoneDesk.tsx as <Foot'],
   // A desktop look's chrome: looks/ledge/index.tsx names it as the look's `Above`, and looks/shell/DeskSurface.tsx renders that as <look.Above.
   ['LedgePath', 'desktop/looks/ledge/index.tsx LEDGE_LOOK.Above, rendered by looks/shell/DeskSurface.tsx as <look.Above'],

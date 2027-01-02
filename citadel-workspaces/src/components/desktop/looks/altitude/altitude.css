@@ -87,7 +87,7 @@
   --sb-desk-on-bg: var(--a-pri); --sb-desk-on-ink: var(--a-on-pri);
   --sb-go: color-mix(in oklab, hsl(var(--success)) 52%, var(--a-ink)); --sb-go-bg: hsl(var(--success)); --sb-go-ink: hsl(var(--success-foreground));
   --sb-amber: color-mix(in oklab, hsl(var(--warning)) 62%, var(--a-ink)); --sb-stop: color-mix(in oklab, hsl(var(--destructive)) 80%, var(--a-ink));
-  --sb-ring: hsl(var(--ring)); --sb-shade: var(--a-shade); --sb-ease: var(--a-ease); --sb-away: 0.5; --sb-asleep: 1;
+  --sb-ring: hsl(var(--ring)); --sb-shade: var(--a-shade); --sb-ease: var(--a-ease); --sb-away: 0.75; --sb-asleep: 1;
   --sb-lift: 0 14px 34px -16px var(--a-shade), inset 0 0 0 1px var(--a-line);
 }
 .dark .desk[data-look='altitude'] { --sb-on: color-mix(in oklab, var(--a-pri) 40%, transparent); --sb-desk-on-bg: var(--a-pri-ink); --sb-desk-on-ink: hsl(var(--background)); --sb-asleep: 0.8; --sb-mark: color-mix(in oklab, var(--a-pri) 68%, hsl(var(--background))); --sb-go: color-mix(in oklab, hsl(var(--success)) 70%, var(--a-ink)); }

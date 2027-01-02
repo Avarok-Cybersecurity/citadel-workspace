@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { phoneLayout, type PhoneInput, type PhoneLayout } from '../phone-fit';
 
-const busy = (widthPx: number, windows: number = 5): PhoneInput => ({ widthPx, windows, suspended: true, call: true, vpn: true });
+const busy = (widthPx: number, windows: number = 5, insetMost: number = 0): PhoneInput => ({ widthPx, windows, suspended: true, call: true, vpn: true, insetMost });
 
 describe('a start bar on a phone', () => {
   it('shows three plates, how many windows there are and "of n" where there is room', () => {
@@ -17,6 +17,15 @@ describe('a start bar on a phone', () => {
       const fit: PhoneLayout = phoneLayout(busy(w, windows));
       expect(fit.widthPx, `${w}px, ${windows} windows`).toBeLessThanOrEqual(w);
     }
+  });
+  it('a row that floats stands in from the sides by what the screen can spare: all of it where there is room, none at 320, and still fits', () => {
+    expect(phoneLayout(busy(390, 5, 16)).inset).toBe(16);
+    expect(phoneLayout(busy(320, 5, 16)).inset).toBeLessThan(16);
+    for (let w: number = 320; w <= 767; w += 1) for (const windows of [0, 1, 5, 14]) {
+      const fit: PhoneLayout = phoneLayout(busy(w, windows, 16));
+      expect(fit.widthPx + fit.inset, `${w}px, ${windows} windows`).toBeLessThanOrEqual(w);
+    }
+    expect(phoneLayout(busy(390)).inset).toBe(0);
   });
   it('gives way in order: plates to two, then the words, then the second plate', () => {
     const shapes: string[] = [];

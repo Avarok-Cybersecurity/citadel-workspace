@@ -34,7 +34,7 @@ export function WindowList({ windows, entryOf, words, tip, standing, named, off,
       <DropdownMenuTrigger asChild>
         <button type="button" className="sb-win" {...said} data-many="true" {...slideMark('window', windows.map((w: BarWindow): number => w.id))} data-standing={standing} data-named={named} disabled={off} aria-label={words} data-testid={testid}>
           {children}
-          {standing === 'asking' && <i className="sb-dot" aria-hidden="true" />}
+          {standing === 'asking' && <i className="sb-dot" aria-hidden="true"><b /></i>}
           <i className="sb-light" aria-hidden="true">{windows.slice(0, 5).map((w: BarWindow): JSX.Element => <s key={w.id} data-standing={w.standing} />)}</i>
           <span className="sb-tip" aria-hidden="true">{tip}</span>
         </button>

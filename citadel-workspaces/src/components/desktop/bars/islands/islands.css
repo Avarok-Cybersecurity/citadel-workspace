@@ -1,0 +1,35 @@
+/*
+ * Islands (Islands.tsx): three islands of the look's glass, off the edge. The middle one stands
+ * under the notch while the other two leave it room to; when the three meet (the model folds
+ * the search: data-search='icon') they join into one shelf, and while the window in front fills
+ * the screen the shelf lies on the edge with no corners. Colours are the look's tokens; sizes
+ * are its description's (lib/desktop/bars/builtin/islands.ts).
+ */
+.sb[data-bar='islands'] { --sb-isle: calc(var(--desk-ctl-radius) + 6px); --sb-light-at: -7px; position: absolute; z-index: 40; left: 10px; right: 10px; bottom: 10px; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); column-gap: 10px; height: 52px; }
+.sb[data-bar='islands'] .sb-zone { height: 100%; padding: 0 8px; border-radius: var(--sb-isle); background: var(--sb-glass); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6); box-shadow: var(--sb-lift); }
+.sb[data-bar='islands'] [data-zone='launch'] { justify-self: start; gap: 6px; padding-left: 7px; }
+.sb[data-bar='islands'] [data-zone='windows'] { gap: 3px; }
+.sb[data-bar='islands'] [data-zone='windows'] > .sb-desks { margin-left: 6px; }
+.sb[data-bar='islands'] [data-zone='system'] { justify-self: end; gap: 6px; }
+
+/* joined: one shelf, its three parts meeting; the shadow is the whole shelf's */
+.sb[data-bar='islands'][data-search='icon'], .sb[data-bar='islands'][data-filled='true'] { grid-template-columns: auto 1fr auto; column-gap: 0; border-radius: var(--sb-isle); box-shadow: var(--sb-lift); }
+.sb[data-bar='islands']:is([data-search='icon'], [data-filled='true']) .sb-zone { box-shadow: none; }
+.sb[data-bar='islands']:is([data-search='icon'], [data-filled='true']) [data-zone='launch'] { border-radius: var(--sb-isle) 0 0 var(--sb-isle); }
+.sb[data-bar='islands']:is([data-search='icon'], [data-filled='true']) [data-zone='windows'] { border-radius: 0; }
+.sb[data-bar='islands']:is([data-search='icon'], [data-filled='true']) [data-zone='system'] { border-radius: 0 var(--sb-isle) var(--sb-isle) 0; }
+.sb[data-bar='islands'][data-filled='true'] { left: 0; right: 0; bottom: 0; border-radius: 0; }
+.sb[data-bar='islands'][data-filled='true'] .sb-zone { border-radius: 0; }
+
+/* Where glass cannot be had (no blur, or asked for less of it) an island is the look's flat surface. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .sb[data-bar='islands'] .sb-zone { background: var(--sb-flat); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .sb[data-bar='islands'] .sb-zone { background: var(--sb-flat); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.desk[data-plain] .sb[data-bar='islands'] .sb-zone, :root.lite-motion .sb[data-bar='islands'] .sb-zone { background: var(--sb-flat); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-motion: no-preference) { .sb[data-bar='islands'], .sb[data-bar='islands'] .sb-zone { transition: border-radius 300ms var(--sb-ease); } }
+
+/* a phone: two islands, Start with the search, and the rest */
+.sb[data-bar='islands'][data-phone='true'] { --sb-light-at: -6px; position: relative; z-index: 40; left: 0; right: 0; bottom: 0; display: flex; gap: var(--sb-between); margin: 8px var(--sb-inset); padding: 0 6px; border-radius: var(--sb-isle); background: var(--sb-glass); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6); box-shadow: var(--sb-lift); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .sb[data-bar='islands'][data-phone='true'] { background: var(--sb-flat); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .sb[data-bar='islands'][data-phone='true'] { background: var(--sb-flat); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.desk[data-plain] .sb[data-bar='islands'][data-phone='true'], :root.lite-motion .sb[data-bar='islands'][data-phone='true'] { background: var(--sb-flat); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (forced-colors: active) { .sb[data-bar='islands'] .sb-zone, .sb[data-bar='islands'][data-phone='true'] { border: 1px solid CanvasText; } }

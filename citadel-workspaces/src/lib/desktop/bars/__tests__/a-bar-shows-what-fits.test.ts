@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { barLayout, type BarLayout, type FitInput, type LaidItem, type LaidRun } from '../bar-fit';
-import { BAR_IDS, FINGER, forFingers, type BarFit, type BarId } from '../bar-spec';
+import { BAR_IDS, BOX_GAP, FINGER, forFingers, type BarFit, type BarId } from '../bar-spec';
 import { barWindows, type BarWindow, type WindowIn } from '../bar-state';
 import { BUILT_IN_BARS } from '../builtin';
 
@@ -26,23 +26,24 @@ describe.each(BAR_IDS)('%s', (bar: BarId) => {
     expect(layout.rest.length).toBeGreaterThan(0);
     expect(layout.rest.some((w: BarWindow): boolean => w.standing === 'front')).toBe(false);
   });
-  it('with one window and room to spare, shows it in full: the fullest names, the search as a field, every box', () => {
+  it('with one window and room to spare, shows it in full: its fullest names, the search as a field where it ever opens out, every box', () => {
     const layout: BarLayout = barLayout(input(bar, { widthPx: 2576, windows: wins(1, 1) }));
-    expect([layout.names, layout.stacked, layout.search, layout.boxes, layout.rest.length, layout.tidy]).toEqual([fit.names[0], false, 'field', 2, 0, true]);
+    expect([layout.names, layout.stacked, layout.search, layout.boxes, layout.rest.length, layout.tidy]).toEqual([fit.names[0], false, Number.isFinite(fit.openFrom) ? 'field' : 'icon', 2, 0, true]);
   });
   it('under a finger every control is a finger wide, and the fullest bar still fits from 768', () => {
     const touch: BarFit = forFingers(fit);
-    for (const px of [touch.start, touch.findIcon, touch.tidy, touch.plate, touch.desk, touch.deskTool, touch.box, touch.vpn]) expect(px).toBeGreaterThanOrEqual(FINGER);
+    for (const px of [touch.start, touch.findIcon, touch.tidy, touch.plate, touch.desk, touch.deskTool, touch.box - BOX_GAP, touch.vpn]) expect(px).toBeGreaterThanOrEqual(FINGER);
     for (const widthPx of [768, 1024, 1280]) {
       const layout: BarLayout = barLayout(input(bar, { fit: touch, widthPx, windows: wins(14, 7), suspended: 6, vpnWord: 'Reconnecting' }));
       expect(layout.widthPx, `${widthPx}`).toBeLessThanOrEqual(widthPx - touch.inset);
       expect(idsIn(layout)).toHaveLength(14);
     }
   });
-  it('a named window is as wide as the longest name needs where there is room, and no wider', () => {
+  it('a named window is as wide as the longest name needs where there is room, and no wider; a bar that names none has no such width', () => {
     const named = (names: string[]): BarWindow[] => wins(names.length, 1).map((w: BarWindow, i: number): BarWindow => ({ ...w, name: names[i] }));
     const long: number = barLayout(input(bar, { widthPx: 2576, windows: named(['Ring the roller people', 'Untitled']) })).namedWidth;
     const short: number = barLayout(input(bar, { widthPx: 2576, windows: named(['Kanban', 'Notes']) })).namedWidth;
+    if (fit.names[0] === 'none') { expect([long, short]).toEqual([fit.namedLeast, fit.namedLeast]); return; }
     expect(long).toBeGreaterThanOrEqual(Math.min(fit.named, 22 * fit.letter + fit.plate));
     expect(short).toBeLessThan(long);
     expect(short).toBeGreaterThanOrEqual(fit.namedLeast);
@@ -79,5 +80,22 @@ describe('the order a bar gives way in', () => {
     const tasked: BarWindow[] = wins(5, 1).map((w: BarWindow): BarWindow => ({ ...w, task: w.id > 3 ? 1 : null }));
     expect(at({ windows: tasked, tasks }).widthPx).toBeGreaterThan(at({ windows: tasked, tasks: [] }).widthPx - 200);
     expect(at({ windows: tasked, tasks }).runs.map((r: LaidRun): number => r.nameWidth)).toEqual([0, 132]);
+  });
+});
+
+describe('what a bar holds on to', () => {
+  const at = (bar: BarId, over: Partial<FitInput>): BarLayout => barLayout(input(bar, over));
+  it('Sill names only the window in front and folds the search, however much room there is, until the desktop is very wide', () => {
+    expect([at('sill', { windows: wins(2, 1) }).names, at('sill', { windows: wins(2, 1) }).search]).toEqual(['front', 'icon']);
+    expect([at('sill', { widthPx: 1999, windows: wins(1, 1) }).names, at('sill', { widthPx: 2000, windows: wins(1, 1) }).names]).toEqual(['front', 'all']);
+    expect(at('sill', { widthPx: 2576, windows: wins(5, 1) }).search).toBe('field');
+  });
+  it('Islands gives up names before its search field: the field goes only when the three meet', () => {
+    expect([at('islands', { windows: wins(3, 1) }).names, at('islands', { windows: wins(3, 1) }).search]).toEqual(['all', 'field']);
+    expect([at('islands', {}).names, at('islands', {}).search]).toEqual(['front', 'field']);
+    expect([at('islands', { windows: wins(14, 7), suspended: 6 }).names, at('islands', { windows: wins(14, 7), suspended: 6 }).search]).toEqual(['front', 'icon']);
+  });
+  it('Baseline gives up its search field before a name', () => {
+    expect([at('baseline', {}).names, at('baseline', {}).search]).toEqual(['all', 'icon']);
   });
 });

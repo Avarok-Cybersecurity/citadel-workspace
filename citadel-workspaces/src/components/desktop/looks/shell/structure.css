@@ -4,6 +4,9 @@
  * and its edges are here, one rule for every look: how deep the shadow is comes from the look's `lift`.
  */
 .desk-ground { position: absolute; inset: 0; overflow: hidden; }
+/* A phone's bar stands under the stage. Where it floats or has round corners (`--desk-under`, its description's `phone.under`) the stage runs on under it, so what shows around it is the ground or the window's own surface; a window's content still ends above it. */
+.desk-stage { margin-bottom: calc(-1 * var(--desk-under)); }
+.desk-full { padding-bottom: var(--desk-under); }
 .desk-window { position: absolute; display: flex; flex-direction: column; }
 /* Each window is its own island for layout and style, and what it shows is one for paint too: nothing inside a window can make another, or the ground, lay out or repaint. (Not paint on the window itself: its shadow is drawn outside its box.) */
 .desk-window { contain: layout style; }

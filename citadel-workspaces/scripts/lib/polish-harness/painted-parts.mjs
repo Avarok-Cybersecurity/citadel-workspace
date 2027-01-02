@@ -40,6 +40,8 @@ function describeParts({ root: rootSelector, shapes, skip }) {
       const s = getComputedStyle(el);
       // A shadow's computed value is its colour and then its lengths; the colour is what is before the first length.
       const colour = paint === 'ink' ? s.color : paint === 'fill' ? s.backgroundColor : s.boxShadow.replace(/\s-?[\d.]+px.*$/, '');
+      // A fill that paints nothing is no shape: what stands in it is then read as the text and the icons it is (a call on a bar that gives it no pill).
+      if (paint === 'fill' && rgba(colour)[3] === 0) continue;
       found.push({ name: `${name} (${el.closest('[data-testid]')?.dataset.testid ?? el.className})`, paint, colour: rgba(colour), box: within(r) });
     }
   }

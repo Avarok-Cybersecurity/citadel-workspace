@@ -142,14 +142,14 @@ async function aBarIsStillWhenAskedFor({ page, url, viewport }) {
 }
 aBarIsStillWhenAskedFor.colourBlind = true;
 
-/** A window that fills the screen ends where the bar begins, and the bar keeps everything it holds. */
+/** A window that fills the screen ends where the bar begins (where a bar sinks under it, where the line it leaves begins), and the bar keeps everything it holds. */
 async function aMaximisedWindowLeavesTheBarItsRoom({ page, url, viewport }) {
   if (phoneOf(viewport)) return;
   await shown(page, url('bar-maximised'));
   // The desktop's room is measured again when the look's own sheet arrives and the top bar takes its height: the
   // window follows within a frame or two. What is judged is where it comes to rest, and it has five seconds to.
-  await page.waitForFunction(() => document.querySelector('[data-testid="desk-window-1"]').getBoundingClientRect().bottom <= document.querySelector('.sb').getBoundingClientRect().y + 0.5, null, { timeout: 5000 }).catch(() => undefined);
-  const m = await page.evaluate(() => { const r = (el) => el.getBoundingClientRect(); const win = r(document.querySelector('[data-testid="desk-window-1"]')), foot = r(document.querySelector('.sb')); return { window: win.bottom, bar: foot.y, wide: win.width, screen: innerWidth, front: document.querySelector('.sb [aria-pressed="true"][data-testid="desk-task-1"]') !== null, filled: document.querySelector('.sb').dataset.filled }; });
+  await page.waitForFunction(() => document.querySelector('[data-testid="desk-window-1"]').getBoundingClientRect().bottom <= (document.querySelector('.sb-line') ?? document.querySelector('.sb')).getBoundingClientRect().y + 0.5, null, { timeout: 5000 }).catch(() => undefined);
+  const m = await page.evaluate(() => { const r = (el) => el.getBoundingClientRect(); const win = r(document.querySelector('[data-testid="desk-window-1"]')), foot = r(document.querySelector('.sb-line') ?? document.querySelector('.sb')); return { window: win.bottom, bar: foot.y, wide: win.width, screen: innerWidth, front: document.querySelector('.sb [aria-pressed="true"][data-testid="desk-task-1"]') !== null, filled: document.querySelector('.sb').dataset.filled }; });
   assert.ok(m.window <= m.bar + 0.5, `the maximised window ends at ${m.window}, under the bar that begins at ${m.bar}`);
   assert.ok(m.bar - m.window <= 12, `the maximised window ends ${m.bar - m.window}px short of the bar`);
   assert.equal(m.wide, m.screen);

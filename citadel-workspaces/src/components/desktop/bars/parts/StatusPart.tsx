@@ -9,11 +9,11 @@ import type { BarModel } from '@/lib/desktop/bars/bar-model';
 import type { BarHands } from '../start-bar';
 
 export function CallPart({ model, hands }: { model: BarModel; hands: BarHands }): JSX.Element | null {
-  const { call } = model;
+  const { call, layout } = model;
   if (call === null) return null;
   return (
-    <button type="button" className="sb-call" disabled={hands.toCall === null} aria-label={call.words} title="Back to the call" data-testid="desk-call" onClick={(): void => hands.toCall?.()}>
-      <Phone aria-hidden className="h-[14px] w-[14px]" />{call.elapsed !== null && <span className="sb-num">{call.elapsed}</span>}<i className="sb-wave" aria-hidden="true"><s /><s /><s /></i>
+    <button type="button" className="sb-call" disabled={hands.toCall === null} aria-label={call.words} title="Back to the call" data-time={layout.callTime} data-testid="desk-call" onClick={(): void => hands.toCall?.()}>
+      <Phone aria-hidden className="h-[14px] w-[14px]" />{call.elapsed !== null && layout.callTime && <span className="sb-num">{call.elapsed}</span>}<i className="sb-wave" aria-hidden="true"><s /><s /><s /></i>
     </button>
   );
 }

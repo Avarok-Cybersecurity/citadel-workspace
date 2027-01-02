@@ -27,7 +27,7 @@ export function WindowBox({ window: win, entry, named, off, plate, onPress }: Wi
       data-testid={`desk-task-${win.id}`} onClick={(): void => onPress(win.id)}>
       <DeskGlyph entry={entry} size={plate} />
       {named && <span className="sb-win-name">{win.name}</span>}
-      {win.standing === 'asking' && <i className="sb-dot" aria-hidden="true" />}
+      {win.standing === 'asking' && <i className="sb-dot" aria-hidden="true"><b /></i>}
       <i className="sb-light" aria-hidden="true"><s data-standing={win.standing} /></i>
       <span className="sb-tip" aria-hidden="true">{win.name}</span>
     </button>

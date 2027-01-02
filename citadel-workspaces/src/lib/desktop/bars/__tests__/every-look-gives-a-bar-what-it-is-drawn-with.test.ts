@@ -23,10 +23,17 @@ const BAR_SHEETS: readonly string[] = sheetsUnder(join(DESKTOP, 'bars'));
 const PAIRS: string = join(DESKTOP, 'bars/pairs.css');
 const names = (css: string, pattern: RegExp): Set<string> => new Set([...css.matchAll(pattern)].map((m: RegExpMatchArray): string => m[1]));
 const all: string = BAR_SHEETS.map(read).join('\n');
-const readByBars: ReadonlySet<string> = names(all, /var\((--sb-[a-z-]+)/g);
-const setByBars: ReadonlySet<string> = new Set([...names(all, /(--sb-[a-z-]+)\s*:/g), ...BAR_IDS.flatMap((id: BarId): string[] => Object.keys(fitVars(BUILT_IN_BARS[id].fit))), ...Object.keys(phoneVars()), '--sb-named', SLIDE_FROM]);
-const asked: readonly string[] = [...readByBars].filter((token: string): boolean => !setByBars.has(token)).sort();
+const SET: RegExp = /(--sb-[a-z-]+)\s*:/g;
 const lookSheet = (id: LookId): string => read(join(DESKTOP, `looks/${id}/${id}.css`));
+const readByBars: ReadonlySet<string> = names(all, /var\((--sb-[a-z-]+)/g);
+/** What some look sets is the look's to give, whichever bar also sets it: a bar with inks of its own (Sill is black in every look) takes nothing off what is asked of a look. */
+const setByLooks: ReadonlySet<string> = new Set(LOOK_IDS.flatMap((id: LookId): string[] => [...names(lookSheet(id), SET)]));
+const measures: ReadonlySet<string> = new Set([...BAR_IDS.flatMap((id: BarId): string[] => Object.keys(fitVars(BUILT_IN_BARS[id].fit))), ...Object.keys(phoneVars()), '--sb-named', '--sb-inset', SLIDE_FROM]);
+/** What no look sets is a bar's own (where its light sits, its corner): every bar that reads it has to set it itself, or the parts do for all. */
+const ownToBars: readonly string[] = [...names(all, SET)].filter((token: string): boolean => !setByLooks.has(token) && !measures.has(token));
+const asked: readonly string[] = [...readByBars].filter((token: string): boolean => !measures.has(token) && !ownToBars.includes(token)).sort();
+const sheetsOf = (bar: BarId): string => sheetsUnder(join(DESKTOP, 'bars', bar)).map(read).join('\n');
+const PARTS: string = sheetsUnder(join(DESKTOP, 'bars/parts')).map(read).join('\n');
 
 describe('what a start bar is drawn with', () => {
   it('is asked of the look, by name', () => {
@@ -37,6 +44,11 @@ describe('what a start bar is drawn with', () => {
   it.each(LOOK_IDS)('is all set by the %s look', (id: LookId) => {
     const set: ReadonlySet<string> = names(lookSheet(id), /(--sb-[a-z-]+)\s*:/g);
     expect(asked.filter((token: string): boolean => !set.has(token))).toEqual([]);
+  });
+  it.each(BAR_IDS)('where it is %s\'s own, is set by that bar or by the parts for every bar', (bar: BarId) => {
+    const readHere: ReadonlySet<string> = names(`${sheetsOf(bar)}\n${PARTS}`, /var\((--sb-[a-z-]+)/g);
+    const setHere: ReadonlySet<string> = names(`${sheetsOf(bar)}\n${PARTS}`, SET);
+    expect(ownToBars.filter((token: string): boolean => readHere.has(token) && !setHere.has(token))).toEqual([]);
   });
   it('is never a look named by a bar', () => {
     const naming: string[] = BAR_SHEETS.filter((path: string): boolean => path !== PAIRS && /data-look/.test(read(path)));

@@ -58,7 +58,7 @@
   --sb-desk-on-bg: var(--l-pri); --sb-desk-on-ink: var(--l-on-pri);
   --sb-go: color-mix(in oklab, hsl(var(--success)) 52%, var(--l-ink)); --sb-go-bg: hsl(var(--success)); --sb-go-ink: hsl(var(--success-foreground));
   --sb-amber: color-mix(in oklab, hsl(var(--warning)) 62%, var(--l-ink)); --sb-stop: color-mix(in oklab, hsl(var(--destructive)) 80%, var(--l-ink));
-  --sb-ring: hsl(var(--ring)); --sb-shade: var(--l-shade); --sb-ease: var(--l-ease); --sb-away: 0.5; --sb-asleep: 1;
+  --sb-ring: hsl(var(--ring)); --sb-shade: var(--l-shade); --sb-ease: var(--l-ease); --sb-away: 0.75; --sb-asleep: 1;
   --sb-lift: 0 14px 34px -16px var(--l-shade), inset 0 1px 0 color-mix(in oklab, hsl(var(--card)) 70%, transparent);
 }
 .dark .desk[data-look='ledge'] {
