@@ -86,8 +86,13 @@ async function pressedTheyAreListed({ page, url, viewport }) {
   await open(page, url, 12);
   const faces = page.getByTestId('desk-people');
   if (!phoneOf(viewport)) {
+    // Away and back by key, each step seen before the next: a hint asked back within the few milliseconds in which it is
+    // still closing hears its own "a hint opened" and closes for good (the tooltip's, not a person's, pace).
+    const hint = page.getByTestId('desk-people-hint').first();
     await faces.focus();
+    await hint.waitFor();
     await page.keyboard.press(`Shift+${tabKey(page)}`);
+    await hint.waitFor({ state: 'detached' });
     await page.keyboard.press(tabKey(page));
     assert.ok(await faces.evaluate((el) => el === document.activeElement), 'the faces are not reached by key');
     assert.match(await page.getByTestId('desk-people-hint').first().innerText(), /Ada Lovelace, person\s+Grace Hopper, person/);
