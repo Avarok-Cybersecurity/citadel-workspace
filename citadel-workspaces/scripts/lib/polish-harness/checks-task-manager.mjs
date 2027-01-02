@@ -96,6 +96,26 @@ async function theTaskManagerFitsEveryWidth({ page, url, viewport }) {
 }
 theTaskManagerFitsEveryWidth.colourBlind = true;
 
+/** In a window with little height (a desktop inside its page, on a small screen) the apps are still listed, and the foot is a scroll away. */
+async function aShortWindowStillListsItsApps({ page, url, viewport }) {
+  if (phoneOf(viewport)) return;
+  for (const width of [1280, 1010, 800]) {
+    const size = `${width}x400`;
+    await page.setViewportSize({ width, height: 400 });
+    await open(page, url, '&look=classic&size=max');
+    await settled(page);
+    const height = (await page.getByTestId('task-manager').boundingBox()).height;
+    assert.ok(height > 200 && height < 340, `the window is ${height}px high, so this says nothing about a short one`);
+    const whole = await page.evaluate(() => [...document.querySelectorAll('.tm-rb')].filter((row) => { const b = row.getBoundingClientRect(); return [b.top + 2, b.bottom - 2].every((y) => document.elementFromPoint(b.left + b.width / 2, y) === row); }).length);
+    assert.ok(whole >= 3, `a window of ${size} lists ${whole} rows`);
+    await page.getByTestId('tm-foot').locator('.tm-src').last().scrollIntoViewIfNeeded();
+    const [foot, root] = [await page.getByTestId('tm-foot').boundingBox(), await page.getByTestId('task-manager').boundingBox()];
+    assert.ok(foot.y + foot.height <= root.y + root.height + 1, `a window of ${size}: the foot cannot be reached`);
+    await fits(page, false, `a window of ${size}`);
+  }
+}
+aShortWindowStillListsItsApps.colourBlind = true;
+
 async function whatIsNotMeasuredIsNeverAZero({ page, url, viewport }) {
   await open(page, url, '&agent=older&storage=off&heap=none&apps=none');
   await page.waitForFunction((tiles) => document.querySelectorAll('.tm-tv[data-measured="false"]').length === tiles && ![...document.querySelectorAll('.tm-tv')].some((el) => el.textContent !== 'Not measured'), PAGES.length, { timeout: 5000 });
@@ -210,4 +230,4 @@ async function theTaskManagerAsksOnlyWhileItIsOnScreen({ page, url }) {
 }
 theTaskManagerAsksOnlyWhileItIsOnScreen.colourBlind = true;
 
-export const TASK_MANAGER_CHECKS = { everyPageOfTheTaskManagerReads, theTaskManagersLinesStandOut, theTaskManagerFitsEveryWidth, whatIsNotMeasuredIsNeverAZero, theTaskManagerGoesByKeys, anAppThatDoesNotAnswerSaysSo, throwingAwayIsAskedAboutFirst, theTaskManagerAsksOnlyWhileItIsOnScreen };
+export const TASK_MANAGER_CHECKS = { everyPageOfTheTaskManagerReads, theTaskManagersLinesStandOut, theTaskManagerFitsEveryWidth, aShortWindowStillListsItsApps, whatIsNotMeasuredIsNeverAZero, theTaskManagerGoesByKeys, anAppThatDoesNotAnswerSaysSo, throwingAwayIsAskedAboutFirst, theTaskManagerAsksOnlyWhileItIsOnScreen };

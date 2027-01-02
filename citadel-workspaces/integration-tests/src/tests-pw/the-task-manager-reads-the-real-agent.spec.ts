@@ -1,12 +1,12 @@
 /**
  * The Task Manager beside an app that really runs: Notepad, which this stack's server puts in
  * every workspace. This computer's memory comes from this stack's own agent, and is held against
- * what the operating system of this machine says, which a page cannot read. Notepad's memory comes
+ * what the kernel says where that agent runs, which a page cannot read. Notepad's memory comes
  * from the worker it runs in. Suspended from there, it holds none.
  */
-import { totalmem } from 'node:os';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { adminMemberTest } from '../fixtures/multi-user.fixture.js';
+import { memoryOfTheAgentsComputer } from '../lib/agent-computer.js';
 import { opensFromStart, opensTheDesktop } from '../lib/desk.js';
 import { createOffice } from '../lib/index.js';
 
@@ -30,13 +30,14 @@ adminMemberTest('memory, CPU and disk are read, and an app holds memory until it
 
   // This computer, by the agent. The browser knows how many cores there are, and not how much memory.
   const computer: Locator = page.getByTestId('tm-foot').locator('.tm-figs[data-group="0"]');
-  await expect(computer.locator('.tm-fig').filter({ hasText: 'This computer' }).locator('dd')).toHaveText(inGigabytes(totalmem()), { timeout: READ_MS });
+  await expect(computer.locator('.tm-fig').filter({ hasText: 'This computer' }).locator('dd')).toHaveText(inGigabytes(memoryOfTheAgentsComputer()), { timeout: READ_MS });
   await expect(computer.locator('.tm-fig').filter({ hasText: 'In use' }).locator('dd')).toHaveText(SOME_MEMORY);
   await expect(page.getByTestId('tm-tile-mem')).toContainText(/of [\d.]+ GB$/);
   await expect(page.getByTestId('tm-tile-cpu')).toContainText(/[\d.]+ %of all \d+ cores$/, { timeout: READ_MS });
   await expect(page.getByTestId('tm-tile-disk')).toContainText(/[\d.]+ (B|KB|MB|GB)of [\d.]+ (MB|GB|TB)$/, { timeout: READ_MS });
 
   const running: Locator = notepad(page, 'running');
+  await expect(running, 'the list should show the app without a scroll').toBeInViewport({ ratio: 1 });
   await expect(first(running)).toHaveText(SOME_MEMORY, { timeout: READ_MS });
   await page.getByTestId('tm-tile-cpu').click();
   await expect(first(running)).toHaveText(/^[\d.]+ %$/, { timeout: READ_MS });
