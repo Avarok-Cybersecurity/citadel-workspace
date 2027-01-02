@@ -34,9 +34,11 @@ export function regrantedCall(ports: HostPorts, granted: ReadonlySet<Capability>
 }
 
 /** A log line is answered in the worker, and the page is told of it. */
-export const logToPage = (channel: Pick<WorkerChannel, 'post'>): LogPort => ({
-  LogWrite: ({ level, message }) => {
-    channel.post({ kind: 'log', level, message });
-    return { ok: null };
-  },
-});
+export function logToPage(channel: Pick<WorkerChannel, 'post'>): LogPort {
+  return {
+    LogWrite: ({ level, message }) => {
+      channel.post({ kind: 'log', level, message });
+      return { ok: null };
+    },
+  };
+}
