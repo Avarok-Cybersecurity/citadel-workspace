@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { figureWords, is, NONE, said, sumOf, UNMEASURED, WAITING } from '../figure';
+import { figureWords, is, NO_GPU, NONE, said, sumOf, UNMEASURED, WAITING } from '../figure';
 import { rowsOf, suspendedRow, DESKTOP_ROW, type Running, type SuspendedOne, type TaskRow } from '../rows';
 import { footOf, tilesOf, type World } from '../pages';
 import { PAGES } from '../columns';
@@ -50,10 +50,10 @@ describe('a row no source knows anything of', () => {
   });
 });
 
-describe('the six icons and their pages, with nothing known', () => {
+describe('the large icons and their pages, with nothing known', () => {
   const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map() }) };
   it('hold no number at all', () => {
-    expect(tilesOf(nothing).map((t) => t.words)).toEqual(Array(6).fill('Not measured'));
+    expect(tilesOf(nothing).map((t) => t.words)).toEqual(Array(PAGES.length).fill('Not measured'));
     for (const { id } of PAGES) {
       const foot: ReturnType<typeof footOf> = footOf(id, nothing);
       expect(foot.graph.kind).toBe('none');
@@ -63,5 +63,13 @@ describe('the six icons and their pages, with nothing known', () => {
   it('say why where the agent said why', () => {
     const { graph } = footOf('mem', nothing);
     expect(graph.kind === 'none' && graph.text).toMatch(/too old/);
+  });
+  it('say in one sentence why there is no GPU', () => {
+    const { graph } = footOf('gpu', nothing);
+    expect(graph.kind === 'none' && graph.text).toBe(`${NO_GPU}.`);
+    expect(NO_GPU).not.toMatch(/[.]/);
+  });
+  it('are not there for work, which no app reports', () => {
+    expect(PAGES.map((p) => p.label)).toEqual(['Memory', 'CPU', 'Disk', 'Network', 'GPU']);
   });
 });

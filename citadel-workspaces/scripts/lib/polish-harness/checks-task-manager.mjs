@@ -11,7 +11,7 @@ import { LOOKS } from './checks-desktop.mjs';
  * about first; and nothing is asked of the agent while it is not on screen.
  */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const PAGES = ['mem', 'cpu', 'disk', 'net', 'gpu', 'work'];
+const PAGES = ['mem', 'cpu', 'disk', 'net', 'gpu'];
 const phoneOf = (viewport) => viewport.width < 768;
 const askedOf = (page) => page.evaluate(() => Number(document.documentElement.dataset.asked ?? '0'));
 const rowsOf = (page) => page.locator('.tm-rb').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
@@ -98,7 +98,7 @@ theTaskManagerFitsEveryWidth.colourBlind = true;
 
 async function whatIsNotMeasuredIsNeverAZero({ page, url, viewport }) {
   await open(page, url, '&agent=older&storage=off&heap=none');
-  await page.waitForFunction(() => document.querySelectorAll('.tm-tv[data-measured="false"]').length === 6 && ![...document.querySelectorAll('.tm-tv')].some((el) => el.textContent !== 'Not measured'), undefined, { timeout: 5000 });
+  await page.waitForFunction((tiles) => document.querySelectorAll('.tm-tv[data-measured="false"]').length === tiles && ![...document.querySelectorAll('.tm-tv')].some((el) => el.textContent !== 'Not measured'), PAGES.length, { timeout: 5000 });
   assert.equal(await askedOf(page), 0, 'an agent that cannot answer is asked');
   const cells = await page.locator(phoneOf(viewport) ? '.tm-cv' : '.tm-c').allTextContents();
   const wrong = cells.filter((c) => /\d/.test(c) && !c.startsWith('≥'));
@@ -160,6 +160,14 @@ async function throwingAwayIsAskedAboutFirst({ page, url, viewport }) {
   await clean(page, 'the question');
   await page.keyboard.press('Escape');
   await ask.waitFor({ state: 'detached' });
+  if (phone) await page.getByTestId('tm-act-throw').click(); else await page.keyboard.press('Delete');
+  await ask.waitFor();
+  const inside = await ask.boundingBox();
+  const whole = await page.getByTestId('task-manager').boundingBox();
+  await page.mouse.click(whole.x + 20, whole.y + 20);
+  await ask.waitFor({ state: 'detached' });
+  assert.ok(inside.y > whole.y + 20, 'what was pressed is not outside the question');
+  assert.equal(await page.getByTestId('tm-tile-mem').count() === 0 || await page.getByTestId('tm-tile-mem').getAttribute('aria-selected') === 'true', true, 'the press went through to what is under it');
   assert.equal(await page.getByTestId('tasks-did').textContent(), '', 'keeping it did something');
   if (phone) await page.getByTestId('tm-act-throw').click(); else await page.keyboard.press('Delete');
   await page.getByTestId('tm-throw').click();

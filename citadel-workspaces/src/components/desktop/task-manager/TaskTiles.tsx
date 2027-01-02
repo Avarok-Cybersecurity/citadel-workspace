@@ -1,4 +1,4 @@
-/** The six large icons: each says its figure, and chooses what the list and the foot are about. */
+/** The large icons: each says its figure, and chooses what the list and the foot are about. */
 import { useRef, type KeyboardEvent, type RefObject } from 'react';
 import type { PageId } from '@/lib/desktop/task-manager/columns';
 import type { Tile } from '@/lib/desktop/task-manager/pages';

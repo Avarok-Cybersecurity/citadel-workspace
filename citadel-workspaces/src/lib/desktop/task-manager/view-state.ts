@@ -1,5 +1,5 @@
 /** What the Task Manager shows just now, every change a person makes to it, and the keys that make one. Pure. */
-import { PAGES, type Chosen, type ColumnId, type PageId, type SortBy } from './columns';
+import { PAGES, type Chosen, type ColumnId, type Page, type PageId, type SortBy } from './columns';
 import { sortFor, type Filter, type Sort, type TaskRow } from './rows';
 
 /** Seconds between two readings; null while they are paused. */
@@ -69,6 +69,6 @@ export function keyed(key: string, s: ViewState, rows: readonly TaskRow[]): Keye
     case 'Delete': case 'Backspace': return row?.kind === 'suspended' ? { kind: 'ask', id: row.id } : null;
     case '/': return { kind: 'to-search' };
     case 'Escape': return s.asking !== null ? { kind: 'ask', id: null } : s.columnsOpen ? { kind: 'columns', open: false } : s.details !== null ? { kind: 'details', id: null } : null;
-    default: { const n: number = /^[1-6]$/.test(key) ? Number(key) : 0; return n === 0 ? null : { kind: 'page', to: PAGES[n - 1].id }; }
+    default: { const page: Page | undefined = /^[1-9]$/.test(key) ? PAGES[Number(key) - 1] : undefined; return page === undefined ? null : { kind: 'page', to: page.id }; }
   }
 }

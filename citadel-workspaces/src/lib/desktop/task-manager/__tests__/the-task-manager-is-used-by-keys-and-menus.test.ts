@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { doneBy, type OwnMenu } from '../../bar/own-menus';
 import { rowsOf, type TaskRow } from '../rows';
+import { NO_GPU } from '../figure';
 import { detailsOf } from '../details';
 import { offFor, taskMenus, type RowActs } from '../menus';
 import { FIRST_VIEW, keyed, standing, viewReducer, type ViewDo, type ViewState } from '../view-state';
@@ -73,7 +74,7 @@ describe('the menus', () => {
 describe('the details', () => {
   it('say where each figure comes from, and why one is missing', () => {
     const [here] = detailsOf(notepad);
-    expect(here.rows.find((r) => r.label === 'GPU')).toMatchObject({ words: 'Not measured', measured: false, source: 'A page cannot read the GPU' });
+    expect(here.rows.find((r) => r.label === 'GPU')).toMatchObject({ words: 'Not measured', measured: false, source: NO_GPU });
     expect(detailsOf(clock)[0].rows.map((r) => r.words)).toContain('Paused at 12:40');
   });
 });

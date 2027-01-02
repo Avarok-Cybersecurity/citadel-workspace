@@ -27,6 +27,8 @@ export const is = (n: number, sign: Sign = 'exact'): Figure => ({ kind: 'is', n,
 export const said = (text: string): Figure => ({ kind: 'said', text });
 
 export const NOT_MEASURED: string = 'Not measured';
+/** Why there is no figure of the GPU anywhere. */
+export const NO_GPU: string = 'A browser does not let a page read the GPU, and your Citadel agent does not report it yet';
 export const NO_FIGURE_YET: string = 'No figure yet';
 const SIGNS: Readonly<Record<Sign, string>> = { exact: '', about: '≈ ', least: '≥ ' };
 

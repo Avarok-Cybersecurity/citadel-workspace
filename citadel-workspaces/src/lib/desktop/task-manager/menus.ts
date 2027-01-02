@@ -1,4 +1,4 @@
-/** The Task Manager's menus in the desktop's bar: its pages and columns, what can be done with the row chosen, and the work. Pure. */
+/** The Task Manager's menus in the desktop's bar: its pages and columns and what can be done with the row chosen. Pure. */
 import { LINE, row, type OwnItem, type OwnMenu, type OwnRow } from '../bar/own-menus';
 import { COLUMN_IDS, COLUMNS, PAGES, type ColumnId, type Page } from './columns';
 import { AGAIN, type Filter, type TaskRow } from './rows';

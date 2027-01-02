@@ -1,6 +1,6 @@
 /** What the details of one row say: each figure, and under it where it comes from. Pure. */
 import { COLUMNS, type ColumnId } from './columns';
-import { figureWords, type Figure } from './figure';
+import { figureWords, NO_GPU, type Figure } from './figure';
 import type { TaskRow } from './rows';
 
 export interface DetailRow { readonly label: string; readonly words: string; readonly measured: boolean; readonly source: string }
@@ -17,12 +17,12 @@ const RUNNING: readonly Source[] = [
   { id: 'up', label: 'Sent / s', known: '', unknown: 'Not read from your Citadel agent yet' },
   { id: 'dn', label: 'Received / s', known: '', unknown: '' },
   { id: 'disk', label: 'Stored', known: 'The file it is open on', unknown: 'It is open on no file of yours. What an app stores by itself is not measured' },
-  { id: 'gpu', label: 'GPU', known: '', unknown: 'A page cannot read the GPU' },
+  { id: 'gpu', label: 'GPU', known: '', unknown: NO_GPU },
 ];
 const DESKTOP: readonly Source[] = [
   { id: 'mem', label: 'Memory', known: '', unknown: 'Not read yet' },
   { id: 'cpu', label: 'CPU, of one core', known: '', unknown: 'A browser does not say what a page takes' },
-  { id: 'gpu', label: 'GPU', known: '', unknown: 'A page cannot read the GPU' },
+  { id: 'gpu', label: 'GPU', known: '', unknown: NO_GPU },
 ];
 
 export function detailsOf(row: TaskRow): readonly DetailSection[] {
@@ -36,6 +36,5 @@ export function detailsOf(row: TaskRow): readonly DetailSection[] {
   const sources: readonly Source[] = row.kind === 'desktop' ? DESKTOP : RUNNING;
   return [
     { head: 'On this computer', rows: sources.map(({ id, label, known, unknown }: Source): DetailRow => one(label, id, measuredOf(row.figures[id]) ? known : unknown)) },
-    ...(row.kind === 'desktop' ? [] : [{ head: 'Work sent to other computers', rows: [one('Units running', 'urun', 'Apps do not report the work they send out yet')] }]),
   ];
 }

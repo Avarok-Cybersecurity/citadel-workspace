@@ -1,11 +1,11 @@
 /**
- * What the six large icons say, and what stands at the foot of the page each one opens: a graph
+ * What the large icons say, and what stands at the foot of the page each one opens: a graph
  * and two groups of figures, each group naming where it comes from. Pure.
  */
 import { MISSING_WORDS } from '@/lib/about/figures';
 import type { MachineNow } from '@/lib/about/watch-machine';
 import { PAGES, type ColumnId, type Page, type PageId } from './columns';
-import { figureWords, inUnit, is, NOT_MEASURED, numberOf, sumOf, UNMEASURED, WAITING, type Figure, type Unit } from './figure';
+import { figureWords, inUnit, is, NO_GPU, NOT_MEASURED, numberOf, sumOf, UNMEASURED, WAITING, type Figure, type Unit } from './figure';
 import { percentTop, type Point, type Series } from './history';
 import type { TaskRow } from './rows';
 
@@ -50,7 +50,6 @@ export function tilesOf(world: World): readonly Tile[] {
     disk: { figure: used, unit: 'bytes', scale: storage.kind === 'is' ? `of ${short(is(storage.limit), 'bytes')}` : '' },
     net: { figure: UNMEASURED, unit: 'rate', scale: '' },
     gpu: { figure: UNMEASURED, unit: 'percent', scale: '' },
-    work: { figure: UNMEASURED, unit: 'count', scale: '' },
   };
   return PAGES.map(({ id, label }: Page): Tile => { const { figure, unit, scale } = of[id]; const measured: boolean = figure.kind === 'is'; return { id, label, words: figureWords(figure, unit), scale: measured ? scale : '', measured }; });
 }
@@ -62,7 +61,7 @@ export type Graph =
   | { readonly kind: 'line'; readonly lines: readonly Line[]; readonly max: number; readonly unit: Unit; readonly top: string; readonly half: string }
   | { readonly kind: 'meter'; readonly share: number; readonly words: string; readonly of: string }
   | { readonly kind: 'none'; readonly head: string; readonly text: string };
-export interface Foot { readonly title: string; readonly about: string; readonly graph: Graph; readonly facts: readonly [Facts, Facts] }
+export interface Foot { readonly title: string; readonly about: string; readonly graph: Graph; readonly facts: readonly Facts[] }
 
 const fact = (label: string, figure: Figure, unit: Unit): Fact => ({ label, words: figureWords(figure, unit), measured: figure.kind !== 'unmeasured' && figure.kind !== 'waiting' });
 const unmeasured = (...labels: readonly string[]): readonly Fact[] => labels.map((l: string): Fact => fact(l, UNMEASURED, 'count'));
@@ -78,7 +77,6 @@ function lineOr(figure: Figure, max: number, unit: Unit, why: string, series: Se
 }
 
 const AGENT: string = 'From your Citadel agent';
-const NO_WORK: string = 'Apps do not report the work they send out yet';
 
 export function footOf(page: PageId, world: World): Foot {
   const pc: Computer = computerOf(world.machine);
@@ -105,15 +103,11 @@ export function footOf(page: PageId, world: World): Foot {
     }
     case 'net': return {
       title: 'Network', about: '', graph: { kind: 'none', head: NOT_MEASURED, text: 'What apps send and receive is not read yet.' },
-      facts: [{ rows: unmeasured('Sent now', 'Received now', 'Apps on the network'), source: 'Nothing here is guessed' }, { rows: unmeasured('Sent', 'Received', 'To helpers, for work'), source: 'Nothing here is guessed' }],
+      facts: [{ rows: unmeasured('Sent now', 'Received now', 'Apps on the network'), source: 'Nothing here is guessed' }, { rows: unmeasured('Sent', 'Received'), source: 'Nothing here is guessed' }],
     };
     case 'gpu': return {
-      title: 'GPU load', about: '', graph: { kind: 'none', head: NOT_MEASURED, text: 'A page cannot read the GPU. Your Citadel agent can; it does not report it yet.' },
-      facts: [{ rows: unmeasured('GPU load', 'GPU memory', 'Per app'), source: 'Nothing here is guessed' }, { rows: unmeasured('Units sent to a GPU', 'Apps that sent them', 'Done on'), source: NO_WORK }],
-    };
-    case 'work': return {
-      title: 'Work on other computers', about: '', graph: { kind: 'none', head: NOT_MEASURED, text: `${NO_WORK}, so where it is done cannot be shown.` },
-      facts: [{ rows: unmeasured('Units running', 'Units done', 'Units waiting'), source: NO_WORK }, { rows: unmeasured('Sent for work', 'Received for work'), source: NO_WORK }],
+      title: 'GPU load', about: '', graph: { kind: 'none', head: NOT_MEASURED, text: `${NO_GPU}.` },
+      facts: [{ rows: unmeasured('GPU load', 'GPU memory', 'Per app'), source: 'Nothing here is guessed' }],
     };
   }
 }

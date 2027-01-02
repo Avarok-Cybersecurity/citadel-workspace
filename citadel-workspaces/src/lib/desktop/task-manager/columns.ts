@@ -1,8 +1,8 @@
 /** The Task Manager's pages and columns: what each is called, what it is written in, and which stand where there is room. Pure. */
 import type { Unit } from './figure';
 
-export type PageId = 'mem' | 'cpu' | 'disk' | 'net' | 'gpu' | 'work';
-export type ColumnId = 'mem' | 'peak' | 'kept' | 'cpu' | 'cput' | 'up' | 'dn' | 'sent' | 'recv' | 'disk' | 'gpu' | 'gunits' | 'urun' | 'udone' | 'uwait' | 'opened';
+export type PageId = 'mem' | 'cpu' | 'disk' | 'net' | 'gpu';
+export type ColumnId = 'mem' | 'peak' | 'kept' | 'cpu' | 'cput' | 'up' | 'dn' | 'sent' | 'recv' | 'disk' | 'gpu' | 'opened';
 /** What a list can be put in order by. */
 export type SortBy = ColumnId | 'app';
 
@@ -11,8 +11,7 @@ export const COLUMNS: Readonly<Record<ColumnId, Column>> = {
   mem: { label: 'Memory', width: 104, unit: 'bytes' }, peak: { label: 'Peak', width: 104, unit: 'bytes' }, kept: { label: 'Kept on disk', width: 100, unit: 'bytes' },
   cpu: { label: 'CPU, one core', width: 116, unit: 'percent' }, cput: { label: 'CPU time', width: 100, unit: 'time' },
   up: { label: 'Sent / s', width: 100, unit: 'rate' }, dn: { label: 'Received / s', width: 104, unit: 'rate' }, sent: { label: 'Sent', width: 100, unit: 'bytes' }, recv: { label: 'Received', width: 100, unit: 'bytes' },
-  disk: { label: 'Stored', width: 100, unit: 'bytes' }, gpu: { label: 'GPU', width: 112, unit: 'percent' }, gunits: { label: 'GPU units sent', width: 138, unit: 'count' },
-  urun: { label: 'Running', width: 100, unit: 'count' }, udone: { label: 'Done', width: 100, unit: 'count' }, uwait: { label: 'Waiting', width: 100, unit: 'count' }, opened: { label: 'Opened', width: 100, unit: 'clock' },
+  disk: { label: 'Stored', width: 100, unit: 'bytes' }, gpu: { label: 'GPU', width: 112, unit: 'percent' }, opened: { label: 'Opened', width: 100, unit: 'clock' },
 };
 export const COLUMN_IDS: readonly ColumnId[] = Object.keys(COLUMNS) as ColumnId[];
 
@@ -22,8 +21,7 @@ export const PAGES: readonly Page[] = [
   { id: 'cpu', label: 'CPU', main: 'cpu', columns: ['cpu', 'cput', 'mem'], wide: ['peak', 'up', 'dn', 'disk', 'opened'] },
   { id: 'disk', label: 'Disk', main: 'disk', columns: ['disk', 'kept', 'mem'], wide: ['cpu', 'sent', 'recv', 'opened'] },
   { id: 'net', label: 'Network', main: 'up', columns: ['up', 'dn', 'sent', 'recv'], wide: ['mem', 'cpu', 'opened'] },
-  { id: 'gpu', label: 'GPU', main: 'gunits', columns: ['gpu', 'gunits', 'cpu'], wide: ['cput', 'mem', 'urun', 'opened'] },
-  { id: 'work', label: 'Work', main: 'urun', columns: ['urun', 'udone', 'uwait', 'sent', 'recv'], wide: ['cpu', 'mem', 'opened'] },
+  { id: 'gpu', label: 'GPU', main: 'gpu', columns: ['gpu', 'cpu', 'mem'], wide: ['cput', 'opened'] },
 ];
 export const pageOf = (id: PageId): Page => PAGES.find((p: Page): boolean => p.id === id) as Page;
 
