@@ -49,6 +49,7 @@ struct Inner<A> {
 
 struct Runs {
     /// With which start it is, so an old one's end takes no newer one down.
+    #[cfg(not(target_family = "wasm"))]
     start: u64,
     now: Option<Running>,
     /// The workspace's setting for records, as the node was last told.
@@ -69,6 +70,7 @@ impl<A> Default for ExitHost<A> {
         Self(Arc::new(Inner {
             clients: ExitClients::default(),
             runs: Mutex::new(Runs {
+                #[cfg(not(target_family = "wasm"))]
                 start: 0,
                 now: None,
                 // Until a node is told the setting, it records nobody by it (19 §19.5).
