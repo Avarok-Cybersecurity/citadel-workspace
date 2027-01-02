@@ -21,6 +21,7 @@ import { instanceMemoryFor, STANDARD_HOST_POLICY, validateHostPolicy, type HostP
 import type { HostPorts, PortAnswer } from '../ports';
 import { fixtureContext } from './app-fixtures';
 import { ihttpRemote, type IhttpRemoteConfig } from './ihttp-remote';
+import { fixtureWeb, type FixtureWeb } from './fixture-web';
 import { realClock, until } from './in-process';
 import { bundleWorkerEntry, threadChannel, type BundledEntry } from './real-worker';
 
@@ -34,7 +35,9 @@ interface Close {
 
 interface Run {
   readonly granted: Capability[];
-  readonly host: { readonly max_memory_pages: number; readonly close_grace_ms: number; readonly max_reply_bytes?: number; readonly ihttp_remote?: IhttpRemoteConfig };
+  readonly host: { readonly max_memory_pages: number; readonly close_grace_ms: number; readonly max_reply_bytes?: number; readonly ihttp_remote?: IhttpRemoteConfig; readonly web?: FixtureWeb };
+  /** Run where there is a canvas: scripts/check-app-pixels.mjs, in real browsers. */
+  readonly needs_canvas?: boolean;
   readonly init: number | 'trap';
   readonly frame?: 'ok' | 'trap';
   readonly events?: readonly { readonly event: AppEvent; readonly outcome: 'ok' | 'trap' }[];
@@ -72,9 +75,9 @@ const wasm = (name: string): Uint8Array => new Uint8Array(readFileSync(join(FIXT
 const caps = (list: readonly Capability[]): ReadonlySet<Capability> => new Set<Capability>(list);
 
 describe(`the SDK fixtures (source: ${FIXTURES.label})`, () => {
-  it.skipIf(!FIXTURES.present)('are the designed fifteen, every one committed', () => {
+  it.skipIf(!FIXTURES.present)('are the designed nineteen, every one committed', () => {
     expect(fixtures.map(([n]) => n).sort()).toEqual(['close-calls', 'close-flush', 'close-hang', 'close-panic', 'exfil-attempts', 'foreign-import', 'hello-canvas',
-      'huge-reply', 'ihttp-stream-client', 'linker-start', 'over-memory', 'panics', 'slow-frame', 'undeclared-import', 'ungranted-calls']);
+      'huge-reply', 'ihttp-stream-client', 'linker-start', 'over-memory', 'panics', 'pixels', 'pixels-hostile', 'redirects', 'roomy', 'slow-frame', 'undeclared-import', 'ungranted-calls']);
   });
 
   for (const [name, f] of fixtures) {
@@ -102,7 +105,7 @@ interface Live {
  * FilesRead, storage.user over one map, the ihttp far end. Storage answers once `held` resolves:
  * at once, or (a run closed with init's replies pending) only after the close was sent.
  */
-function referencePorts(log: string[], maxReplyBytes: number, remote: IhttpRemoteConfig | undefined, held: Promise<void>): HostPorts {
+function referencePorts(log: string[], maxReplyBytes: number, remote: IhttpRemoteConfig | undefined, web: FixtureWeb | undefined, held: Promise<void>): HostPorts {
   const kv: Map<string, Uint8Array> = new Map<string, Uint8Array>();
   const unavailable: PortAnswer<never> = { refused: { unavailable: 'no port in the reference host' } };
   return {
@@ -116,6 +119,7 @@ function referencePorts(log: string[], maxReplyBytes: number, remote: IhttpRemot
       KvSetMany: () => unavailable, KvDelete: () => unavailable, KvList: () => unavailable, KvListAuthored: () => unavailable,
     },
     ...(remote === undefined ? {} : { ihttp: ihttpRemote(remote) }),
+    ...(web === undefined ? {} : { hostNet: fixtureWeb(web) }),
     log: { LogWrite: ({ message }): PortAnswer<null> => { log.push(message); return { ok: null }; } },
     events: { Subscribe: () => ({ ok: null }), RequestFrames: () => ({ ok: null }) },
     navigate: { currentUrl: () => 'https://work.avarok.net/workspace', open: () => ({ ok: null }) },
@@ -140,7 +144,7 @@ async function start(name: string, f: Fixture, run: Run, held: Promise<void>): P
   const launched: Launch = launchAppInstance({
     appId: 'net.avarok.fixture', module: v.module, granted: caps(run.granted), context: fixtureContext(run.granted, run.host.close_grace_ms), closeGraceMs: run.host.close_grace_ms,
     pageUrl: 'https://work.avarok.net/workspace', memory: instanceMemoryFor(v.memory, run.host.max_memory_pages, policy), policy, limits: { topics: null, p2p: null },
-    ports: referencePorts(log, maxReplyBytes, run.host.ihttp_remote, held), clock: realClock, slots: new InstanceSlots(1), spawn: () => threadChannel(bundled),
+    ports: referencePorts(log, maxReplyBytes, run.host.ihttp_remote, run.host.web, held), clock: realClock, slots: new InstanceSlots(1), spawn: () => threadChannel(bundled),
   });
   if (!launched.ok) throw new Error('no slot');
   return { instance: launched.instance, log };
@@ -225,13 +229,14 @@ async function play(name: string, f: Fixture, run: Run): Promise<void> {
 
 describe(`the SDK fixtures, run in the production worker (source: ${FIXTURES.label})`, () => {
   it.skipIf(!FIXTURES.present)('every fixture with a run is run, controls included', () => {
-    expect(fixtures.flatMap(([, f]) => [f.run, f.control_run, ...(f.extra_runs ?? [])]).filter((r) => r !== undefined).length).toBe(15);
+    expect(fixtures.flatMap(([, f]) => [f.run, f.control_run, ...(f.extra_runs ?? [])]).filter((r) => r !== undefined).length).toBe(20);
+    expect(fixtures.filter(([, f]) => f.run?.needs_canvas).map(([n]) => n)).toEqual(['pixels', 'pixels-hostile']);
   });
 
   for (const [name, f] of fixtures) {
     const runs: [string, Run | undefined][] = [['run', f.run], ['control_run', f.control_run], ...(f.extra_runs ?? []).map((r: Run, n: number): [string, Run] => [`extra_run ${n + 1}`, r])];
     for (const [key, run] of runs) {
-      if (run !== undefined) it(`${name} ${key}`, () => play(name, f, run), 30_000);
+      if (run !== undefined && run.needs_canvas !== true) it(`${name} ${key}`, () => play(name, f, run), 30_000);
     }
   }
 });

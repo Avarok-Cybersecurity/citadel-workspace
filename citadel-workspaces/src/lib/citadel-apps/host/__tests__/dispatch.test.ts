@@ -128,7 +128,7 @@ describe('size caps and malformed requests', () => {
 
   it('a draw batch with any off-shape command is bad_arguments before the canvas sees it', async () => {
     const drawn: unknown[] = [];
-    const canvas: HostPorts = { canvas: { CanvasMeasure: () => ({ ok: { width: 1, height: 1, dpr: 1 } }), MeasureText: () => ({ ok: { width: 0 } }), CanvasDraw: (a) => { drawn.push(a); return { ok: null }; } } };
+    const canvas: HostPorts = { canvas: { CanvasPixelSize: () => ({ ok: { width: 1, height: 1, scale: 1 } }), CanvasPixels: () => ({ ok: null }), CanvasMeasure: () => ({ ok: { width: 1, height: 1, dpr: 1 } }), MeasureText: () => ({ ok: { width: 0 } }), CanvasDraw: (a) => { drawn.push(a); return { ok: null }; } } };
     const { d } = rig([], () => canvas);
     const clear: DrawCommand = { clear: { color: 0 } };
     for (const bad of [{ fill_rect: { x: 1, y: 2, w: 3, color: 0 } }, { fill_rect: { x: 1, y: 2, w: 3, h: 4, color: 'red; background: url(x)' } }, { draw_image: { url: 'https://evil.example/x.png' } }, 'clear']) {

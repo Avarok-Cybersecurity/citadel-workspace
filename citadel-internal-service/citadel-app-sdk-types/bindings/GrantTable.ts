@@ -9,7 +9,7 @@ export const GRANT_TABLE_VERSION = 1 as const;
 export const GRANT_CATEGORIES = ["basics", "pages_and_files", "people_and_chat", "between_members", "this_device", "network"] as const satisfies readonly GrantCategory[];
 
 /** Every capability, in the table's order. */
-export const CAPABILITIES = ["canvas", "ui", "events", "navigate", "log", "nodes.read", "nodes.write", "md.edit", "files.read", "files.write", "chat.read", "chat.send", "members.list", "storage.user", "storage.scope", "storage.node", "storage.blob", "storage.files", "storage.local", "storage.node.authored", "net.host", "net.host.private", "net.server", "ihttp.serve", "ihttp.call", "ihttp.p2p.serve", "ihttp.p2p.call", "clipboard.read", "clipboard.write", "notifications", "documents", "group.topic.subscribe", "group.topic.publish", "citadel.session", "random", "clock", "ui.conversation", "ui.text", "files.opened", "window.people"] as const satisfies readonly Capability[];
+export const CAPABILITIES = ["canvas", "ui", "events", "navigate", "log", "nodes.read", "nodes.write", "md.edit", "files.read", "files.write", "chat.read", "chat.send", "members.list", "storage.user", "storage.scope", "storage.node", "storage.blob", "storage.files", "storage.local", "storage.node.authored", "net.host", "net.host.private", "net.host.public", "net.server", "ihttp.serve", "ihttp.call", "ihttp.p2p.serve", "ihttp.p2p.call", "clipboard.read", "clipboard.write", "notifications", "documents", "group.topic.subscribe", "group.topic.publish", "citadel.session", "random", "clock", "ui.conversation", "ui.text", "files.opened", "window.people"] as const satisfies readonly Capability[];
 
 /** What a capability is decided under, and whether it is on by default (`everyday`). */
 export const CAPABILITY_GRANT: Readonly<Record<Capability, { category: GrantCategory; everyday: boolean }>> = {
@@ -35,6 +35,7 @@ export const CAPABILITY_GRANT: Readonly<Record<Capability, { category: GrantCate
   "storage.node.authored": { category: "people_and_chat", everyday: true },
   "net.host": { category: "network", everyday: false },
   "net.host.private": { category: "network", everyday: false },
+  "net.host.public": { category: "network", everyday: false },
   "net.server": { category: "network", everyday: false },
   "ihttp.serve": { category: "between_members", everyday: true },
   "ihttp.call": { category: "between_members", everyday: true },

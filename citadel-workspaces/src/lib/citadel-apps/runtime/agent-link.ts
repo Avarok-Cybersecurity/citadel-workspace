@@ -6,6 +6,15 @@
  */
 import { isByteArray } from '@/lib/utils/encoding-utils';
 
+/** The session the agent ports act for, and what this page's agent can do for them beyond serving apps. */
+export interface AgentSession {
+  readonly cid: bigint;
+  /** The agent hands an app a redirect instead of following it (`hands_back_redirects` in its greeting). */
+  readonly handsBackRedirects: boolean;
+  /** The agent reads a grant of any public web site (`opens_public_web`). */
+  readonly opensPublicWeb: boolean;
+}
+
 export interface AgentLink {
   /** Sends one request (a follower tab's goes through the leader, which routes the answer back by id). */
   readonly send: (request: Record<string, unknown>) => Promise<void>;

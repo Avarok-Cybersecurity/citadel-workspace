@@ -12,7 +12,12 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-type Wire = (String, Option<(String, Vec<String>, bool)>, String, u64);
+type Wire = (
+    String,
+    Option<(String, Vec<String>, bool, bool)>,
+    String,
+    u64,
+);
 
 /// Frames as JSON tuples: `("q", None, install, tag)` asks; `("g", grant, install, tag)`
 /// answers; `("changed", None, "", 0)` says the member's installs changed.
@@ -22,7 +27,7 @@ impl FakeAuthority {
     pub(crate) fn answer(install_id: &str, tag: u64, grant: &Option<KernelGrant>) -> Vec<u8> {
         let grant = grant
             .as_ref()
-            .map(|g| (g.app_id.clone(), g.hosts.clone(), g.private));
+            .map(|g| (g.app_id.clone(), g.hosts.clone(), g.private, g.public));
         let wire: Wire = ("g".into(), grant, install_id.into(), tag);
         serde_json::to_vec(&wire).expect("encodes")
     }
@@ -49,10 +54,11 @@ impl HostNetAuthority for FakeAuthority {
             Ok((kind, grant, install_id, tag)) if kind == "g" => AuthoritySignal::Grant {
                 install_id,
                 tag,
-                grant: grant.map(|(app_id, hosts, private)| KernelGrant {
+                grant: grant.map(|(app_id, hosts, private, public)| KernelGrant {
                     app_id,
                     hosts,
                     private,
+                    public,
                     servers: Vec::new(),
                     session: None,
                 }),

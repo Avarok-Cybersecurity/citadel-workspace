@@ -13,8 +13,8 @@ use citadel_app_sdk_types::calls::{
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Step {
-    /// Waiting for the field to show the file.
-    Opening,
+    /// Waiting for the field to show the file; `again` when somebody typed in it before its answer.
+    Opening { again: bool },
     /// Waiting for the field to show what the file became: until it has, this note is still typed
     /// over the version before, and `again` says somebody typed.
     Following {
@@ -85,7 +85,7 @@ impl Note {
             form: file.form,
             saved: file.text,
             saved_revision: 0,
-            step: Step::Opening,
+            step: Step::Opening { again: false },
         };
         let show = note.show(note.saved.clone(), read_only, note.rev());
         (note, vec![Do::Show(show)])
@@ -140,13 +140,14 @@ impl Note {
                 self.step = Step::Reading;
                 vec![Do::Read]
             }
-            Step::Saving { again, .. }
+            Step::Opening { again }
+            | Step::Saving { again, .. }
             | Step::Following { again, .. }
             | Step::Naming { again, .. } => {
                 *again = true;
                 Vec::new()
             }
-            Step::Opening | Step::Reading | Step::Asked { .. } => Vec::new(),
+            Step::Reading | Step::Asked { .. } => Vec::new(),
         }
     }
 

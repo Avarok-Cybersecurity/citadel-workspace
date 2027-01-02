@@ -7,7 +7,7 @@ use crate::prelude::{PlatformOps, Ratchet};
 use citadel_io::{WebTransportListen, WebTransportRoutes};
 
 impl<R: Ratchet, T: PlatformOps> NodeBuilder<R, T> {
-    /// A server setting: also accept WebTransport sessions, with `listen`'s address (UDP),
+    /// A server setting: also accept WebTransport sessions, with `listen`'s socket (UDP),
     /// certificate and timings. Each session's stream carries the same C2S bytes a WebSocket
     /// does. A platform that cannot serve WebTransport refuses to start the node.
     pub fn with_webtransport_listener(&mut self, listen: WebTransportListen) -> &mut Self {

@@ -42,6 +42,18 @@ abi_types! {
         pub request: HttpRequest,
     }
 
+    /// As `HostFetch`, but a redirect is the answer: its status, and `location` among the headers
+    /// as the server wrote it. Nothing is followed. An op of its own, so that a host without it
+    /// refuses it instead of following. Minor 7.
+    pub struct HostFetchHop {
+        pub request: HttpRequest,
+    }
+
+    /// As `HostFetchOpen`, with redirects answered as `HostFetchHop` answers them. Minor 7.
+    pub struct HostFetchHopOpen {
+        pub request: HttpRequest,
+    }
+
     pub struct StreamHead {
         pub stream: u32,
         pub status: u16,

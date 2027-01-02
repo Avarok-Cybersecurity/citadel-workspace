@@ -12,9 +12,22 @@ export type PageLife = 'kept' | 'leaving' | 'shown';
 export interface ZoneWatchers {
   readonly inView: (host: HTMLElement, listener: (inView: boolean) => void) => () => void;
   readonly pageVisible: (listener: (visible: boolean) => void) => () => void;
-  /** The host's width and height in CSS px, on every change. */
+  /** The host's width and height in CSS px, on every change, and again when the screen's density changes under it. */
   readonly size: (host: HTMLElement, listener: (size: PlacedSize) => void) => () => void;
   readonly pageLife: (listener: (life: PageLife) => void) => () => void;
+}
+
+/** Page zoom, and a window dragged to another screen. A query matches one density, so each change needs the next query. */
+function onDensity(changed: () => void): () => void {
+  let query: MediaQueryList | null = null;
+  const heard = (): void => { watch(); changed(); };
+  const watch = (): void => {
+    query?.removeEventListener('change', heard);
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    query.addEventListener('change', heard);
+  };
+  watch();
+  return (): void => query?.removeEventListener('change', heard);
 }
 
 export const pageZoneWatchers: ZoneWatchers = {
@@ -38,7 +51,8 @@ export const pageZoneWatchers: ZoneWatchers = {
       if (last !== undefined) listener({ width: last.contentRect.width, height: last.contentRect.height });
     });
     observer.observe(host);
-    return (): void => observer.disconnect();
+    const denser: () => void = onDensity((): void => listener({ width: host.clientWidth, height: host.clientHeight }));
+    return (): void => { observer.disconnect(); denser(); };
   },
   pageLife: (listener: (life: PageLife) => void): (() => void) => {
     const hidden = (e: PageTransitionEvent): void => listener(e.persisted ? 'kept' : 'leaving');

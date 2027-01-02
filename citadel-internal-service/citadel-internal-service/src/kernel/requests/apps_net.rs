@@ -1,5 +1,6 @@
 //! `AppFetch`, `AppFetchCredit`, `AppFetchCancel` and `GetAppNetUsage` (kernel/apps/net).
 
+use crate::kernel::apps::net::public_web::workspace_places;
 use crate::kernel::apps::net::rate::InstallKey;
 use crate::kernel::apps::net::stream::{Control, StreamIds, StreamSink};
 use crate::kernel::apps::net::{AppNet, FetchInput};
@@ -57,6 +58,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             grant,
             request,
             stream,
+            hand_back_redirects,
         } => {
             if !this.attached(cid, uuid) {
                 return unavailable(cid, request_id, AppFetchUnavailable::Session);
@@ -71,11 +73,20 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 io: this.host_io(),
             };
             let link = ServerLinks::new(this.server_connection_map.clone());
+            let workspace =
+                this.server_connection_map.read().get(&cid).map(|conn| {
+                    workspace_places(conn.server_host.as_deref(), &conn.server_address)
+                });
+            let Some(workspace) = workspace else {
+                return unavailable(cid, request_id, AppFetchUnavailable::Session);
+            };
             let input = FetchInput {
                 key: &key,
                 app_id: &app_id,
                 grant: &grant,
                 request: &request,
+                workspace: &workspace,
+                hand_back_redirects,
                 member: &member,
                 link: &link,
             };

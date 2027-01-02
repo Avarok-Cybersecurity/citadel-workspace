@@ -27,6 +27,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
+import { pixel } from './lib/screen-pixel.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'app-zone-harness');
 const VIEWPORTS = [
@@ -48,21 +49,6 @@ async function box(locator) {
   const b = await locator.boundingBox();
   if (b === null) throw new Error('an element measured here is not laid out');
   return b;
-}
-
-/** The colour at CSS (x, y) of the page, from a screenshot (so it is what was composited, worker canvas included). */
-async function pixel(page, x, y, dpr) {
-  const shot = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, scale: 'device' });
-  return page.evaluate(async ({ b64, dpr: r }) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${b64}`;
-    await img.decode();
-    const c = new OffscreenCanvas(img.width, img.height);
-    const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-    const d = ctx.getImageData(Math.floor(r / 2), Math.floor(r / 2), 1, 1).data;
-    return [d[0], d[1], d[2]];
-  }, { b64: shot.toString('base64'), dpr });
 }
 
 async function running(browser, origin, v) {

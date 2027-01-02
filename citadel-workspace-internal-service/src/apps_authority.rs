@@ -63,6 +63,7 @@ impl HostNetAuthority for WorkspaceHostNetAuthority {
                     app_id: g.app_id,
                     hosts: g.hosts,
                     private: g.private,
+                    public: g.public,
                     servers: g.servers,
                     session: g.session.map(|limits| SessionLimits {
                         max_msg_bytes: limits.max_msg_bytes,

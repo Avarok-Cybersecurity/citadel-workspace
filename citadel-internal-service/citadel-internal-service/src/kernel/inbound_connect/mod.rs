@@ -17,6 +17,7 @@
 mod decide;
 #[cfg(test)]
 mod tests;
+pub(crate) mod waiting;
 
 use crate::kernel::conversations::engine::preferences;
 use crate::kernel::requests::answer_local_db;

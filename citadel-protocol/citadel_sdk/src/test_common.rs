@@ -319,11 +319,16 @@ mod clock;
 #[path = "test_common_link_mode.rs"]
 mod link_mode;
 #[cfg(not(target_family = "wasm"))]
+#[path = "test_common_ports.rs"]
+mod ports;
+#[cfg(not(target_family = "wasm"))]
 #[path = "test_common_stun.rs"]
 mod stun;
 #[cfg(all(feature = "localhost-testing", not(target_family = "wasm")))]
 pub use clock::{managed, server_on, server_routing, ManualClock};
 pub use link_mode::{link_mode, LINK_MODE_ENV};
+#[cfg(not(target_family = "wasm"))]
+pub use ports::loopback_udp;
 #[cfg(not(target_family = "wasm"))]
 pub use stun::answer_stun;
 

@@ -1,10 +1,12 @@
-//! What host egress needs from the world, as ports: a resolver, a connector and a clock.
+//! What host egress needs from the world, as ports: a resolver, a connector, a clock and
+//! the networks this computer is attached to.
 //!
 //! The decision logic (net/fetch.rs) reaches the network only through these, so it is tested
 //! end to end against fakes that record every attempt and open no socket. Production uses
 //! the system resolver and reqwest (net/system.rs).
 
 use async_trait::async_trait;
+use citadel_app_net_policy::Network;
 use std::net::{IpAddr, SocketAddr};
 
 /// Names to addresses. Asked once per hop, and only for a host the policy has already
@@ -13,6 +15,12 @@ use std::net::{IpAddr, SocketAddr};
 pub(crate) trait Resolver: Send + Sync {
     /// Every address `host` resolves to; empty or `Err` is refused as "no address".
     async fn resolve(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, String>;
+}
+
+/// The networks this computer is attached to, its own addresses among them. Asked at every hop
+/// to a site nobody listed: a computer changes networks.
+pub(crate) trait Attached: Send + Sync {
+    fn networks(&self) -> Result<Vec<Network>, String>;
 }
 
 /// A request the policy allowed, pinned to the addresses it checked.
@@ -76,4 +84,5 @@ pub(crate) struct NetPorts {
     pub resolver: Box<dyn Resolver>,
     pub connector: Box<dyn Connector>,
     pub clock: Box<dyn Clock>,
+    pub attached: Box<dyn Attached>,
 }

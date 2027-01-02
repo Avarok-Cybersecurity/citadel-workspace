@@ -18,6 +18,7 @@
 
 use crate::kernel::CitadelWorkspaceService;
 use citadel_sdk::prelude::Ratchet;
+use web_time::Instant;
 
 /// What a single prune removed, so callers can log it and tests can assert it.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -68,7 +69,20 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             }
         }
         self.peer_paths_forget(cid, peer_cid);
-        self.prune_cid_keyed_maps(cid, peer_cid)
+        self.prune_cid_keyed_maps(cid, peer_cid, None)
+    }
+
+    /// `cid`'s link to `peer_cid`, listed at `listed`, ended by a report, a dead path or a
+    /// re-dial, not by the person. A connect request that arrived since asks for the next link
+    /// and stays (inbound_connect/waiting.rs).
+    pub(crate) fn prune_cid_scoped_state_of_ended_link(
+        &self,
+        cid: u64,
+        peer_cid: u64,
+        listed: Option<Instant>,
+    ) -> PrunedCidState {
+        self.peer_paths_forget(cid, Some(peer_cid));
+        self.prune_cid_keyed_maps(cid, Some(peer_cid), listed)
     }
 
     /// The C2S link under a session that lives on dropped, and the agent is
@@ -83,22 +97,31 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
         if let Some(net) = &self.apps.net {
             net.grants.link_down(cid);
         }
-        self.prune_cid_keyed_maps(cid, None)
+        self.prune_cid_keyed_maps(cid, None, None)
     }
 
-    fn prune_cid_keyed_maps(&self, cid: u64, peer_cid: Option<u64>) -> PrunedCidState {
+    fn prune_cid_keyed_maps(
+        &self,
+        cid: u64,
+        peer_cid: Option<u64>,
+        ended_link: Option<Instant>,
+    ) -> PrunedCidState {
         let touches = |key: &(u64, u64)| match peer_cid {
             None => key.0 == cid || key.1 == cid,
             Some(peer) => *key == (cid, peer) || *key == (peer, cid),
         };
 
-        let mut pruned = PrunedCidState::default();
-        {
-            let mut m = self.pending_peer_connect_signals.write();
-            let before = m.len();
-            m.retain(|k, _| !touches(k));
-            pruned.pending_connects = before - m.len();
-        }
+        let pending_connects = {
+            let mut waiting = self.pending_peer_connects.write();
+            match ended_link {
+                Some(listed) => waiting.link_ended(listed, touches),
+                None => waiting.drop_where(touches),
+            }
+        };
+        let mut pruned = PrunedCidState {
+            pending_connects,
+            ..Default::default()
+        };
         {
             let mut m = self.pending_peer_registrations.write();
             let before = m.len();
@@ -154,9 +177,9 @@ mod tests {
             m.insert((3, 4), signal(3, 4)); // unrelated
         }
         {
-            let mut m = svc.pending_peer_connect_signals.write();
-            m.insert((1, 2), signal(1, 2));
-            m.insert((3, 4), signal(3, 4));
+            let mut waiting = svc.pending_peer_connects.write();
+            waiting.arrived((1, 2), signal(1, 2), Instant::now());
+            waiting.arrived((3, 4), signal(3, 4), Instant::now());
         }
         {
             let mut m = svc.peer_username_cache.write();
@@ -199,6 +222,19 @@ mod tests {
         assert!(regs.contains_key(&(3, 4)), "unrelated pair untouched");
     }
 
+    /// The request of the next link is not the ended link's; its own is.
+    #[test]
+    fn an_ended_link_takes_its_own_request_and_leaves_the_next_ones() {
+        let before = Instant::now();
+        let (svc, _transfers) = seeded();
+        let kept = svc.prune_cid_scoped_state_of_ended_link(1, 2, Some(before));
+        assert_eq!((kept.pending_connects, kept.total()), (0, 2));
+        let later = Instant::now() + std::time::Duration::from_secs(1);
+        let own = svc.prune_cid_scoped_state_of_ended_link(1, 2, Some(later));
+        assert_eq!(own.pending_connects, 1);
+        assert_eq!(svc.pending_peer_connects.read().len(), 1, "3's stays");
+    }
+
     /// The leak this exists to close: an ignored peer request outlives the
     /// session, and outlived even deregistration.
     #[test]
@@ -208,7 +244,7 @@ mod tests {
         svc.prune_cid_scoped_state(3, None);
         svc.prune_cid_scoped_state(4, None);
         assert_eq!(svc.pending_peer_registrations.read().len(), 0);
-        assert_eq!(svc.pending_peer_connect_signals.read().len(), 0);
+        assert_eq!(svc.pending_peer_connects.read().len(), 0);
         assert_eq!(svc.peer_username_cache.read().len(), 0);
     }
 }

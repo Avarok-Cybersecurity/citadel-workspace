@@ -16,14 +16,16 @@
  *   counting what the lifecycle must release: live workers (spawn wrapped), live frame loops and
  *   frames delivered (the frame loop wrapped), the audit lines, and an `unmount()` that removes
  *   the zone from the page as navigating away from it would.
+ * - `?mode=pixels`, `pixels-hostile`, `redirects`, `roomy`, `roomy-phone`: another fixture
+ *   (scenes.ts), its log lines in `window.__zone.log`.
  * - `?mode=tab`: the release, listing `node_tab`, as an app tab (AppTabPane, `mountPane`) in a
  *   panel 60% of the viewport tall, as a node pane's tab panel fills the pane.
  */
 import { createRoot, type Root } from 'react-dom/client';
 import '@/index.css';
 import { paintHarnessLook } from '../harness-look';
-import type { AppInstall, AppListing, AppsRequest } from 'citadel-workspace-client-ts';
-import helloCanvasUrl from '../../../../apps/sdk-fixtures/wasm/hello-canvas.wasm?url';
+import { sceneOf, type Scene } from './scenes';
+import type { AppInstall, AppListing, AppsRequest, Capability } from 'citadel-workspace-client-ts';
 import manifestCases from '../../../../apps/catalogue/fixtures/manifest-cases.json';
 import { AppZone } from '@/components/office/app-zone/AppZone';
 import { PageText } from '@/components/office/PageText';
@@ -44,6 +46,7 @@ import { animationFrames, type FrameLoop } from '@/lib/citadel-apps/runtime/zone
 import { pageZoneWatchers } from '@/lib/citadel-apps/runtime/zone-watchers';
 import type { ZoneAudit } from '@/lib/citadel-apps/runtime/zone-close';
 import type { HostChannel } from '@/lib/citadel-apps/host/worker-protocol';
+import { theme } from '@/lib/citadel-apps/runtime/page-theme';
 import { pageArtifactVerifier, wasmAppSignatureCheck, type AppSignatureCheck } from '@/lib/citadel-apps/runtime/verifier';
 
 // The look, as the app paints it: the default unless the URL or the run asks (lib/harness-look.ts).
@@ -61,9 +64,10 @@ interface ZoneProbe {
   framesLive: number;
   frames: number;
   audits: ZoneAudit[];
+  log: string[];
   unmount: () => void;
 }
-const probe: ZoneProbe = { workersLive: 0, framesLive: 0, frames: 0, audits: [], unmount: () => undefined };
+const probe: ZoneProbe = { workersLive: 0, framesLive: 0, frames: 0, audits: [], log: [], unmount: () => undefined };
 (window as unknown as { __zone: ZoneProbe }).__zone = probe;
 
 const countedSpawn = (): HostChannel => {
@@ -94,10 +98,12 @@ const unloadable: AppSignatureCheck = wasmAppSignatureCheck(() => Promise.reject
 const standInCheck: AppSignatureCheck = async (i) => hex(i.signature.slice().buffer) === await standIn(i.publicKeyHex, i.manifestSha256Hex, i.wasmSha256Hex);
 
 async function start(): Promise<void> {
-  const wasm: Uint8Array = new Uint8Array(await (await fetch(helloCanvasUrl)).arrayBuffer());
+  const scene: Scene = sceneOf(mode);
+  const wasm: Uint8Array = new Uint8Array(await (await fetch(scene.wasmUrl)).arrayBuffer());
   const m: Record<string, unknown> = structuredClone((manifestCases as { base: Record<string, unknown> }).base);
   if (mode === 'tab') m.surfaces = ['node_tab'];
-  m.capabilities = ['canvas', 'events', 'log'].map((cap: string) => ({ cap, why: `Needs ${cap}`, optional: false }));
+  m.capabilities = scene.granted.map((cap: Capability) => ({ cap, why: `Needs ${cap}`, optional: false, ...(cap === 'net.host' ? { hosts: scene.hosts } : {}) }));
+  m.limits = { ...(m.limits as Record<string, unknown>), memory_pages: scene.memoryPages };
   m.artifact = { ...(m.artifact as Record<string, unknown>), sha256: await sha(wasm), bytes: wasm.byteLength };
   const manifestBytes: Uint8Array = new TextEncoder().encode(JSON.stringify(m));
   const key: string = (m.publisher as { mldsa65_public_key: string }).mldsa65_public_key;
@@ -106,8 +112,8 @@ async function start(): Promise<void> {
   const listing: AppListing = { source: { Global: { catalogue_version: 1n } }, manifest_bytes: manifestBytes, signature };
   const install: AppInstall = {
     id: 'inst-h', app_id: APP_ID, version: VERSION, manifest_sha256: mHash, artifact_sha256: wHash, pinned_publisher_key: key,
-    scope: 'Workspace', granted: ['canvas', 'events', 'log'],
-    details: { host_network_hosts: [], server_network_hosts: [], ihttp_routes: [], ihttp_call_targets: [], ihttp_p2p_routes: [], topics: [] },
+    scope: 'Workspace', granted: [...scene.granted],
+    details: { host_network_hosts: [...scene.hosts], server_network_hosts: [], ihttp_routes: [], ihttp_call_targets: [], ihttp_p2p_routes: [], topics: [] },
     installed_by: 'alice', installed_at_ms: 1n, state: 'Active', previous: null, injected_header_into: [], source: { Global: { catalogue_version: 1n } },
   };
   const CHUNK: number = 64 * 1024;
@@ -124,14 +130,14 @@ async function start(): Promise<void> {
   };
   const verifier = pageArtifactVerifier(crypto.subtle, mode === 'unchecked' ? unloadable : standInCheck);
   const runtime = createAppZoneRuntime({
-    transport: server, verifier, policy: STANDARD_HOST_POLICY, slots: new InstanceSlots(8),
+    transport: server, verifier, policy: { ...STANDARD_HOST_POLICY, memoryMaxPages: scene.devicePages }, slots: new InstanceSlots(8),
     clock: { now: () => performance.now(), after: (ms: number, fire: () => void) => { const id: number = window.setTimeout(fire, ms); return () => window.clearTimeout(id); } },
     spawn: countedSpawn, frames: countedFrames, watch: pageZoneWatchers, newInstanceId: () => crypto.randomUUID(),
     audit: (line: ZoneAudit): void => { probe.audits.push(line); }, report: (what: string, detail: unknown): void => console.error(what, detail),
     offscreen: (c: HTMLCanvasElement) => c.transferControlToOffscreen(),
     portWorld: async () => ({
-      transport: server, agent: { send: async () => undefined, listen: () => () => undefined, newRequestId: () => crypto.randomUUID() }, agentSession: null,
-      log: { LogWrite: () => ({ ok: null }) }, pushes: () => () => undefined, sha256Hex: verifier.sha256Hex, nowMs: () => Date.now(), every: () => () => undefined,
+      transport: server, agent: scene.agent, agentSession: scene.session,
+      log: { LogWrite: ({ message }) => { probe.log.push(message); return { ok: null }; } }, pushes: () => () => undefined, sha256Hex: verifier.sha256Hex, nowMs: () => Date.now(), every: () => () => undefined,
       // No agent session here, so no peer plane: nobody to reach and no answer of one's own.
       peerCid: () => null, presence: () => null, peerForMe: () => null, topicRecord: { group: () => undefined, request: () => undefined },
       // One tab: no other tab's leave to keep this page's groups from.
@@ -140,7 +146,7 @@ async function start(): Promise<void> {
       // A worker app hears no storage changes, so there is nobody to announce its own-store writes to.
       ownWrites: null,
     }),
-    pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme: () => ({}),
+    pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme,
     opened: new OpenedFiles(), inputHold: pageInputHold, textDrafts: async () => null,
   });
   const env: AppZoneEnvironment = {

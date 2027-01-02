@@ -242,6 +242,7 @@ fn provisioning_holds_only_what_an_installer_grants_with() {
         Permission::All,
         Permission::AppManage,
         Permission::ViewContent,
+        Permission::AppInstallAllowPublicWeb,
     ] {
         assert!(!provisioning_holds(never), "{never:?}");
     }

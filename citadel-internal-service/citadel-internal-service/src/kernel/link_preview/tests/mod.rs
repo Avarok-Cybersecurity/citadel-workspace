@@ -9,7 +9,9 @@ mod reach;
 use super::fetch::LinkPreviews;
 use super::PreviewLinks;
 use crate::kernel::apps::net::ports::NetPorts;
-use crate::kernel::apps::net::tests::fakes::{FakeClock, FakeConnector, FakeResolver, Reply};
+use crate::kernel::apps::net::tests::fakes::{
+    FakeAttached, FakeClock, FakeConnector, FakeResolver, Reply,
+};
 use crate::kernel::apps::net::AppNetConfig;
 use citadel_internal_service_types::{LinkPreview, LinkPreviewRefusal};
 use std::sync::Arc;
@@ -31,6 +33,7 @@ fn world() -> World {
         resolver: Box::new(resolver.clone()),
         connector: Box::new(connector.clone()),
         clock: Box::new(Arc::new(FakeClock::default())),
+        attached: Box::new(Arc::new(FakeAttached::default())),
     };
     let config = AppNetConfig {
         page_origin_hosts: vec![PAGE_ORIGIN.to_string()],

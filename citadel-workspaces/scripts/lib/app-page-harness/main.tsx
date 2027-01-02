@@ -18,6 +18,7 @@
  * records, the notifications, `remount()` (the tab reloaded: the pane goes and comes back while
  * the agent and the server keep what they hold) and `playTail(n)`.
  */
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import '@/index.css';
@@ -108,7 +109,7 @@ async function start(): Promise<void> {
     audit: (): void => undefined, report: (what: string, detail: unknown): void => console.error(what, detail),
     offscreen: (c: HTMLCanvasElement) => c.transferControlToOffscreen(),
     portWorld: async () => ({
-      transport, agent: scene.link(agent.link), agentSession: { cid: MEMBER_CID },
+      transport, agent: scene.link(agent.link), agentSession: { cid: MEMBER_CID, handsBackRedirects: true, opensPublicWeb: true },
       log: { LogWrite: ({ level, message }) => { console.info(`[app ${level}] ${message}`); return { ok: null }; } },
       pushes: () => () => undefined, sha256Hex: verifier.sha256Hex, nowMs: () => Date.now(), every: () => () => undefined,
       // Nobody else is on this page's peer plane, and the install grants no P2P or topics.
@@ -156,8 +157,9 @@ async function start(): Promise<void> {
     </MemoryRouter>,
   );
   probe.remount = (): void => {
-    render(false);
-    // The next frame, as a reloaded page mounts its pane anew.
+    // Committed before the pane is asked for again. Two plain renders are one to React when a frame
+    // comes before its first: the pane then never goes, and the app inside it is never started again.
+    flushSync((): void => render(false));
     requestAnimationFrame((): void => render(true));
   };
   render(true);

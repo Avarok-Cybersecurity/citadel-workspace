@@ -32,6 +32,7 @@ pub fn required_installer_permission(cap: Capability) -> Permission {
         Notifications => Permission::AppInstallAllowNotifications,
         NetHost => Permission::AppInstallAllowHostNetwork,
         NetHostPrivate => Permission::AppInstallAllowPrivateNetwork,
+        NetHostPublic => Permission::AppInstallAllowPublicWeb,
         NetServer => Permission::AppInstallAllowServerNetwork,
         IhttpServe => Permission::AppInstallAllowInternalServe,
         IhttpCall => Permission::AppInstallAllowInternalCall,
@@ -45,10 +46,12 @@ pub fn required_installer_permission(cap: Capability) -> Permission {
 
 /// What provisioning holds as an install's installer: every permission some capability needs of
 /// an installer (`required_installer_permission`), and nothing else. No member made such an
-/// install, so no member's role narrows it.
+/// install, so no member's role narrows it. Never the public web: a person who may grant that is
+/// asked, whoever published the app.
 pub fn provisioning_holds(permission: Permission) -> bool {
     Capability::ALL
         .iter()
+        .filter(|cap| **cap != Capability::NetHostPublic)
         .any(|cap| required_installer_permission(*cap) == permission)
 }
 
@@ -76,9 +79,10 @@ pub fn acting_user_requirement(cap: Capability) -> &'static [Permission] {
         ChatRead => &[Permission::ReadMessages],
         ChatSend => &[Permission::SendMessages],
         MembersList => &[Permission::ViewMembers],
-        ClipboardRead | ClipboardWrite | Notifications | NetHost | NetHostPrivate | NetServer
-        | IhttpServe | IhttpCall | IhttpP2pServe | IhttpP2pCall | GroupTopicSubscribe
-        | GroupTopicPublish | CitadelSession | Random | Clock | UiConversation | UiText => &[],
+        ClipboardRead | ClipboardWrite | Notifications | NetHost | NetHostPrivate
+        | NetHostPublic | NetServer | IhttpServe | IhttpCall | IhttpP2pServe | IhttpP2pCall
+        | GroupTopicSubscribe | GroupTopicPublish | CitadelSession | Random | Clock
+        | UiConversation | UiText => &[],
         // The page answers: it saves the file to the member's own storage it came from, and says who
         // is in the window as the member sees it. This server is not asked.
         FilesOpened | WindowPeople => &[],

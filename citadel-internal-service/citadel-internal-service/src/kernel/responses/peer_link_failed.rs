@@ -70,7 +70,11 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 return;
             };
             // Now, not after the SDK is told below: the peer's next dial can arrive meanwhile.
-            this.prune_cid_scoped_state(session_cid, Some(peer_cid));
+            this.prune_cid_scoped_state_of_ended_link(
+                session_cid,
+                peer_cid,
+                disconnected.peer_listed(),
+            );
             warn!(target: "citadel", "[PEER-LINK] {session_cid}: the link to {peer_cid} is dead ({why}); ended so it is dialled again");
             let told = citadel_io::time::timeout(
                 PEER_SEND_TIMEOUT,

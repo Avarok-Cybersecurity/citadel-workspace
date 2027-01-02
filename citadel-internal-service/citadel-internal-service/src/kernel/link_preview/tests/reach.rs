@@ -191,6 +191,7 @@ fn an_agent_that_does_not_know_its_own_origin_makes_none() {
         resolver: Box::new(Arc::new(FakeResolver::default())),
         connector: Box::new(Arc::new(FakeConnector::default())),
         clock: Box::new(Arc::new(FakeClock::default())),
+        attached: Box::new(Arc::new(FakeAttached::default())),
     };
     let config = AppNetConfig {
         page_origin_hosts: vec![],

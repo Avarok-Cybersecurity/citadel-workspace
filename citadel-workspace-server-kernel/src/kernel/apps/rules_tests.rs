@@ -10,7 +10,7 @@ use citadel_workspace_types::roles::owner_permissions;
 use citadel_workspace_types::structs::Permission;
 use std::collections::HashSet;
 
-fn request(cap: Capability, optional: bool) -> CapabilityRequest {
+pub(super) fn request(cap: Capability, optional: bool) -> CapabilityRequest {
     CapabilityRequest {
         cap,
         why: "because".into(),
@@ -34,15 +34,15 @@ fn every_app_install_allow_permission_is_what_some_capability_needs() {
         .into_iter()
         .filter(|p| format!("{p:?}").starts_with("AppInstallAllow"))
         .collect();
-    assert_eq!(allow.len(), 17);
+    assert_eq!(allow.len(), 18);
     for p in allow {
         assert!(needed.contains(&p), "{p:?} gates no capability");
     }
     assert!(needed.contains(&Permission::AppInstall));
     assert_eq!(
         needed.len(),
-        18,
-        "the 17 grants and AppInstall, nothing else"
+        19,
+        "the 18 grants and AppInstall, nothing else"
     );
 }
 
@@ -55,6 +55,10 @@ fn the_network_capabilities_each_need_their_own_permission() {
     assert_eq!(
         required_installer_permission(Capability::NetHostPrivate),
         Permission::AppInstallAllowPrivateNetwork
+    );
+    assert_eq!(
+        required_installer_permission(Capability::NetHostPublic),
+        Permission::AppInstallAllowPublicWeb
     );
     assert_eq!(
         required_installer_permission(Capability::NetServer),
@@ -214,7 +218,7 @@ fn an_owner_may_grant_everything_and_a_member_seed_only_the_intrinsic_capabiliti
 /// to an apps permission an installer can hold, and only `storage.files` reaching the file store.
 #[test]
 fn every_sdk_capability_has_an_installer_permission() {
-    assert_eq!(Capability::ALL.len(), 40);
+    assert_eq!(Capability::ALL.len(), 41);
     for cap in Capability::ALL.iter().copied() {
         let needed = required_installer_permission(cap);
         assert!(

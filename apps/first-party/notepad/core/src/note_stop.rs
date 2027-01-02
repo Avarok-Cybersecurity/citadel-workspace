@@ -48,13 +48,14 @@ impl Note {
     }
 
     pub fn can_stop(&self) -> bool {
-        if self.unread {
+        let typing = matches!(self.step, Step::Reading | Step::Opening { again: true });
+        if self.unread || typing {
             return false;
         }
         if self.fresh {
             return self.typed.is_empty();
         }
-        let settled = matches!(self.step, Step::Rest | Step::Opening);
+        let settled = matches!(self.step, Step::Rest | Step::Opening { .. });
         self.saves.is_none() || (settled && self.left.is_none() && self.typed == self.saved)
     }
 

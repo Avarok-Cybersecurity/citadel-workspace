@@ -18,16 +18,17 @@ import { ABI_ERROR, INIT_RESULT } from './abi';
 import { encodeAppEvent } from './app-event';
 import type { CborMap } from './cbor';
 import { effectiveGrant, type Capability } from './capabilities';
-import { canvasPort, type CanvasSurface } from './canvas-port';
+import { workerCanvas, type WorkerCanvas } from './canvas-pixels';
+import type { CanvasSurface } from './canvas-port';
 import type { CanvasRegion } from './canvas-limits';
 import { Dispatcher, isPortAnswer, type DispatchClock, type PortInvoker } from './dispatch';
 import { IhttpRouter, type ClosingAction, type RouterAction } from './ihttp-router';
 import { TopicGate } from './topic-sender';
 import { buildImports } from './imports';
-import { splitInvoker } from './invoker';
+import { logToPage, splitInvoker } from './invoker';
 import { Lifecycle, lifecycleRefusal } from './lifecycle';
 import type { OpEntry } from './ops';
-import type { HostPorts, LogPort, PortAnswer, PortKey } from './ports';
+import type { HostPorts, PortAnswer, PortKey } from './ports';
 import { ReplyTable } from './reply-table';
 import { systemPort, type SystemSources } from './system-port';
 import { askStop, bindGuest, withBytes, type Guest } from './worker-guest';
@@ -48,6 +49,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
   let dead: boolean = false;
   let canvas: OffscreenCanvas | null = null;
   let surface: CanvasSurface | null = null;
+  let painter: WorkerCanvas | null = null;
   let router: IhttpRouter | null = null;
   let replies: ReplyTable | null = null;
   let memoryPages: number = 0;
@@ -65,13 +67,6 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     }),
   };
 
-  const logToPage: LogPort = {
-    LogWrite: ({ level, message }) => {
-      channel.post({ kind: 'log', level, message });
-      return { ok: null };
-    },
-  };
-
   const trap = (seq: number, error: unknown): void => {
     dead = true;
     life.abort();
@@ -81,12 +76,16 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
 
   const deliver = (g: Guest, bytes: Uint8Array): void => withBytes(g, bytes, g.event);
 
-  /** Runs guest code, then every event it queued; false if it trapped. */
+  const deliverQueued = (g: Guest): void => { while (queue.length > 0) deliver(g, queue.shift() as Uint8Array); };
+
+  /** Tells the guest what was queued before, runs guest code, then every event it queued; false if it trapped. */
   const run = (seq: number, body: (g: Guest) => void): boolean => {
     if (dead || guest === null) return false;
+    painter?.turn();
     try {
+      deliverQueued(guest);
       body(guest);
-      while (queue.length > 0) deliver(guest, queue.shift() as Uint8Array);
+      deliverQueued(guest);
       return true;
     } catch (error: unknown) {
       trap(seq, error);
@@ -129,10 +128,13 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
    */
   const drainSoon = (): void => {
     clock.after(0, (): void => {
-      if (dead || guest === null || queue.length === 0) return;
-      const seq: number = --selfSeq;
-      channel.post({ kind: 'busy', seq });
-      if (run(seq, () => {})) channel.post({ kind: 'done', seq });
+      if (dead || guest === null) return;
+      // Empty where a message that came in between took them along.
+      if (queue.length > 0) {
+        const seq: number = --selfSeq;
+        channel.post({ kind: 'busy', seq });
+        if (run(seq, () => {})) channel.post({ kind: 'done', seq });
+      }
       stop.check();
       settleIfDone();
     });
@@ -157,7 +159,8 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     replies = table;
     router = new IhttpRouter(msg.appId, msg.policy.ihttp, msg.limits.p2p);
     const painted = (regions: readonly CanvasRegion[]): void => channel.post({ kind: 'regions', regions });
-    const local: HostPorts = { canvas: canvasPort(() => surface, painted), system: systemPort(sources), ...(msg.hasLogPort ? { log: logToPage } : {}) };
+    painter = workerCanvas(() => surface, memory, painted);
+    const local: HostPorts = { canvas: painter.port, system: systemPort(sources), ...(msg.hasLogPort ? { log: logToPage(channel) } : {}) };
     const invoker: PortInvoker = splitInvoker(local, LOCAL_PORTS, remote);
     const topics: TopicGate | null = msg.limits.topics === null ? null : new TopicGate(msg.limits.topics);
     const dispatcher: Dispatcher = new Dispatcher({ granted, policy: msg.policy, clock, invoker, router, pageUrl: msg.pageUrl, routerActions, topics });

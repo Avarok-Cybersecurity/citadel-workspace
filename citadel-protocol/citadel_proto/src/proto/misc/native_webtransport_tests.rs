@@ -7,11 +7,12 @@ use super::net::{GenericNetworkListener, GenericNetworkStream};
 use super::stream_conformance::Connect;
 use super::stream_conformance_tests::{
     accept_one, run, webtransport_listen, webtransport_listener, webtransport_listener_at,
-    TEST_TIMINGS,
+    WebTransport, TEST_TIMINGS,
 };
 use citadel_io::tokio::net::TcpListener;
 use citadel_io::{
-    CertVerification, ProtocolIO, WebSocketEndpoint, WebTransportEndpoint, WebTransportRoutes,
+    CertVerification, ProtocolIO, WebSocketEndpoint, WebTransportEndpoint, WebTransportListen,
+    WebTransportRoutes, WebTransportSocket,
 };
 use std::io::ErrorKind;
 use std::time::Duration;
@@ -80,6 +81,26 @@ fn a_dial_by_name_reaches_the_address_its_socket_was_bound_for() {
             server.peer_addr().unwrap().port(),
             client.local_addr().unwrap().port()
         );
+    });
+}
+
+/// The port of a socket the caller bound is never free between the caller learning it and the
+/// listener accepting on it, so nothing else can be given it.
+#[test]
+fn a_listener_accepts_on_the_socket_it_was_given() {
+    run(async {
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let bound = socket.local_addr().unwrap();
+        let listener = GenericNetworkListener::new_webtransport(WebTransportListen {
+            socket: WebTransportSocket::Bound(socket),
+            ..webtransport_listen()
+        })
+        .unwrap();
+        assert_eq!(listener.local_addr().unwrap(), bound);
+        let endpoint =
+            WebTransportEndpoint::parse(&format!("https://127.0.0.1:{}/", bound.port())).unwrap();
+        let (client, _server) = WebTransport { listener, endpoint }.connect().await;
+        assert_eq!(client.peer_addr().unwrap(), bound);
     });
 }
 

@@ -53,6 +53,7 @@ fn session_only() -> Option<HostNetGrant> {
         app_id: "com.acme.kanban".to_string(),
         hosts: Vec::new(),
         private: false,
+        public: false,
         servers: vec![SERVER.to_string()],
         session: Some(SessionLimits {
             max_msg_bytes: 4096,

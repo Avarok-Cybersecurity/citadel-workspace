@@ -35,6 +35,7 @@ fn granting(servers: &[&str], max_msg_bytes: u32) -> KernelGrant {
         app_id: APP.into(),
         hosts: vec![],
         private: false,
+        public: false,
         servers: servers.iter().map(|s| s.to_string()).collect(),
         session: Some(SessionLimits {
             max_msg_bytes,

@@ -52,7 +52,7 @@ export interface DispatcherDeps {
 const refused = (why: Refused): Uint8Array => encodeCbor({ refused: why });
 
 /** Reply fields that are f32 on the Rust side (every other reply number is an integer). */
-const REPLY_FLOATS: Partial<Record<OpName, readonly string[]>> = { CanvasMeasure: ['dpr'], MeasureText: ['width'] };
+const REPLY_FLOATS: Partial<Record<OpName, readonly string[]>> = { CanvasMeasure: ['dpr'], CanvasPixelSize: ['scale'], MeasureText: ['width'] };
 
 /** Some requested planes are advertised and one is not: the app hears `ungranted`, unless the port refused anyway. */
 const partialServe = (answer: PortAnswer): PortAnswer => ('ok' in answer ? { refused: 'ungranted' } : answer);

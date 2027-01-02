@@ -24,10 +24,14 @@
 //! the grant is host egress with `private`; server egress never reaches them. IPv4 written
 //! inside IPv6 (mapped `::ffff:a.b.c.d`, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`) is judged as
 //! the IPv4 address it carries.
+//!
+//! An app granted any public web site (`net.host.public`) is judged by [`decide_public`], which
+//! refuses all of this and more: see public_web.rs.
 
 mod decide;
 mod grant;
 mod headers;
+mod public_web;
 mod ranges;
 mod url;
 
@@ -37,6 +41,7 @@ mod tests;
 pub use decide::{decide, decide_redirect, Allowed, DenyReason, EgressRequest, Verdict, METHODS};
 pub use grant::{AllowedHost, Deployment, Egress, GrantFault, NetGrant};
 pub use headers::{response_header_ok, ALLOWED_HEADERS, DENIED_RESPONSE_HEADERS};
+pub use public_web::{decide_public, Network, OwnPlaces, PUBLIC_HEADERS};
 pub use ranges::{canonical, classify, AddressClass, ForbiddenRange, PrivateRange};
 pub use url::{Scheme, TargetUrl, UrlFault};
 

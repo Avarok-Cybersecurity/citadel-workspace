@@ -17,6 +17,7 @@ fn apps_requests(cid: u64) -> Vec<InternalServiceRequest> {
             grant: AppNetGrant {
                 hosts: vec!["api.acme.com".into()],
                 private: false,
+                public: false,
             },
             request: AppHttpRequest {
                 method: "GET".into(),
@@ -25,6 +26,7 @@ fn apps_requests(cid: u64) -> Vec<InternalServiceRequest> {
                 body: vec![],
             },
             stream: true,
+            hand_back_redirects: false,
         },
         InternalServiceRequest::AppFetchCredit {
             request_id,
