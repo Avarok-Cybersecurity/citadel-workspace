@@ -4,11 +4,12 @@ use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
 use citadel_sdk::vpn::exit_config::parse_cidr;
 use std::path::Path;
 
-use super::raw::{RawClient, RawFile, RawOnAgentGone, RawPath, RawPeers, RawProfile};
+use super::raw::{
+    RawClient, RawFile, RawOnAgentGone, RawPath, RawPeers, RawProfile, RawRecordsChoice,
+};
 use super::STARTUP_VERSION;
-use super::{Account, ClientRole, Peers, Role, Startup, StartupError, WorkspaceChecks};
-use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
-use std::time::Duration;
+use super::{Account, ClientRole, Peers, Startup, StartupError};
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
 
 /// Keys an earlier format had: named, with why, rather than refused as unknown.
 pub(super) fn retired(file: &toml::Table) -> Result<(), StartupError> {
@@ -18,7 +19,7 @@ pub(super) fn retired(file: &toml::Table) -> Result<(), StartupError> {
             "client",
             "hold_limit_secs",
             "client.hold_limit_secs",
-            "how long blocking outlives the agent is the agent's own, 10 minutes",
+            "blocking has no time limit: it lasts until the VPN is back or somebody turns it off; remove hold_limit_secs",
         ),
         (
             "account",
@@ -43,6 +44,9 @@ fn invalid(key: &'static str, why: impl ToString) -> StartupError {
     }
 }
 
+/// The most an exit can say.
+const MOST_DAYS: u16 = 365;
+
 fn absolute(key: &'static str, path: &Path) -> Result<(), StartupError> {
     match path.is_absolute() {
         true => Ok(()),
@@ -65,6 +69,23 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
         RawOnAgentGone::Hold => OnAgentGone::Hold,
         RawOnAgentGone::Restore => OnAgentGone::Restore,
     };
+    let records = match raw.records {
+        RawRecordsChoice::ServerSetting => VpnRecordsChoice::ServerSetting,
+        RawRecordsChoice::On => VpnRecordsChoice::On,
+        RawRecordsChoice::Off => VpnRecordsChoice::Off,
+    };
+    let days = raw.records_days_agreed;
+    let agrees_to_what_it_chose = match records {
+        VpnRecordsChoice::ServerSetting => days <= MOST_DAYS,
+        VpnRecordsChoice::On => (1..=MOST_DAYS).contains(&days),
+        VpnRecordsChoice::Off => days == 0,
+    };
+    if !agrees_to_what_it_chose {
+        return Err(invalid(
+            "client.records_days_agreed",
+            "is from 0 to 365: 0 with records off, and at least 1 with records on",
+        ));
+    }
     Ok(ClientRole {
         exit: raw.exit,
         choices: ClientChoices {
@@ -73,6 +94,9 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
             on_agent_gone,
             accept_overlap: false,
         },
+        include_citadel: raw.include_citadel,
+        records,
+        records_days_agreed: days,
         profile: match raw.profile {
             RawProfile::Balanced => VpnProfile::Balanced,
             RawProfile::MaxThroughput => VpnProfile::MaxThroughput,
@@ -85,29 +109,17 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
     })
 }
 
-fn peers(raw: RawPeers, role: &Role) -> Result<Peers, StartupError> {
+fn peers(raw: RawPeers, is_exit: bool) -> Result<Peers, StartupError> {
     match (raw.accept, raw.workspace) {
-        (Some(_), Some(_)) => Err(invalid("peers", "names both accept and [peers.workspace]")),
-        (None, None) => Err(invalid(
-            "peers",
-            "names neither accept nor [peers.workspace]",
-        )),
+        (Some(_), Some(_)) => Err(invalid("peers", "names both accept and workspace")),
+        (None, None) => Err(invalid("peers", "names neither accept nor workspace")),
         (Some(accept), None) => Ok(Peers::Named(accept)),
-        (None, Some(_)) if !matches!(role, Role::Exit(_)) => Err(invalid(
+        (None, Some(_)) if !is_exit => Err(invalid(
             "peers.workspace",
             "is the audience of an [exit] only",
         )),
-        (None, Some(w)) => {
-            if w.restate_every_secs == 0 {
-                return Err(invalid(
-                    "peers.workspace.restate_every_secs",
-                    "must be above 0",
-                ));
-            }
-            Ok(Peers::Workspace(WorkspaceChecks {
-                restate_every: Duration::from_secs(w.restate_every_secs),
-            }))
-        }
+        (None, Some(false)) => Err(invalid("peers.workspace", "takes only true")),
+        (None, Some(true)) => Ok(Peers::Workspace),
     }
 }
 
@@ -116,23 +128,20 @@ pub(super) fn file(raw: RawFile) -> Result<Startup, StartupError> {
         return Err(StartupError::Version(raw.version));
     }
     absolute("account.password_file", &raw.account.password_file)?;
-    let role = match (raw.client, raw.exit, &raw.relay) {
-        (Some(_), Some(_), _) => return Err(StartupError::Roles("names both [client] and [exit]")),
-        (Some(c), None, _) => Role::Client(client(c)?),
-        (None, Some(e), _) => Role::Exit(e.check().map_err(StartupError::Exit)?),
-        (None, None, Some(_)) => Role::RelayOnly,
-        (None, None, None) => {
-            return Err(StartupError::Roles("names no [client], [exit] or [relay]"))
-        }
-    };
+    if raw.client.is_none() && raw.exit.is_none() && raw.relay.is_none() {
+        return Err(StartupError::NoRole);
+    }
+    let exit = raw.exit.map(|e| e.check().map_err(StartupError::Exit));
+    let exit = exit.transpose()?;
     Ok(Startup {
         account: Account {
             server: raw.account.server,
             username: raw.account.username,
             password_file: raw.account.password_file,
         },
-        peers: peers(raw.peers, &role)?,
-        role,
+        peers: peers(raw.peers, exit.is_some())?,
+        client: raw.client.map(client).transpose()?,
+        exit,
         vpn_relay: raw.relay.map(|r| r.vpn_relay),
     })
 }

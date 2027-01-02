@@ -5,19 +5,18 @@
 mod common;
 
 use std::io::{BufRead, BufReader};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::os::fd::BorrowedFd;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use citadel_io::egress::{self, Egress};
+use citadel_io::egress::{self, Egress, Made, Side, Use};
 use citadel_io::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use citadel_vpn::OnAgentGone;
 use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::linux::LinuxOs;
-use citadel_vpn_helper_client::own_sockets::OwnSockets;
-use citadel_vpn_helper_client::restriction::Block;
+use citadel_vpn_helper_client::own_sockets::{OwnSockets, Way};
 use nix::unistd::{setresgid, Gid};
 
 use common::*;
@@ -28,15 +27,28 @@ const NAME: &str = "server.invalid";
 const DIAL: Duration = Duration::from_secs(4);
 
 /// The agent's way out, as `kernel/vpn/own_connections` installs it.
-struct Own(OwnSockets);
+struct Own(OwnSockets<Option<Use>>);
 
 impl Egress for Own {
-    fn making(&self, make: &mut dyn FnMut()) -> std::io::Result<()> {
-        self.0.making(make)
+    fn side(&self, _what: Option<Use>) -> Side {
+        Side::Outside
     }
 
-    fn made(&self, socket: BorrowedFd<'_>, near: bool) -> std::io::Result<()> {
-        self.0.made(socket, near)
+    fn making(&self, _side: Side, make: &mut dyn FnMut()) -> std::io::Result<()> {
+        self.0.making(Way::Outside, make)
+    }
+
+    fn made(&self, socket: BorrowedFd<'_>, made: Made) -> std::io::Result<()> {
+        let way = Way::Outside;
+        self.0.made(socket, made.what, way, || way)
+    }
+
+    fn hides_address_of(&self, _session_cid: u64) -> bool {
+        false
+    }
+
+    fn offers(&self, _what: Option<Use>, _address: IpAddr) -> bool {
+        true
     }
 
     fn restricted(&self) -> bool {
@@ -69,10 +81,9 @@ fn in_the_agents_group() {
 fn restarted() {
     in_the_agents_group();
     let own = OwnSockets::default();
-    let end = Instant::now() + Duration::from_secs(30);
-    own.blocked(Block::Until(end));
+    own.blocked();
     // Its first try at a tunnel is refused, and the block is still on.
-    own.turn_on().unwrap();
+    own.turn_on(|_| Way::Outside).unwrap();
     own.tunnel_refused();
     egress::install(Box::new(Own(own))).unwrap();
     let there: SocketAddr = SERVER.parse().unwrap();
@@ -98,8 +109,7 @@ fn agent_that_goes_away() {
     );
     let up = helper.apply(plan(OnAgentGone::Hold)).unwrap();
     drop(up);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    helper.agent_gone(now.unwrap().as_secs()).unwrap();
+    helper.agent_gone().unwrap();
     let again = Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", "child", "--nocapture"])
         .env("CVH_ROLE", "restarted")

@@ -12,11 +12,15 @@ block_private_destinations = true
 block_outgoing_mail = true
 blocked_ports = [25]
 new_connections_per_second = 50
+new_connections_per_second_total = 500
 tracked_connections = 2000
+tracked_connections_total = 8000
 masquerade_ports = "50000-59999"
 bandwidth_kbps_total = 300000
 bandwidth_kbps_per_peer = "unlimited"
-records = "counts"
+records = "off"
+records_days = 30
+records_most_mb = 200
 profile = "balanced"
 offload = "off"
 nft = "/usr/sbin/nft"
@@ -55,8 +59,9 @@ mod with_vpn {
         let role = resolve(Some(&table(SECTION)), false)
             .expect("checked")
             .expect("an exit");
+        let ends = role.machine.expect("this machine's ends");
         assert_eq!(
-            (role.label.as_str(), role.uplink.as_str()),
+            (role.label.as_str(), ends.uplink.as_str()),
             ("the office", "eth0")
         );
     }

@@ -15,6 +15,7 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::udp_hole_puncher::{
     EndpointHolePunchExt, PunchBudget, STANDALONE_ATTEMPT_TIMEOUT,
 };
+use futures::FutureExt;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::RelativeNodeType;
 
@@ -29,6 +30,7 @@ use crate::macros::ContextRequirements;
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::misc::ws_ping::WsPinger;
 use crate::proto::peer::hole_punch_compat_sink_stream::ReliableOrderedCompatStream;
+use crate::proto::peer::own_relays;
 use crate::proto::peer::p2p_conn_handler;
 use crate::proto::peer::p2p_outcome::AttemptReport;
 use crate::proto::peer::p2p_plan::P2pPlan;
@@ -78,8 +80,19 @@ impl PlatformOps for NativeIO {
         stream: &Self::Stream,
         rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
     ) {
-        if let Some(endpoint) = stream.p2p_endpoint() {
-            rebinder.track_quic_client(endpoint);
+        if let (Some(endpoint), Ok(remote)) = (stream.p2p_endpoint(), stream.peer_addr()) {
+            rebinder.track_quic_client(endpoint, remote, citadel_io::egress_use::current());
+        }
+    }
+
+    fn left_behind(
+        stream: &Self::Stream,
+        rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
+        what: Option<citadel_io::egress_use::Use>,
+    ) -> crate::proto::misc::local_rebind::LeftBehind {
+        match (stream.p2p_endpoint(), stream.peer_addr()) {
+            (None, Ok(remote)) if what.is_some() => rebinder.left_behind(remote, what),
+            _ => std::future::pending().boxed().shared(),
         }
     }
 
@@ -199,7 +212,8 @@ impl PlatformOps for NativeIO {
                 SecurityLevel::Standard,
                 peer_cid,
             );
-            let stun_servers = session.stun_servers.clone();
+            let stun_servers =
+                own_relays::stun_servers(&session.stun_servers, own_relays::of_plan(&plan));
             let session_cid = session.session_cid.clone();
             let kernel_tx = session.kernel_tx.clone();
             let session_alive = session.alive_tracker();

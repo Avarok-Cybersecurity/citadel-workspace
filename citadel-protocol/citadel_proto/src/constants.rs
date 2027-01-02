@@ -91,15 +91,17 @@ pub const MINOR_VERSION: u8 = 12;
 // a server keeps a pair's routes for the exchange accepted last
 // (`LATER_EXCHANGE_ROUTES_KEPT_SINCE`); a resume names the resumes its client gave up on, and so
 // does the acknowledgement of a link a rekey sent (`GIVEN_UP_SINCE`).
-// 19 -> 20: a client-server connection runs the negotiation lane, so roles travel in `Hello` on
+// 19 -> 20: a pair on WebRTC starts ICE again on the connection it has when a device changes its
+// network (`WEBRTC_RESTART_SINCE`); a dead TURN route is moved onto another (`TURN_RENEWAL_SINCE`).
+// 20 -> 21: a client-server connection runs the negotiation lane, so roles travel in `Hello` on
 // every connection (`C2S_NEGOTIATION_SINCE`).
-// 20 -> 21: a server's connect SUCCESS carries the listener addresses it advertises, so a client
+// 21 -> 22: a server's connect SUCCESS carries the listener addresses it advertises, so a client
 // races, heals onto and upgrades to its other address family (`LISTENER_ADVERT_SINCE`), and a
 // managed pair moves onto IPv6, back when it is worse, and off a relay to either
 // (`PEER_IPV6_MOVE_SINCE`). The end that allocates a TURN relay says whether it is ours, so VPN
 // traffic crosses only our relays (`RELAY_CLASS_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
-pub const PATCH_VERSION: u8 = 21;
+pub const PATCH_VERSION: u8 = 22;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
 #[cfg(feature = "nat-lab")]
 pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;

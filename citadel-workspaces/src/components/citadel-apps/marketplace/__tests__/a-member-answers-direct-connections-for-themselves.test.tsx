@@ -10,7 +10,9 @@ import { cleanup, fireEvent, renderHook, screen, waitFor, type RenderHookResult 
 import type { AppInstall, AppListing, AppsRequest } from 'citadel-workspace-client-ts';
 import { catalogueText, harness, openStore, viewerHolding, type Harness } from './marketplace-harness';
 import { installOf, listingOf } from '@/test/app-manifests';
+import type { FakeAppsKernel } from '@/test/apps-kernel-fake';
 import { adoptPeerForMe } from '@/lib/citadel-apps/peer-for-me';
+import { afterThePress } from '@/test-utils/focus-as-shown';
 import { usePeerAnswering } from '@/lib/citadel-apps/peer-answering';
 
 const POOL: AppListing = listingOf({ id: 'com.acme.kanban', name: 'Kanban' });
@@ -54,6 +56,17 @@ describe('a member’s direct connections', () => {
     expect(sent(h, 'SetPeerConsentForMe')).toEqual([{ SetPeerConsentForMe: { install_id: 'i-p2p', serve: true, call: true, topics: true } }]);
     expect(screen.queryByTestId('apps-peer-answer-open')).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId('apps-peer-allow-serve'));
+  });
+
+  it('answered, the first switch has the keyboard, when the server answers after the press', async () => {
+    const h: Harness = await installed(P2P);
+    const answer: FakeAppsKernel['request'] = h.kernel.request.bind(h.kernel);
+    h.kernel.request = async (...asked: Parameters<FakeAppsKernel['request']>): ReturnType<FakeAppsKernel['request']> => { await afterThePress(); return answer(...asked); };
+    fireEvent.click(screen.getByTestId('apps-installed-peer-toggle'));
+    screen.getByTestId('apps-peer-allow-open').focus();
+    fireEvent.click(screen.getByTestId('apps-peer-allow-open'));
+    await waitFor(() => expect(screen.queryByTestId('apps-peer-answer-open')).toBeNull());
+    await waitFor(() => expect(screen.getByTestId('apps-peer-allow-serve')).toHaveFocus());
   });
 
   it('answered, a switch sends the whole answer and shows the server’s', async () => {

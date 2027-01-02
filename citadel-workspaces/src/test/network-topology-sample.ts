@@ -43,7 +43,8 @@ export const W = (rtt_ms: number, jitter_ms: number, loss_pct: number, throughpu
 export const DOWN: LinkWeight = { cost: { class: 'free', policy_cost_weight: 1 }, samples: 0, age_ms: 0, source: 'measured', rank: null };
 
 type RouteSpec = readonly [routeId: number, peer: keyof typeof SAMPLE_CIDS, hop: number, hops: number];
-export interface LinkAttrs { transport: EdgeTransport; path_kind: EdgePathKind; state: EdgeState; in_use_by: UsageClass[]; routes: RouteSpec[] }
+/** `transport_known`: false where the agent cannot tell; null as an agent from before it was said leaves it; true when left out. */
+export type LinkAttrs = Pick<EdgeMetadata, 'transport' | 'transport_known' | 'path_kind' | 'state' | 'in_use_by'> & { routes: RouteSpec[] };
 const A = (transport: EdgeTransport, path_kind: EdgePathKind, state: EdgeState, in_use_by: UsageClass[], routes: RouteSpec[]): LinkAttrs =>
   ({ transport, path_kind, state, in_use_by, routes });
 
@@ -72,7 +73,7 @@ export function sampleLinks(): Link[] {
 function metadata(a: LinkAttrs, bytes: ByteCount | null): EdgeMetadata {
   const relayed: boolean = a.path_kind !== 'direct' && a.path_kind !== 'c2s';
   return {
-    transport: a.transport, path_kind: a.path_kind, state: a.state, in_use_by: [...a.in_use_by],
+    transport: a.transport, transport_known: a.transport_known === undefined ? true : a.transport_known, path_kind: a.path_kind, state: a.state, in_use_by: [...a.in_use_by],
     routes: a.routes.map(([route_id, peer, hop, hops]) => ({ route_id, peer_cid: SAMPLE_CIDS[peer], hop, hops })),
     e2e_encrypted: true, hop_security: a.path_kind === 'c2s' ? 'citadel_c2s_session' : relayed ? 'none_relay_sees_ciphertext' : 'citadel_p2p_quic',
     hop_operator_learns: { endpoint_ips: true, payload_readable: false }, since_ms: 12_000n,
@@ -101,6 +102,8 @@ export interface SampleRelayAddress { address: string; ips: string[] | null }
 export interface SampleExtras {
   policy?: PathPolicyReport | null;
   breaches?: { [K in 'alex' | 'sam' | 'priya']?: ClassBreaches[] };
+  /** A peer's current route's figures end to end; a peer not named has none, as from an agent of before them. */
+  measured?: { [K in 'alex' | 'sam' | 'priya']?: LinkWeight };
   relays?: { [K in 'txe' | 'txu' | 'turn']?: SampleRelayAddress };
   /** Byte counters by link, as `me|srv`; a link not named has none. */
   bytes?: Readonly<Record<string, ByteCount>>;
@@ -123,8 +126,11 @@ export function sampleTopology(seq: bigint, timestamp: number, links: readonly L
     // Each edge once, in its source's outbound list (owner decision 6).
     nodes[from].outbound_edges.push({ from_point: SPEC[from].p, to_point: SPEC[to].p, weight: { ...weight }, edge_attributes: metadata(attrs, extras.bytes?.[`${from}|${to}`] ?? null) });
   }
-  for (const [peer, breaches] of Object.entries(extras.breaches ?? {})) {
-    nodes[peer].peer_path = { current: 'direct', upgrading: false, relayed_both: false, breaches: breaches ?? [] };
+  for (const peer of ['alex', 'sam', 'priya'] as const) {
+    const breaches: ClassBreaches[] | undefined = extras.breaches?.[peer];
+    const measured: LinkWeight | undefined = extras.measured?.[peer];
+    if (breaches === undefined && measured === undefined) continue;
+    nodes[peer].peer_path = { current: 'direct', upgrading: false, relayed_both: false, breaches: breaches ?? [], measured: measured ?? null };
   }
   for (const [relay, at] of Object.entries(extras.relays ?? {})) {
     if (at !== undefined) Object.assign(nodes[relay], { relay_address: at.address, relay_ips: at.ips });

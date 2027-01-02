@@ -29,6 +29,8 @@ fn plan() -> citadel_vpn::Plan {
         routes: vec![net("0.0.0.0", 0)],
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         mtu: citadel_vpn::VPN_MTU,
+        round: 0,
+        records: citadel_vpn::Records::Counts,
     };
     let choices = ClientChoices {
         send_through: SendThrough::All,
@@ -57,7 +59,7 @@ fn a_plan_is_in_force_with_a_working_device_until_it_is_stopped() {
         })
         .expect("the helper answers");
     let carrier = "203.0.113.7".parse().unwrap();
-    let applied = client.apply(7, &plan(), vec![carrier], WAIT).unwrap();
+    let applied = client.apply(7, &plan(), vec![carrier]).unwrap();
     let recorded = machine.recorded();
     assert!(recorded.rules.is_some(), "the plan's rules are in force");
     assert_eq!(

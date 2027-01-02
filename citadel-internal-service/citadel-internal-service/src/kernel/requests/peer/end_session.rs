@@ -6,11 +6,22 @@ use super::disconnect_outcome::{session_is_live, SdkDisconnect};
 use async_trait::async_trait;
 use citadel_io::time::timeout;
 use citadel_sdk::logging::{info, warn};
-use citadel_sdk::prelude::{NodeRemote, ProtocolRemoteExt, Ratchet};
+use citadel_sdk::prelude::{NetworkError, NodeRemote, ProtocolRemoteExt, Ratchet};
+use std::future::Future;
 use std::time::Duration;
 
 /// A person waits for the answer, so no step of it may hang.
 pub(crate) const SDK_DISCONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The protocol's answer to a question about its sessions, or why there is none.
+pub(crate) async fn asked<A>(
+    question: impl Future<Output = Result<A, NetworkError>>,
+) -> Result<A, String> {
+    match timeout(SDK_DISCONNECT_TIMEOUT, question).await {
+        Ok(answer) => answer.map_err(|err| format!("{err:?}")),
+        Err(_) => Err(format!("no answer within {SDK_DISCONNECT_TIMEOUT:?}")),
+    }
+}
 
 /// What is asked of the protocol about a session its disconnect left in doubt.
 #[async_trait]
@@ -24,20 +35,17 @@ trait Sessions: Send + Sync {
 #[async_trait]
 impl<R: Ratchet> Sessions for NodeRemote<R> {
     async fn is_live(&self, cid: u64) -> Option<bool> {
-        match self.sessions().await {
+        match asked(self.sessions()).await {
             Ok(sessions) => Some(session_is_live(&sessions.sessions, cid)),
             Err(err) => {
-                warn!(target: "citadel", "[Disconnect] Could not ask the SDK about CID {cid}: {err:?}");
+                warn!(target: "citadel", "[Disconnect] Could not ask the SDK about CID {cid}: {err}");
                 None
             }
         }
     }
 
     async fn abandon(&self, cid: u64) -> Result<(), String> {
-        match timeout(SDK_DISCONNECT_TIMEOUT, self.abandon_session(cid)).await {
-            Ok(result) => result.map_err(|err| format!("{err:?}")),
-            Err(_) => Err(format!("timed out after {SDK_DISCONNECT_TIMEOUT:?}")),
-        }
+        asked(self.abandon_session(cid)).await
     }
 }
 

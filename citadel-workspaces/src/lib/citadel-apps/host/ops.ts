@@ -17,7 +17,7 @@ import type { OpName } from './op-args';
 import type { HostPorts, PortKey, PortReply } from './ports';
 import { classifyDocumentLink, type DocumentLinkTarget } from '@/lib/document-links';
 
-export type OpClock = 'port' | 'host_net' | 'server_net';
+export type OpClock = 'port' | 'host_net' | 'server_net' | 'person';
 
 /** `host`: carried by the host itself (navigation's classification, the ihttp router). */
 type Carrier = PortKey | 'host';
@@ -58,8 +58,9 @@ const BINDINGS: { readonly [N in OpName]: Binding } = {
   Notify: local('notify'),
   DocOpen: server('documents'), DocApply: server('documents'), DocPull: server('documents'),
   TopicOpen: server('topic'), TopicPublish: server('topic'), TopicClose: server('topic'),
-  // The agent dials the external server on the first open, so the open has the host-net clock.
-  SessionOpen: { port: 'session', server: false, clock: 'host_net' }, SessionSend: local('session'), SessionClose: local('session'),
+  // An open waits for its person when their identity is locked, so no clock here ends it: the port
+  // bounds each ask of the agent, and ends the wait with the instance (agent-session-port.ts).
+  SessionOpen: { port: 'session', server: false, clock: 'person' }, SessionSend: local('session'), SessionClose: local('session'),
   LogWrite: local('log'),
   RandomBytes: local('system'), ClockNow: local('system'),
   ConversationShow: local('conversation'), ConversationRows: local('conversation'), ConversationAnswer: local('conversation'), ConversationHide: local('conversation'),

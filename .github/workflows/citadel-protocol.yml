@@ -427,7 +427,27 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'macOS' && steps.macos_fixtures.outcome == 'success' }}
         env:
           CITADEL_OFFLINE: "1"
+          # What the peer connection does, for the failed test's log: run 52993425176 had one with no
+          # path within 30 s and nothing to say which half of the handshake was waited for.
+          RUST_LOG: "citadel=info,str0m=debug,is=debug,dimpl=debug"
         run: cargo nextest run --locked --package citadel_sdk --no-default-features --features="std,filesystem,localhost-testing$VENDORED"
+      # The tests ignored for want of coturn's `turnserver`: a call over a relay, its moves, its
+      # release. They ran in no job, and eleven went red unnoticed. Here, on the macOS leg, because
+      # both crates' test binaries are built above and ci/coturn-macos.sh builds the relays' coturn;
+      # ci/turnserver-tests.sh finds the tests by their ignore text, so a new one runs too.
+      - name: coturn for the relayed tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'macOS' }}
+        id: coturn
+        run: |
+          brew list libevent >/dev/null 2>&1 || brew install libevent
+          ci/coturn-macos.sh "$RUNNER_TEMP/coturn"
+          echo "CITADEL_TURNSERVER_BIN=$RUNNER_TEMP/coturn/bin/turnserver" >> "$GITHUB_ENV"
+      - name: citadel_wire over a real relay
+        if: ${{ !cancelled() && steps.coturn.outcome == 'success' }}
+        run: ci/turnserver-tests.sh citadel_wire --release --package citadel_wire --features="localhost-testing$VENDORED"
+      - name: citadel_sdk over a real relay
+        if: ${{ !cancelled() && steps.coturn.outcome == 'success' }}
+        run: ci/turnserver-tests.sh citadel_sdk --package citadel_sdk --no-default-features --features="std,filesystem,localhost-testing$VENDORED" --test it
 
   citadel_sdk:
     needs: [static_gates, clippy]
@@ -502,6 +522,9 @@ jobs:
       - name: ${{ matrix.threading }} testing
         env:
           CITADEL_OFFLINE: "1"
+          # What the peer connection does, for the failed test's log: run 52993425176 had one with no
+          # path within 30 s and nothing to say which half of the handshake was waited for.
+          RUST_LOG: "citadel=info,str0m=debug,is=debug,dimpl=debug"
         run: cargo nextest run --locked --package citadel_sdk ${{ matrix.default_features }} --features="${{ matrix.features }}$VENDORED"
       # Blocking. It ran with continue-on-error, so a failure could never turn the run red; the
       # last runs before this change all passed (0 failures in 10 iterations each).
@@ -732,6 +755,9 @@ jobs:
       - name: single-threaded testing
         env:
           CITADEL_OFFLINE: "1"
+          # What the peer connection does, for the failed test's log: run 52993425176 had one with no
+          # path within 30 s and nothing to say which half of the handshake was waited for.
+          RUST_LOG: "citadel=info,str0m=debug,is=debug,dimpl=debug"
         run: cargo nextest run --locked --package citadel_sdk --no-default-features --features=std,filesystem,localhost-testing --release
       - name: Fetch media test fixtures (multi-threaded build)
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && steps.fixtures.outcome == 'success' }}
@@ -740,6 +766,9 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && steps.fixtures.outcome == 'success' }}
         env:
           CITADEL_OFFLINE: "1"
+          # What the peer connection does, for the failed test's log: run 52993425176 had one with no
+          # path within 30 s and nothing to say which half of the handshake was waited for.
+          RUST_LOG: "citadel=info,str0m=debug,is=debug,dimpl=debug"
         run: cargo nextest run --locked --package citadel_sdk --features=multi-threaded,localhost-testing --release
 
   coverage:

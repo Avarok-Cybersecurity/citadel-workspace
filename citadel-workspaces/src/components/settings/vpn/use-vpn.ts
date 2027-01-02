@@ -30,9 +30,9 @@ export interface VpnHeld {
   update: (next: VpnSettings) => void;
   /**
    * Sends one agent action. A refusal or a lost answer reaches `onFailed` like any change; `settled`,
-   * when given, is told whether the agent answered with a view (consent waits on it).
+   * when given, is told the view the agent answered with, or null (consent waits on it).
    */
-  act: (action: VpnAction, settled: ((ok: boolean) => void) | null) => void;
+  act: (action: VpnAction, settled: ((now: VpnView | null) => void) | null) => void;
   reread: () => void;
 }
 
@@ -123,19 +123,19 @@ export function useVpn(
     ).finally((): void => setSaving(false));
   }, [cid, show, take, onFailed, reread]);
 
-  const act: (action: VpnAction, settled: ((ok: boolean) => void) | null) => void = useCallback((action: VpnAction, settled: ((ok: boolean) => void) | null): void => {
-    if (cid === null) { settled?.(false); return; }
+  const act: (action: VpnAction, settled: ((now: VpnView | null) => void) | null) => void = useCallback((action: VpnAction, settled: ((now: VpnView | null) => void) | null): void => {
+    if (cid === null) { settled?.(null); return; }
     setSaving(true);
     const retry = (): void => act(action, settled);
-    const done = (ok: boolean): void => { setSaving(false); settled?.(ok); };
+    const done = (now: VpnView | null): void => { setSaving(false); settled?.(now); };
     actVpn(cid, action).then(
       (answer: VpnAnswer): void => {
-        if (answer.ok) { take(answer.view); done(true); return; }
+        if (answer.ok) { take(answer.view); done(answer.view); return; }
         setRefusal(answer.reason);
         onFailed(answer.reason, null, retry);
-        done(false);
+        done(null);
       },
-      (e: unknown): void => { onFailed(null, describeFailure(e, VPN_COPY.failed), retry); done(false); },
+      (e: unknown): void => { onFailed(null, describeFailure(e, VPN_COPY.failed), retry); done(null); },
     );
   }, [cid, take, onFailed]);
 

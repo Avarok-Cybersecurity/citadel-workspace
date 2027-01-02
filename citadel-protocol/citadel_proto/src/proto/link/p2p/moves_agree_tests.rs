@@ -104,7 +104,7 @@ fn a_relay_left_while_an_end_holds_ipv6_punches_ipv4_alone() {
         direct(Families::Ipv4Only)
     );
     assert_eq!(
-        agree(terms(Some(HoldsIpv6), Turn), terms(None, Turn), true),
+        agree(terms(Some(HoldsIpv6), Turn), terms(None, Turn), true, true),
         None
     );
 }
@@ -128,14 +128,21 @@ enum LegBefore {
     Turn,
     ServerRelay,
     PeerRelay,
+    Spare,
 }
 
-/// The new legs travel after every older one, so an end from before reads every leg it knows
+/// The new legs travel after every older one (a spare included), so an end from before reads every leg it knows
 /// as before; the new ones it cannot read are never sent to one.
 #[test]
 fn the_ipv6_legs_leave_the_older_legs_wire_form_alone() {
     use citadel_user::serialization::SyncIO;
-    let old = [Leg::Direct, Leg::Turn, Leg::ServerRelay, Leg::PeerRelay];
+    let old = [
+        Leg::Direct,
+        Leg::Turn,
+        Leg::ServerRelay,
+        Leg::PeerRelay,
+        Leg::Spare,
+    ];
     for leg in old {
         let read = LegBefore::deserialize_from_vector(&leg.serialize_to_vector().unwrap());
         assert_eq!(format!("{:?}", read.unwrap()), format!("{leg:?}"));

@@ -41,11 +41,14 @@
  * A message's name and time stand above its bubble, your own time and ticks below it, at one distance from the next.
  * Settings is a page: its list beside the open section with every name whole, the list then the section on a
  * phone with a 44px way back, 44px targets in every section, no sideways scroll, and a list a keyboard walks.
+ * About: this computer's CPU and memory, live only while on screen and never announced, on a page, in Settings and in a
+ * desktop window of every look; what it copies is what it shows, 44px, axe clean.
  * Members and roles: people in a table whose cells sit under their headings, a list on a phone with no sideways
  * scroll, a role changed in its row from the keyboard, and Roles and Invitations opening in place.
  * The first screen: "Welcome back" and one 64px card per account on a device that has any, a headline and two
  * buttons on one that has none; the statement and the legal links on both, axe clean, no sideways scroll.
  * The seen-by faces under a space chat's messages: 44px targets touching no bubble, time, tick or composer, four faces and a "+N".
+ * The published page beside Home's own: every state fits its cards, saving and publishing are two steps, 44px on a phone, axe clean.
  * Serves the real components (see lib/polish-harness) and asserts bounding boxes, in Chromium and WebKit,
  * light and dark, at desktop and phone widths.
  *
@@ -116,12 +119,17 @@ import { CALL_HEADER_FIT_CHECKS } from './lib/polish-harness/checks-call-header-
 import { SIDEBAR_EDGE_CHECKS } from './lib/polish-harness/checks-sidebar-edge.mjs';
 import { BUBBLE_LINE_CHECKS } from './lib/polish-harness/checks-bubble-lines.mjs';
 import { PAGE_AND_TAB_CHECKS } from './lib/polish-harness/checks-page-and-tabs.mjs';
+import { DESKTOP_CHECKS } from './lib/polish-harness/checks-desktop.mjs';
 import { DIRECT_CHAT_CHECKS } from './lib/polish-harness/checks-direct-chat.mjs';
 import { SETTINGS_CHECKS } from './lib/polish-harness/checks-settings.mjs';
+import { ABOUT_CHECKS } from './lib/polish-harness/checks-about.mjs';
 import { SETTINGS_TABLET_CHECKS } from './lib/polish-harness/checks-settings-tablet.mjs';
+import { PUBLISHING_CHECKS } from './lib/polish-harness/checks-publishing.mjs';
 import { NETWORK_SETTINGS_CHECKS } from './lib/polish-harness/checks-network-settings.mjs';
 import { NETWORK_MAP_CHECKS } from './lib/polish-harness/checks-network-map.mjs';
 import { NETWORK_PATH_CHECKS } from './lib/polish-harness/checks-network-path.mjs';
+import { CHOSEN_ROUTE_CHECKS } from './lib/polish-harness/checks-chosen-route.mjs';
+import { NETWORK_PATH_LABEL_CHECKS } from './lib/polish-harness/checks-network-path-labels.mjs';
 import { NETWORK_PATH_RELAY_IP_CHECKS } from './lib/polish-harness/checks-network-path-relay-ips.mjs';
 import { MEMBERS_CHECKS } from './lib/polish-harness/checks-members.mjs';
 import { FIRST_SCREEN_CHECKS } from './lib/polish-harness/checks-first-screen.mjs';
@@ -132,10 +140,12 @@ import { SEEN_BY_CHECKS } from './lib/polish-harness/checks-seen-by.mjs';
 import { DIAGNOSTICS_CHECKS } from './lib/polish-harness/checks-diagnostics.mjs';
 import { VOLUNTEER_CHECKS } from './lib/polish-harness/checks-volunteer.mjs';
 import { VOLUNTEER_PAGE_CHECKS } from './lib/polish-harness/checks-volunteer-page.mjs';
+import { DESK_VPN_CHECKS } from './lib/polish-harness/checks-desk-vpn.mjs';
 import { VPN_CHECKS } from './lib/polish-harness/checks-vpn.mjs';
+import { VPN_RECORDS_CHECKS } from './lib/polish-harness/checks-vpn-records.mjs';
 import { NEW_FEATURES_CHECKS } from './lib/polish-harness/checks-new-features.mjs';
 
-const CHECKS = { ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...SIDEBAR_MENU_LAYER_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...WAKE_LINK_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...UPGRADE_PLAN_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...REFRESH_CHECKS, ...INSTALL_REFUSED_CHECKS, ...CLAIM_CODE_CHECKS, ...APP_STORE_CHECKS, ...CHAT_APP_TAB_CHECKS, ...APP_REVIEW_CHECKS, ...APP_REQUEST_CHECKS, ...SIDE_PANEL_CHECKS, ...TOP_BAR_APP_CHECKS, ...PUSH_CHECKS, ...WAKE_DISPLAY_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...SIDEBAR_RECENT_FILES_CHECKS, ...HOME_CHECKS, ...PAGE_AND_TAB_CHECKS, ...TOP_BAR_CHECKS, ...TOP_BAR_FIT_CHECKS, ...CALL_HEADER_FIT_CHECKS, ...PAGE_NOTICE_CHECKS, ...SIDEBAR_EDGE_CHECKS, ...BUBBLE_LINE_CHECKS, ...DIRECT_CHAT_CHECKS, ...SETTINGS_CHECKS, ...SETTINGS_TABLET_CHECKS, ...NETWORK_SETTINGS_CHECKS, ...NETWORK_MAP_CHECKS, ...NETWORK_PATH_CHECKS, ...NETWORK_PATH_RELAY_IP_CHECKS, ...MEMBERS_CHECKS, ...FIRST_SCREEN_CHECKS, ...FIRST_SCREEN_NOTICE_CHECKS, ...FIRST_SCREEN_ARRIVAL_CHECKS, ...REMOVE_ACCOUNT_CHECKS, ...SEEN_BY_CHECKS, ...DIAGNOSTICS_CHECKS, ...VOLUNTEER_CHECKS, ...VOLUNTEER_PAGE_CHECKS, ...RECOVERY_RELOAD_CHECKS, ...VPN_CHECKS, ...NEW_FEATURES_CHECKS };
+const CHECKS = { ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...SIDEBAR_MENU_LAYER_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...RECOVERY_RELOAD_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...WAKE_LINK_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...UPGRADE_PLAN_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...REFRESH_CHECKS, ...INSTALL_REFUSED_CHECKS, ...CLAIM_CODE_CHECKS, ...APP_STORE_CHECKS, ...CHAT_APP_TAB_CHECKS, ...APP_REVIEW_CHECKS, ...APP_REQUEST_CHECKS, ...SIDE_PANEL_CHECKS, ...TOP_BAR_APP_CHECKS, ...PUSH_CHECKS, ...WAKE_DISPLAY_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...SIDEBAR_RECENT_FILES_CHECKS, ...HOME_CHECKS, ...PAGE_AND_TAB_CHECKS, ...DESKTOP_CHECKS, ...TOP_BAR_CHECKS, ...TOP_BAR_FIT_CHECKS, ...CALL_HEADER_FIT_CHECKS, ...PAGE_NOTICE_CHECKS, ...SIDEBAR_EDGE_CHECKS, ...BUBBLE_LINE_CHECKS, ...DIRECT_CHAT_CHECKS, ...SETTINGS_CHECKS, ...SETTINGS_TABLET_CHECKS, ...ABOUT_CHECKS, ...PUBLISHING_CHECKS, ...NETWORK_SETTINGS_CHECKS, ...NETWORK_MAP_CHECKS, ...NETWORK_PATH_CHECKS, ...NETWORK_PATH_LABEL_CHECKS, ...CHOSEN_ROUTE_CHECKS, ...NETWORK_PATH_RELAY_IP_CHECKS, ...MEMBERS_CHECKS, ...FIRST_SCREEN_CHECKS, ...FIRST_SCREEN_NOTICE_CHECKS, ...FIRST_SCREEN_ARRIVAL_CHECKS, ...REMOVE_ACCOUNT_CHECKS, ...SEEN_BY_CHECKS, ...DIAGNOSTICS_CHECKS, ...VOLUNTEER_CHECKS, ...VOLUNTEER_PAGE_CHECKS, ...NEW_FEATURES_CHECKS, ...VPN_CHECKS, ...VPN_RECORDS_CHECKS, ...DESK_VPN_CHECKS };
 
 const shard = gateShard({ gate: 'ui-sweep', names: Object.keys(CHECKS), labels: labelsOf(CHECKS) });
 const status = await runChecks(Object.fromEntries(Object.entries(CHECKS).filter(([name]) => shard.mine.has(name))), shard.ran);

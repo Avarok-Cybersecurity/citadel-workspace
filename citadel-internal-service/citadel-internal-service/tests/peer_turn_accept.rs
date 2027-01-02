@@ -1,5 +1,6 @@
-//! TURN over the browser's connect shape: the initiator sends PeerConnect, the other side
-//! answers with PeerConnectAccept. Each carries its own half of the relay config; the acceptor's
+//! TURN over the browser's connect shape: the initiator's window sends PeerConnect, and the other
+//! side's agent answers it (it does for every account it hosts, since `d18bbd0b6`) with the relay
+//! its window last gave it. Each end offers its own half of the relay config; the acceptor's
 //! success comes from its channel being created and must report the same path.
 //!
 //! Needs `turnserver` on PATH; ignored by default:
@@ -10,6 +11,7 @@
 mod tests {
     use crate::common::coturn::{Coturn, PASSWORD, USER};
     use crate::common::setup_log;
+    use crate::common::turn_accept::*;
     use crate::common::turn_harness::*;
     use citadel_internal_service_types::{P2pPathReport, PeerTurnConfig, TurnPolicy};
     use std::error::Error;
@@ -33,7 +35,6 @@ mod tests {
         let mut agents = two_registered_agents().await?;
         let outcome = connect_by_accept(&mut agents, Some(turn.clone()), Some(turn)).await;
         assert_eq!(outcome.initiator, Ok(P2pPathReport::Turn), "{outcome:?}");
-        assert!(outcome.accept_delivered, "{outcome:?}");
         assert_eq!(outcome.acceptor, Some(P2pPathReport::Turn), "{outcome:?}");
         message_each_way(&mut agents).await;
         media_datagram_crosses(&mut agents).await;

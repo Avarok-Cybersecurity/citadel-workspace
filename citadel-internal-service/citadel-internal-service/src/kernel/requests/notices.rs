@@ -3,8 +3,8 @@
 //! token, and a window saying what it shows.
 
 use crate::kernel::requests::connection_management::refusal;
-use crate::kernel::requests::tray_network;
 use crate::kernel::requests::HandledRequestResult;
+use crate::kernel::requests::{tray_network, tray_vpn};
 use crate::kernel::supervisor::Signal;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -32,6 +32,10 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
         | InternalServiceRequest::NoticeNetworkUsage { request_id, token }
         | InternalServiceRequest::NoticeSetVolunteering {
+            request_id, token, ..
+        }
+        | InternalServiceRequest::NoticeVpn { request_id, token }
+        | InternalServiceRequest::NoticeSetVpn {
             request_id, token, ..
         } => (*request_id, token),
         _ => return None,
@@ -69,6 +73,14 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
         InternalServiceRequest::NoticeSetVolunteering { enabled, .. } => {
             let response = tray_network::answer(this, request_id, Some(enabled)).await;
+            return Some(HandledRequestResult { response, uuid });
+        }
+        InternalServiceRequest::NoticeVpn { .. } => {
+            let response = tray_vpn::answer(this, request_id, None).await;
+            return Some(HandledRequestResult { response, uuid });
+        }
+        InternalServiceRequest::NoticeSetVpn { enabled, .. } => {
+            let response = tray_vpn::answer(this, request_id, Some(enabled)).await;
             return Some(HandledRequestResult { response, uuid });
         }
         _ => return None,

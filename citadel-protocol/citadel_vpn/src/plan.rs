@@ -70,8 +70,12 @@ pub struct ExitRules {
     pub block_private_destinations: bool,
     pub block_outgoing_mail: bool,
     pub blocked_ports: Vec<u16>,
+    /// New connections a second, for each client and for all of them together.
     pub new_connections_per_second: u32,
+    pub new_connections_per_second_total: u32,
+    /// Open connections, for each client and for all of them together.
     pub tracked_connections: u32,
+    pub tracked_connections_total: u32,
     /// The ports the exit translates its clients' TCP and UDP into. Explicit: a host that also
     /// runs a TURN relay keeps them clear of the relay's range (deploy/turn/limits.mjs).
     pub masquerade_ports: MasqueradePorts,

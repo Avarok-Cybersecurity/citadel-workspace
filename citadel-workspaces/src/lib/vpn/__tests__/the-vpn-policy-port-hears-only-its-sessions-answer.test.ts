@@ -12,8 +12,8 @@ import { VpnPolicyRefusedError, VpnUnknownToServerError, vpnPolicyPort, type Vpn
 
 const CID: bigint = 14741090851496596846n;
 const POLICY: string = '{"Response":{"WorkspaceVpn":{"Policy":{"policy":{"advertised":[9001],"allow_citadel_relays":false},'
-  + '"candidates":[{"cid":9001,"label":"Frankfurt","operator":"ops","region":"Germany","records":"Counts","online":true},'
-  + '{"cid":9002,"label":"Lisbon","operator":"ops","region":null,"records":{"Connections":{"days":7}},"online":false}],"hosted":false,"own_turn":true}}}}';
+  + '"candidates":[{"cid":9001,"label":"Frankfurt","operator":"ops","region":"Germany","keeps":{"by_default":"Counts","days":7,"follows_workspace":false,"cannot_write":null},"online":true},'
+  + '{"cid":9002,"label":"Lisbon","operator":"ops","region":null,"keeps":{"by_default":{"Connections":{"days":7}},"days":7,"follows_workspace":false,"cannot_write":null},"online":false}],"hosted":false,"own_turn":true,"records_default":false,"own_server":null}}}}';
 const REFUSED: string = '{"Response":{"WorkspaceVpn":{"Refused":{"refusal":"Permission","reason":"Only admins can change this."}}}}';
 
 /** What a server from before VPN answers any WorkspaceVpn request, whoever asks (its frame decoder). */
@@ -40,7 +40,7 @@ describe("the admins' VPN policy port", () => {
     expect(sent).toEqual([{ WorkspaceVpn: 'GetPolicy' }]);
     expect(answer.policy.advertised).toEqual([9001n]);
     expect(answer.candidates.map((c) => c.cid)).toEqual([9001n, 9002n]);
-    expect(answer.candidates[1].records).toEqual({ Connections: { days: 7 } });
+    expect(answer.candidates[1].keeps.by_default).toEqual({ Connections: { days: 7 } });
   });
 
   it('saves the whole policy, and a refusal rejects with its kind', async () => {
@@ -50,6 +50,13 @@ describe("the admins' VPN policy port", () => {
     expect(sent).toEqual([{ WorkspaceVpn: { SetPolicy: { policy } } }]);
     expect(failed).toBeInstanceOf(VpnPolicyRefusedError);
     expect((failed as VpnPolicyRefusedError).refusal).toBe('Permission');
+  });
+
+  it('the setting for connection records is a request of its own', async () => {
+    const sent: VpnWireRequest[] = [];
+    const answer: VpnPolicyAnswer = await port((): Array<[bigint, string]> => [[CID, POLICY.replace('"records_default":false', '"records_default":true')]], sent).keepRecords(true);
+    expect(sent).toEqual([{ WorkspaceVpn: { SetRecordsDefault: { on: true } } }]);
+    expect(answer.records_default).toBe(true);
   });
 
   it("a server from before VPN is told apart at once, by its error naming this request on this session", async () => {

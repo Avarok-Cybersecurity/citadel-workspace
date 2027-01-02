@@ -10,6 +10,11 @@ enum VpnHelper {
 
     private static var service: SMAppService { SMAppService.daemon(plistName: plistName) }
 
+    /// Whether this build of the app carries it: without it there is no VPN to switch.
+    static var isBundled: Bool {
+        FileManager.default.fileExists(atPath: Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchDaemons/\(plistName)").path)
+    }
+
     static var status: SMAppService.Status { service.status }
 
     /// Registers the daemon, or, when it is registered but not yet allowed, opens the place in

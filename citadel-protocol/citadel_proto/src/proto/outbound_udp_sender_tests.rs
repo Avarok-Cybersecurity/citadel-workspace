@@ -3,6 +3,8 @@ use crate::proto::outbound_sender::unbounded;
 use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
 use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_types::proto::PathKind;
+use futures::Sink;
+use std::pin::Pin;
 
 type Rx = crate::proto::outbound_sender::UnboundedReceiver<UdpQueueItem>;
 
@@ -46,9 +48,9 @@ async fn a_keep_alive_is_queued_and_an_empty_backlog_has_room() {
     let (s, mut rx) = sender(SecurityLevel::Standard, 1248);
     s.room().await.unwrap();
     assert!(s.send_keep_alive());
-    let (cmd, _, packet) = rx.recv().await.unwrap();
-    assert_eq!(cmd, packet_flags::cmd::aux::udp::KEEP_ALIVE);
-    assert_eq!(&packet[..], &KEEP_ALIVE[..]);
+    let sent = rx.recv().await.unwrap();
+    assert_eq!(sent.cmd_aux, packet_flags::cmd::aux::udp::KEEP_ALIVE);
+    assert_eq!(&sent.payload[..], &KEEP_ALIVE[..]);
 }
 
 #[test]
@@ -83,7 +85,9 @@ fn vpn_datagrams_ride_our_relay_only_when_the_admin_allowed_it() {
         Arc::new(AtomicU64::new(0)),
     );
     let vpn = packet_flags::cmd::aux::udp::VPN;
-    let refused = s.queue(vpn, BytesMut::zeroed(10)).unwrap_err();
+    let refused = s
+        .queue(DatagramLane::Waits, vpn, BytesMut::zeroed(10))
+        .unwrap_err();
     assert_eq!(refused.code(), ErrorCode::UdpVpnPathDenied);
     let turn = VpnPathRefusal::RelayNotAllowed {
         path: PathKind::Turn,
@@ -95,11 +99,14 @@ fn vpn_datagrams_ride_our_relay_only_when_the_admin_allowed_it() {
         "media still goes"
     );
     carriage.set_our_relay_carries_vpn(true);
-    assert!(s.queue(vpn, BytesMut::zeroed(10)).is_ok());
+    assert!(s
+        .queue(DatagramLane::Waits, vpn, BytesMut::zeroed(10))
+        .is_ok());
     carriage.set_our_relay_carries_vpn(false);
     carriage.moved(DatagramCarrier::Punched, 1200);
     assert!(
-        s.queue(vpn, BytesMut::zeroed(10)).is_ok(),
+        s.queue(DatagramLane::Waits, vpn, BytesMut::zeroed(10))
+            .is_ok(),
         "a direct path is not our relay"
     );
 }
@@ -120,7 +127,9 @@ fn vpn_datagrams_ride_only_a_path_whose_gate_carries_them() {
     s.gate_vpn_by(path.clone());
     let refused = |kind| Some(VpnPathRefusal::RelayNotAllowed { path: kind });
     assert_eq!(s.vpn_refusal(), refused(PathKind::ServerRelay));
-    let err = s.queue(vpn, BytesMut::zeroed(10)).unwrap_err();
+    let err = s
+        .queue(DatagramLane::Waits, vpn, BytesMut::zeroed(10))
+        .unwrap_err();
     assert_eq!(err.code(), ErrorCode::UdpVpnPathDenied);
     path.set(P2pRoute::Turn {
         relayed_both: false,
@@ -130,7 +139,9 @@ fn vpn_datagrams_ride_only_a_path_whose_gate_carries_them() {
         refused(PathKind::Turn),
         "checked per packet"
     );
-    assert!(s.queue(vpn, BytesMut::zeroed(10)).is_err());
+    assert!(s
+        .queue(DatagramLane::Waits, vpn, BytesMut::zeroed(10))
+        .is_err());
     assert!(rx.try_recv().is_err(), "nothing was queued");
     assert!(
         s.unbounded_send(BytesMut::zeroed(10)).is_ok(),
@@ -138,5 +149,7 @@ fn vpn_datagrams_ride_only_a_path_whose_gate_carries_them() {
     );
     path.set(P2pRoute::Direct);
     assert_eq!(s.vpn_refusal(), None);
-    assert!(s.queue(vpn, BytesMut::zeroed(10)).is_ok());
+    assert!(s
+        .queue(DatagramLane::Waits, vpn, BytesMut::zeroed(10))
+        .is_ok());
 }

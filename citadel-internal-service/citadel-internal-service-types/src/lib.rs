@@ -68,6 +68,7 @@ mod connect_failure;
 mod contacts_removed;
 mod failure_reason;
 mod held_transfers;
+mod machine_stats;
 mod multi_window;
 mod notices;
 mod operator_stats;
@@ -94,6 +95,7 @@ mod sign_in_wire;
 mod supervisor;
 mod topology;
 mod tray_network;
+mod tray_vpn;
 mod turn;
 mod turn_test;
 mod volunteer;
@@ -102,6 +104,9 @@ pub mod vpn;
 mod vpn_act;
 mod vpn_block;
 mod vpn_live;
+pub mod vpn_offer;
+mod vpn_own_traffic;
+mod vpn_records;
 mod vpn_status;
 #[cfg(test)]
 mod vpn_wire_tests;
@@ -157,6 +162,9 @@ pub use kept_messages::{
     EarlierMessages, KeptConversation, KeptMessages, KeptMessagesAnswer, KeptMessagesStep,
     KeptMessagesTaken, KeptRecord,
 };
+pub use machine_stats::{
+    AgentFigures, CpuUse, MachineFigures, MachineStatsFailure, MachineStatsResponse,
+};
 pub use multi_window::{
     AgentCapabilities, AttachProof, ClientCapabilities, SendReliableAccepted, SessionAttached,
     SessionRole, SessionRoleNotification,
@@ -189,6 +197,7 @@ pub use sign_in_wire::{
 pub use supervisor::{RetryReason, RetryTarget, SupervisorNotification, SupervisorState};
 pub use topology::*;
 pub use tray_network::{NetworkUsage, TrafficBytes};
+pub use tray_vpn::{TrayVpn, TrayVpnAction};
 pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, RelayReport, TurnPolicy};
 pub use turn_test::{
     summarize as summarize_turn_test, TurnTestAttempt, TurnTestFailure, TurnTestRefusal,
@@ -201,6 +210,8 @@ pub use volunteer::{
 };
 pub use vpn::{VpnFailure, VpnSettings, VpnSupport, VpnView};
 pub use vpn_block::{VpnBlock, VpnBlockFailure, VpnBlockFailureReason};
+pub use vpn_offer::{VpnOffer, VpnOfferFailure, VpnOfferView};
+pub use vpn_records::{VpnCannotWrite, VpnCannotWriteWhy, VpnLendRecords};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
 /// real backend error.
@@ -513,6 +524,10 @@ pub struct ServiceConnectionAccepted {
     /// not say: a window shows no VPN section then.
     #[serde(default)]
     pub vpn: Option<VpnSupport>,
+    /// This agent reads the computer it runs on (`MachineStats`). False from an agent that does
+    /// not say, which would not answer, and from the page's own, which cannot.
+    #[serde(default)]
+    pub machine_stats: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -548,6 +563,7 @@ impl ServiceConnectionAccepted {
             connection_owner_checked,
             takes_account_proofs: cfg!(not(target_arch = "wasm32")),
             vpn,
+            machine_stats: cfg!(not(target_arch = "wasm32")),
         })
     }
 }
@@ -743,6 +759,25 @@ pub struct MediaFramesDroppedNotification {
     pub request_id: Option<Uuid>,
 }
 
+/// What the link to a peer takes of the picture, as the agent measures it.
+///
+/// Only said to a window whose [`MediaDelivery`] takes it, once the link has been full: at once when
+/// it is less than was last said, and every two seconds otherwise. A larger picture than this waits
+/// at the agent and is dropped.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct MediaRateNotification {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub peer_cid: u64,
+    /// Encoded bits, of the camera and a shared screen together.
+    pub picture_bits_per_second: u32,
+    /// Always None; routed by `cid`, as above.
+    pub request_id: Option<Uuid>,
+}
+
 /// How one frame is to be sent.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -750,6 +785,9 @@ pub struct MediaFramesDroppedNotification {
 pub struct MediaDelivery {
     /// This peer's link loses datagrams: audio is sent twice. Video never is.
     pub repeat: bool,
+    /// The window takes a [`MediaRateNotification`]; one of before it says nothing here.
+    #[serde(default)]
+    pub takes_rate: bool,
 }
 
 /// Frames were lost and the buffer has moved past them.
@@ -1469,6 +1507,7 @@ pub enum InternalServiceResponse {
     MediaFrameNotification(MediaFrameNotification),
     MediaGapNotification(MediaGapNotification),
     MediaFramesDroppedNotification(MediaFramesDroppedNotification),
+    MediaRateNotification(MediaRateNotification),
     DisconnectNotification(DisconnectNotification),
     DisconnectFailure(DisconnectFailure),
     DeregisterSuccess(DeregisterSuccess),
@@ -1578,6 +1617,8 @@ pub enum InternalServiceResponse {
     NoticeRows(NoticeRows),
     NoticeFailure(NoticeFailure),
     NoticeNetworkUsage(NetworkUsage),
+    /// The answer to `NoticeVpn` and `NoticeSetVpn`.
+    NoticeVpn(TrayVpn),
     NoticesHeardNotification(NoticesHeardNotification),
     UpdateAvailable(UpdateAvailable),
     UpdateStatus(UpdateStatus),
@@ -1611,6 +1652,11 @@ pub enum InternalServiceResponse {
     VpnSettingsFailure(VpnFailure),
     /// The tunnel changed: the same view, `request_id` `None`, routed by `cid`.
     VpnNotification(VpnView),
+    /// The answer to `GetVpnOffer` and `SetVpnOffer`.
+    VpnOffer(VpnOfferView),
+    VpnOfferFailure(VpnOfferFailure),
+    /// Lending changed: the same view, `request_id` `None`, routed by `cid`.
+    VpnOfferNotification(VpnOfferView),
     /// The answer to `GetVpnBlock` and `EndVpnBlock`.
     VpnBlock(VpnBlock),
     VpnBlockFailure(VpnBlockFailure),
@@ -1681,6 +1727,8 @@ pub enum InternalServiceResponse {
     UnpinPathFailure(UnpinPathFailure),
     ContactsRemovedNotification(ContactsRemovedNotification),
     AccountProof(AccountProof),
+    MachineStatsResponse(MachineStatsResponse),
+    MachineStatsFailure(MachineStatsFailure),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -1797,6 +1845,12 @@ pub enum InternalServiceRequest {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "Uint8Array"))]
         unlock_password: SecBuffer,
+        /// The caller's own account whose app sessions this identity is for from now on
+        /// (`app_session_reason::IDENTITY_NOT_LINKED`). An account registered with an
+        /// identity keeps that one. An agent before 0.15.44 ignores it.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(type = "bigint | null"))]
+        for_account: Option<u64>,
     },
     /// Forget the unsealed identity now (it is also forgotten after the configured idle time).
     IdentityLock {
@@ -2496,6 +2550,21 @@ pub enum InternalServiceRequest {
         token: String,
         enabled: bool,
     },
+    /// How this computer's VPN stands, for a switch outside the page; answered with `NoticeVpn`,
+    /// or `NoticeFailure`.
+    NoticeVpn {
+        request_id: Uuid,
+        #[debug(with = plaintext_debug_fmt)]
+        token: String,
+    },
+    /// Turn the VPN on, with the settings and the server the account has, or off: what the account
+    /// chose changes as its own window would change it. Answered as `NoticeVpn` is.
+    NoticeSetVpn {
+        request_id: Uuid,
+        #[debug(with = plaintext_debug_fmt)]
+        token: String,
+        enabled: bool,
+    },
     /// Where the agent's updater stands; answered with `UpdateStatus`.
     UpdateGetStatus {
         request_id: Uuid,
@@ -2564,6 +2633,20 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
         action: vpn::VpnAction,
+    },
+    /// Whether and to whom this account lends this computer's line; answered with `VpnOffer` or
+    /// `VpnOfferFailure`.
+    GetVpnOffer {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
+    /// Replaces that and applies it at once; answered as `GetVpnOffer` is.
+    SetVpnOffer {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        offer: VpnOffer,
     },
     /// Whether the kill switch blocks this computer, for a page with no signed-in account;
     /// answered with `VpnBlock` or `VpnBlockFailure`.
@@ -3077,15 +3160,19 @@ pub enum InternalServiceRequest {
     },
     /// The session's latest network topology and every peer's current path selections.
     /// Answered with `GetNetworkTopologySuccess` or `GetNetworkTopologyFailure`; later changes
-    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`.
+    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`, unless `once`: a
+    /// window that only reads the selections as they are does not start them.
     GetNetworkTopology {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        once: Option<bool>,
     },
     /// Pins `path` for this peer's `traffic_class` on this device until `UnpinPath` or the
-    /// session ends. A pinned path that fails is kept, with a warning, not overridden. Answered
-    /// with `PinPathSuccess` or `PinPathFailure`.
+    /// session ends. A pin gives up no route that works; a pinned path that stays broken is left for
+    /// the outage and taken up again. Answered with `PinPathSuccess` or `PinPathFailure`.
     PinPath {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
@@ -3111,6 +3198,12 @@ pub enum InternalServiceRequest {
     AccountProof {
         request_id: Uuid,
         step: AccountProofStep,
+    },
+    /// This computer's CPU and memory, and the agent's own part of them, for the About page.
+    /// Answered with `MachineStatsResponse`, or `MachineStatsFailure` to an asker that is not a
+    /// page. Asked only of an agent that greets with `machine_stats`.
+    MachineStats {
+        request_id: Uuid,
     },
 }
 
@@ -3441,6 +3534,8 @@ impl InternalServiceRequest {
             | Self::GetVpnSettings { cid, .. }
             | Self::SetVpnSettings { cid, .. }
             | Self::VpnAct { cid, .. }
+            | Self::GetVpnOffer { cid, .. }
+            | Self::SetVpnOffer { cid, .. }
             | Self::AppNoticePost { cid, .. }
             | Self::AppRemindersSync { cid, .. } => Some(*cid),
             // Exhaustive on purpose: no `_` arm.
@@ -3464,7 +3559,9 @@ impl InternalServiceRequest {
             //   NoticeSubscribe /
             //   NoticeSetMuted /
             //   NoticeNetworkUsage /
-            //   NoticeSetVolunteering  — the native app's plane, gated by its
+            //   NoticeSetVolunteering /
+            //   NoticeVpn /
+            //   NoticeSetVpn           — the native app's plane, gated by its
             //                            launch token (kernel/notices).
             //   *AccountRecords /
             //   GetWriterLease /
@@ -3490,6 +3587,8 @@ impl InternalServiceRequest {
             //   EndVpnBlock            — the computer is blocked and nobody can sign in:
             //                            names no account, and refused while one signed
             //                            in here has the block (kernel/vpn/block.rs).
+            //   MachineStats           — the computer's figures, no session's; gated to an
+            //                            admitted page (requests/machine_stats.rs).
             Self::Connect { .. }
             | Self::Register { .. }
             | Self::RecoverAccount { .. }
@@ -3515,6 +3614,8 @@ impl InternalServiceRequest {
             | Self::NoticeSetMuted { .. }
             | Self::NoticeNetworkUsage { .. }
             | Self::NoticeSetVolunteering { .. }
+            | Self::NoticeVpn { .. }
+            | Self::NoticeSetVpn { .. }
             | Self::ExportAccountRecords { .. }
             | Self::ImportAccountRecords { .. }
             | Self::GetWriterLease { .. }
@@ -3532,7 +3633,8 @@ impl InternalServiceRequest {
             | Self::SecurityKeyDecline { .. }
             | Self::GetVpnBlock { .. }
             | Self::EndVpnBlock { .. }
-            | Self::OperatorStats { .. } => None,
+            | Self::OperatorStats { .. }
+            | Self::MachineStats { .. } => None,
         }
     }
 }

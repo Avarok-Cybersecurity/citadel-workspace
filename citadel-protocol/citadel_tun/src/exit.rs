@@ -2,7 +2,7 @@
 //! configured as a gateway, and the kernel's forwarding and NAT from the rendered ruleset. The
 //! kernel does the routing; this file only wires the pieces and their order.
 
-use citadel_vpn::{ExitRules, IfAddr, IpNet, Serve};
+use citadel_vpn::{ExitRules, IfAddr, IpNet, OwnNetworks, Serve};
 use std::io;
 use std::net::IpAddr;
 
@@ -10,7 +10,7 @@ use crate::egress::{add_egress, EgressPort, EgressWatch};
 use crate::ends::{OsPacketSink, OsPacketSource};
 use crate::guard::OsGuard;
 use crate::open::get_from_os;
-use crate::OsPackets;
+use crate::{DeviceSource, Offload, OsPackets, Performance};
 
 /// The exit's egress as the `exec` pipeline sees it: requests go out, responses come back.
 pub struct ExitServe {
@@ -85,17 +85,17 @@ pub fn gateway_addresses(rules: &ExitRules) -> Result<Vec<IfAddr>, GatewayError>
 }
 
 /// Opens the gateway device named `tun`, then switches on forwarding and installs the egress
-/// table for traffic leaving by `uplink`. The guard undoes the egress first and closes the device
+/// table for traffic leaving by `uplink` on a machine whose own networks are `own`. The guard undoes the egress first and closes the device
 /// last; the watch says whether the forwarding switches are still on.
 pub fn exit_serve<P: EgressPort>(
     device: OsPackets,
-    tun: &str,
     rules: &ExitRules,
-    uplink: &str,
+    own: OwnNetworks,
+    (tun, uplink): (&str, &str),
     port: P,
 ) -> io::Result<(ExitServe, OsGuard, EgressWatch<P>)> {
     let (responses, requests, mut guard) = get_from_os(device)?;
-    let watch = add_egress(&mut guard, rules, tun, uplink, port)?;
+    let watch = add_egress(&mut guard, rules, own, (tun, uplink), port)?;
     Ok((
         ExitServe {
             requests,
@@ -104,6 +104,26 @@ pub fn exit_serve<P: EgressPort>(
         guard,
         watch,
     ))
+}
+
+/// The exit's device as a privileged helper opened it and handed it over, configured and with the
+/// egress around it: only its packets are this process's. The guard closes this end.
+pub fn adopt_exit(
+    device: std::os::fd::OwnedFd,
+    mtu: u16,
+    profile: Performance,
+) -> io::Result<(ExitServe, OsGuard)> {
+    let (responses, requests, guard) = get_from_os(OsPackets {
+        device: DeviceSource::Adopt(device),
+        mtu,
+        profile,
+        offload: Offload::Off, // The device was opened without it.
+    })?;
+    let serve = ExitServe {
+        requests,
+        responses,
+    };
+    Ok((serve, guard))
 }
 
 #[cfg(test)]

@@ -20,10 +20,6 @@ live?: VpnLive | null,
  */
 resolvers: Array<string>, 
 /**
- * When the block ends by itself, in Unix milliseconds: only while the workspace is away.
- */
-block_ends_utc_ms?: bigint | null, 
-/**
  * Whether the kill switch blocks now, as the helper last confirmed. `None`: nobody
  * confirmed either, or an older agent. The page claims protection from nothing else.
  */

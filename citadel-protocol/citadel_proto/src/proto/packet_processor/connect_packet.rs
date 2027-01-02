@@ -572,6 +572,9 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                             let account_manager = session.account_manager.clone();
                             let web_endpoint = payload.web_endpoint.clone();
                             //session.session_manager.clear_provisional_tracker(session.kernel_ticket);
+                            let wish = crate::proto::address_wish::client::before_first_signal(
+                                session, cid,
+                            );
                             session.state.set(SessionState::Connected);
                             // A session on IPv4 whose server advertised IPv6 tries to move there.
                             #[cfg(not(target_family = "wasm"))]
@@ -584,6 +587,9 @@ pub async fn process_connect<R: Ratchet, T: PlatformOps>(
                                 ticket,
                             );
                             session.send_to_primary_stream(None, success_ack)?;
+                            if let Some(wish) = wish {
+                                wish.say(session, security_level)?;
+                            }
                             // Links the account's previous session carried resume on this one.
                             #[cfg(not(target_family = "wasm"))]
                             crate::proto::link::p2p::carry::adopt(session);

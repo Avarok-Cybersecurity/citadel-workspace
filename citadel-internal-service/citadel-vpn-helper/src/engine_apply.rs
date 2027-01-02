@@ -38,15 +38,10 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             None => None,
             Some((State::Up, true, _)) => return self.in_place(apply),
             Some((State::Up, false, OnAgentGone::Hold)) => {
-                match self.clock() {
-                    // A clock that runs is not lost with an apply that does not finish.
-                    Some((since, why)) => self.hold(since, why),
-                    None => self.block(),
-                }
-                .map_err(unfinished)?;
+                self.block().map_err(unfinished)?;
                 Some(self.release_held()?)
             }
-            Some((State::Holding { .. } | State::Blocked, _, _)) => Some(self.release_held()?),
+            Some((State::Holding | State::Blocked, _, _)) => Some(self.release_held()?),
             Some(_) => {
                 self.restore().map_err(unfinished)?;
                 None
@@ -99,8 +94,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     /// A failed apply goes back to what was in force before it: a block, or nothing.
     fn unwind(&mut self, i: usize) -> Refusal {
         let back = match self.journal().over.is_some() {
-            // To a block with no clock, also over a hold that had one: an agent with a Plan has a
-            // grant, so its session is back.
+            // The connected agent's block, whoever's it was before.
             true => self.back_to_hold().and_then(|_| self.block()),
             false => self.off(),
         };

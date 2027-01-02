@@ -8,7 +8,7 @@ import { Lock, ShieldCheck } from 'lucide-react';
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { countryName } from '@/lib/country/country-flag';
-import { COST_COPY, KIND_COPY, ms, NAT_COPY, DETOUR_COPY, noConnectionLine, PLATFORM_COPY, reachCopy, throughput, TRANSPORT_COPY, USAGE_COPY, WT_NOT_IN_BROWSER_WHY, WT_STATE_COPY, type TagCopy } from '@/lib/network-path/copy';
+import { COST_COPY, KIND_COPY, ms, NAT_COPY, DETOUR_COPY, noConnectionLine, PLATFORM_COPY, reachCopy, throughput, transportLine, USAGE_COPY, WT_NOT_IN_BROWSER_WHY, WT_STATE_COPY, type TagCopy } from '@/lib/network-path/copy';
 import { shownWtState } from '@/lib/network-path/browser-webtransport';
 import { useWebTransportRefusedHere } from '../use-webtransport-refused-here';
 import type { GraphEdge, GraphNode, TopologyGraph } from '@/lib/network-path/model';
@@ -64,7 +64,7 @@ function EdgeTip({ graph, edge, detoured }: { graph: TopologyGraph; edge: GraphE
   return (
     <>
       <b className="mb-[4px] block text-[13px]">{a.kind === 'me' ? 'You' : a.label} → {b.label}</b>
-      <div className="mb-[4px] flex gap-[4px]"><span className={PILL}>{TRANSPORT_COPY[edge.transport]}</span><span className={PILL}>{detoured ? 'not available here' : edge.state}</span></div>
+      <div className="mb-[4px] flex gap-[4px]"><span className={PILL}>{transportLine([edge])}</span><span className={PILL}>{detoured ? 'not available here' : edge.state}</span></div>
       {detoured ? <p>{edge.pathKind === 'c2s' ? 'No connection' : noConnectionLine(edge.failure)}. {DETOUR_COPY}</p> : edge.state === 'failed' ? (
         <p>Attempt failed{edge.failure === null ? '' : ` (${edge.failure})`}{hard ? `; ${NAT_COPY[b.nat_behaviour].label} on the far side` : ''}.</p>
       ) : (

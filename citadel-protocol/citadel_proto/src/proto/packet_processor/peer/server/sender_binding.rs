@@ -89,7 +89,8 @@ pub(crate) fn as_sent_by(
         } => set_client_sender(peer_conn_type, sender),
         PeerSignal::BroadcastConnected { session_cid, .. }
         | PeerSignal::SignInManagement { session_cid, .. }
-        | PeerSignal::GetEndedPairs { session_cid, .. } => *session_cid = sender,
+        | PeerSignal::GetEndedPairs { session_cid, .. }
+        | PeerSignal::AddressWish { session_cid, .. } => *session_cid = sender,
         PeerSignal::SignalReceived { .. } => {}
     }
     Ok(signal)

@@ -3,18 +3,21 @@
 #![allow(dead_code)]
 
 pub mod admin;
+pub mod kept;
+pub mod lender;
 pub mod member_machine;
 pub mod not_saved;
 pub mod outage;
+pub mod own_server;
 pub mod person;
 
-use citadel_internal_service::vpn_startup::{
-    parse, ExitEgress, ExitRole, ReadyExit, Role, Then, UnattendedVpn,
-};
+use citadel_internal_service::vpn_startup::{parse, ExitRole, Then, UnattendedVpn};
 use citadel_internal_service_test_common::stored_agent::StoredAgent;
 use citadel_sdk::prelude::SecBuffer;
 use citadel_sdk::vpn::citadel_vpn::{CloseReason, Frame};
-use citadel_sdk::vpn::{exec, Packet, Serve, VpnPacketSink, VpnPacketSource};
+use citadel_sdk::vpn::{
+    exec, ExitEgress, Packet, ReadyExit, Serve, VpnPacketSink, VpnPacketSource,
+};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::{SinkExt, StreamExt};
 use std::io;
@@ -30,23 +33,13 @@ pub fn password(username: &str) -> SecBuffer {
     SecBuffer::from(format!("secret of {username}").into_bytes())
 }
 
-/// The rendered exit file, signing `username` in at `server`, restating every `restate` seconds
-/// (a verdict good for two), its traffic leaving by `egress`.
-pub fn exit_file(
-    server: SocketAddr,
-    username: &str,
-    restate: u64,
-    egress: MemoryEgress,
-) -> UnattendedVpn {
+/// The rendered exit file, signing `username` in at `server`, its traffic leaving by `egress`.
+pub fn exit_file(server: SocketAddr, username: &str, egress: MemoryEgress) -> UnattendedVpn {
     let text = EXIT_SAMPLE
         .replace("proof.staging.example.net:12349", &server.to_string())
-        .replace("vpnproof-turn1", username)
-        .replace(
-            "restate_every_secs = 300",
-            &format!("restate_every_secs = {restate}"),
-        );
+        .replace("vpnproof-turn1", username);
     let startup = parse(&text).expect("the rendered exit file parses");
-    assert!(matches!(startup.role, Role::Exit(_)));
+    assert!(startup.exit.is_some());
     UnattendedVpn {
         startup,
         password: password(username),
@@ -86,8 +79,8 @@ impl ExitEgress for MemoryEgress {
         self.back.lock().expect("back").push(back);
         let requests = out.sink_map_err(io::Error::other);
         let exit = exit.clone();
-        Ok(Box::new(move |audience, recording, clients| {
-            let setup = exit.setup(audience, Duration::from_secs(5), recording);
+        Ok(Box::new(move |run| {
+            let (setup, clients) = exit.setup(run);
             Box::pin(async move {
                 let serve = Served(requests, responses);
                 Ok(exec(clients, serve, setup.policy, setup.recording).await)

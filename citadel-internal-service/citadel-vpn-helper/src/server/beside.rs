@@ -1,6 +1,7 @@
 //! Callers that arrive while an agent is connected. One of them may turn the VPN off, whatever the
 //! connected agent does or does not: an agent that hangs has no say in it. The same goes for
-//! allowing it on again, and for keeping that it was turned off. Anything else such a caller asks is answered `Busy`.
+//! allowing it on again, for keeping that it was turned off, and for lending the line
+//! (lending.rs). Anything else such a caller asks is answered `Busy`.
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::Duration;
@@ -9,6 +10,7 @@ use citadel_vpn_helper_client::wire::{Refusal, Request, Response};
 
 use crate::ports::{JournalStore, Os};
 use crate::server::caller::{Caller, ANSWER_WITHIN};
+use crate::server::lending::Lending;
 use crate::service::Service;
 
 /// How long one of them may take to say what it wants, and to finish saying it.
@@ -48,6 +50,7 @@ impl Beside {
         spoke: &[bool],
         service: &mut Service<O, J>,
         agent: &mut Option<Caller>,
+        lending: &mut Lending,
     ) where
         O: Os<Handover = OwnedFd>,
         J: JournalStore,
@@ -65,6 +68,11 @@ impl Beside {
                 continue;
             };
             match (request, agent.is_some()) {
+                (Request::Share { protocol, ask }, _) => {
+                    service.asked_by(Some(caller.person));
+                    let kept = lending.asked(caller, protocol, ask, &service.has());
+                    self.callers.extend(kept);
+                }
                 (Request::Stop, true) => {
                     if caller.asks(Request::Stop, service).is_ok_and(|off| off) {
                         if let Some(a) = agent.take() {

@@ -40,6 +40,8 @@ pub(crate) struct P2pLinkContext<R: Ratchet, T: PlatformOps> {
     pub(crate) endpoint_ratchet: R,
     /// What the peer can prove of a QUIC connection's certificates (`quic_binding`).
     pub(crate) quic_proof: PeerProof,
+    /// Both ends try a punch once only where one has no UDP.
+    pub(crate) both_stop_without_udp: bool,
     /// The TURN config the pair's plan was made with, if any.
     pub(crate) turn: Option<TurnRelayConfig>,
     /// When both ends begin the first punch (from the key exchange).

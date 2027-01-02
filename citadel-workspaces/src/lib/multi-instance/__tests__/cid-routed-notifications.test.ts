@@ -49,6 +49,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     MediaFrameNotification: { cid: targetCid, peer_cid: sender_cid, track: 1, kind: 1, sequence: 7, timestamp: 0, flags: 1, payload: [1, 2], request_id: null },
     MediaGapNotification: { cid: targetCid, peer_cid: sender_cid, track: 1, missing_from: 4, missing_to: 6, request_id: null },
     MediaFramesDroppedNotification: { cid: targetCid, peer_cid: sender_cid, track: 1, request_id: null },
+    MediaRateNotification: { cid: targetCid, peer_cid: sender_cid, picture_bits_per_second: 300_000, request_id: null },
     // The generated binding: { cid, peer_cid, message, group_key, request_id }.
     GroupMessageNotification: { cid: targetCid, peer_cid: sender_cid, message: [1, 2, 3], group_key: { cid: sender_cid, mgid: '42' }, request_id: 'r7' },
     // No peer_cid on this one: the agent's failure answer carries the sender's
@@ -105,6 +106,11 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
       status: { state: 'Blocked', server: sender_cid, relay: 77n, rtt_ms: null, sent_bps: 0n, received_bps: 0n, resolvers: ['9.9.9.9'] },
       support: 'Ready', offered: [{ cid: sender_cid, label: 'Frankfurt', region: null, source: 'Workspace', records: 'Counts', online: true }],
     },
+    // The generated binding (agent types vpn_offer.rs): `used_by` and the people chosen are other accounts.
+    VpnOfferNotification: {
+      cid: targetCid, request_id: null, cannot_lend: null, state: 'On', used_by: [sender_cid],
+      offer: { enabled: true, to: { Chosen: { people: [sender_cid], rooms: [] } }, limits: { total_kbps: 50_000, per_person_kbps: 20_000 }, blocked_ports: [] },
+    },
     AppNoticeNotification: { cid: targetCid, request_id: null, late: false, shown_natively: false, notice: { id: 'reminder:e1:1', app_id: 'net.avarok.calendar', node_id: 'n1', title: 'Standup', body: 'Starts at 9:00' } },
   };
 
@@ -145,6 +151,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'MediaFrameNotification',
         'MediaGapNotification',
         'MediaFramesDroppedNotification',
+        'MediaRateNotification',
         'MessageNotification',
         'MessageSendFailure',
         'NetworkTopologyNotification',
@@ -161,6 +168,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'SupervisorNotification',
         'VolunteerTunnelNotification',
         'VpnNotification',
+        'VpnOfferNotification',
       ].sort(),
     );
   });

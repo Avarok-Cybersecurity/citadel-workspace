@@ -7,6 +7,8 @@
 import type { CloseReason } from '@/lib/citadel-apps/sdk/generated/CloseReason';
 import type { AppPageMount, AppTabMount, AppZoneHandle, AppZoneMount, AppZoneRuntime, GlueBound, GlueHandle, GlueTabMount, ZoneHost } from './app-zone-environment';
 
+const NOT_LOADED: string = 'The part of the workspace that runs apps did not load.';
+
 type Loader = () => Promise<AppZoneRuntime>;
 
 export function lazyRuntime(load: Loader): AppZoneRuntime {
@@ -20,7 +22,10 @@ export function lazyRuntime(load: Loader): AppZoneRuntime {
     }, (error: unknown): void => {
       // A chunk that failed to load is retried by the next mount.
       loading = null;
-      if (live) host.canvas.textContent = 'This app could not be loaded. Reload the page to try again.';
+      if (live) {
+        host.canvas.textContent = NOT_LOADED;
+        host.canvas.dataset.appState = 'stopped';
+      }
       console.error('[apps] the app runtime did not load', error);
     });
     return {
@@ -41,7 +46,7 @@ export function lazyRuntime(load: Loader): AppZoneRuntime {
     }, (error: unknown): GlueBound => {
       loading = null;
       console.error('[apps] the app runtime did not load', error);
-      return { kind: 'stopped', why: 'This app could not be loaded. Reload the page to try again.' };
+      return { kind: 'stopped', why: NOT_LOADED };
     });
     return {
       ready,

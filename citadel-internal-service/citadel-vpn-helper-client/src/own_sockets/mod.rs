@@ -3,182 +3,213 @@
 //! knows them, and while a tunnel is on each is bound to the link the machine's default route
 //! names, so no route of the tunnel's takes it.
 //!
+//! One whose traffic goes through the tunnel is made outside that group, so the firewall gives it
+//! no way past the tunnel, and is bound to the tunnel's device. Its owner says which is which
+//! ([`Way`]); a socket whose way changes is cut, and its owner makes another.
+//!
 //! Linux binds an unbound socket without privilege since 5.7, and only once: a socket whose
 //! link went is replaced, as after any change of network.
 
 pub mod kernel;
 pub mod links;
+mod open;
+mod placing;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io;
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, BorrowedFd};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
-
-use nix::fcntl::{fcntl, FcntlArg};
-use nix::sys::socket::sockopt::{BindToDevice, Ipv6V6Only};
-use nix::sys::socket::{
-    getsockname, getsockopt, setsockopt, AddressFamily, SockaddrLike, SockaddrStorage,
-};
 
 use crate::agent_group::holding;
-use crate::restriction::{Block, Restriction};
+use crate::restriction::Restriction;
+use open::{cookie, open_sockets};
+use placing::{bind_to, cut, place};
 
-/// This process's own sockets, and what is on around them.
-#[derive(Default)]
-pub struct OwnSockets {
+/// Which way a socket's traffic goes while a tunnel is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// By the machine's own link.
+    Outside,
+    Through,
+}
+
+/// Where a tunnel is.
+#[derive(Debug, Default)]
+enum Tunnel {
+    #[default]
+    None,
+    /// Its routes may or may not be there yet.
+    Opening,
+    Up {
+        device: String,
+    },
+}
+
+#[derive(Debug)]
+struct Own<K> {
+    what: K,
+    way: Way,
+}
+
+/// This process's own sockets, each with what it is for, and what is on around them.
+#[derive(Debug)]
+pub struct OwnSockets<K> {
     restriction: Mutex<Restriction>,
-    /// The kernel's number for each, which no later socket ever gets.
-    made: Mutex<HashSet<u64>>,
+    /// By the kernel's number for each, which no later socket ever gets. Locked before `tunnel`.
+    made: Mutex<HashMap<u64, Own<K>>>,
+    tunnel: Mutex<Tunnel>,
+}
+
+impl<K> Default for OwnSockets<K> {
+    fn default() -> Self {
+        Self {
+            restriction: Mutex::default(),
+            made: Mutex::default(),
+            tunnel: Mutex::default(),
+        }
+    }
 }
 
 /// Past this many, the ones that are closed are forgotten.
 const SWEEP_AT: usize = 512;
 
-impl OwnSockets {
+impl<K> OwnSockets<K> {
     /// A block is on with no tunnel, so a socket needs only the group.
-    pub fn blocked(&self, block: Block) {
-        self.restriction().blocked(block);
+    pub fn blocked(&self) {
+        locked(&self.restriction).blocked();
     }
 
     /// Whether the network answers these sockets alone, or a tunnel does everyone else.
     pub fn restricted(&self) -> bool {
-        self.restriction().is_on(Instant::now())
+        locked(&self.restriction).is_on()
     }
 
-    /// Runs `make`, which makes a socket of the agent's own.
-    pub fn making(&self, make: impl FnOnce()) -> io::Result<()> {
-        holding(make)
-    }
-
-    /// That socket, before anything is sent on it. `near`: it is for this computer alone, and no
-    /// link carries that.
-    pub fn made(&self, socket: BorrowedFd<'_>, near: bool) -> io::Result<()> {
-        if near {
-            return Ok(());
+    /// Runs `make`, which makes a socket of the agent's own that goes `way`.
+    pub fn making(&self, way: Way, make: impl FnOnce()) -> io::Result<()> {
+        match way {
+            Way::Outside => holding(make),
+            Way::Through => {
+                make();
+                Ok(())
+            }
         }
-        let mut made = self.list();
+    }
+
+    /// That socket, before anything is sent on it. An error means it must not be used: `way_now`
+    /// is another than the one it was made for, or the tunnel it goes through is not up yet.
+    pub fn made(
+        &self,
+        socket: BorrowedFd<'_>,
+        what: K,
+        way: Way,
+        way_now: impl FnOnce() -> Way,
+    ) -> io::Result<()> {
+        let mut made = locked(&self.made);
         if made.len() >= SWEEP_AT {
             let open: HashSet<u64> = open_sockets()?
                 .iter()
                 .filter_map(|s| cookie(s.as_fd()))
                 .collect();
-            made.retain(|c| open.contains(c));
+            made.retain(|c, _| open.contains(c));
         }
-        made.insert(cookie(socket).ok_or_else(io::Error::last_os_error)?);
-        // Under the lock: `turn_on` either finds it in the list or is seen here.
-        if self.restriction().has_tunnel() {
-            place(socket)?;
+        // Under the lock: a change of ways either finds it in the list or is seen here.
+        if way_now() != way {
+            return Err(io::ErrorKind::NetworkUnreachable.into());
         }
+        match (way, &*locked(&self.tunnel)) {
+            (_, Tunnel::None) => {}
+            (Way::Outside, Tunnel::Opening | Tunnel::Up { .. }) => place(socket)?,
+            (Way::Through, Tunnel::Opening) => return Err(io::ErrorKind::NetworkUnreachable.into()),
+            (Way::Through, Tunnel::Up { device }) => bind_to(socket, device)?,
+        }
+        let number = cookie(socket).ok_or_else(io::Error::last_os_error)?;
+        made.insert(number, Own { what, way });
         Ok(())
     }
 
-    /// Before the tunnel's routes exist: every own socket, open or yet to be made, keeps to the
-    /// machine's own link. Gives why an open one could not be bound: that one's packets go into
-    /// the tunnel, never past it.
-    pub fn turn_on(&self) -> io::Result<Vec<io::Error>> {
-        let made = self.list();
-        self.restriction().tunnel_begins();
-        let open = open_sockets()?;
-        let own = |s: &&OwnedFd| cookie(s.as_fd()).is_some_and(|c| made.contains(&c));
-        Ok(open
-            .iter()
-            .filter(own)
-            .filter_map(|s| place(s.as_fd()).err())
-            .collect())
+    /// Before the tunnel's routes exist: every own socket that goes `Outside`, open or yet to be
+    /// made, keeps to the machine's own link, and every other is cut. Gives why an open one could
+    /// not be bound: that one's packets go into the tunnel, never past it.
+    pub fn turn_on(&self, way: impl Fn(&K) -> Way) -> io::Result<Vec<io::Error>> {
+        let mut made = locked(&self.made);
+        locked(&self.restriction).tunnel_begins();
+        *locked(&self.tunnel) = Tunnel::Opening;
+        go_over(&mut made, way, |way, socket| match way {
+            Way::Outside => Keep::After(place(socket)),
+            Way::Through => Keep::Cut,
+        })
+    }
+
+    /// The tunnel carries packets, on `device`.
+    pub fn is_up(&self, device: &str) {
+        let device = device.to_owned();
+        *locked(&self.tunnel) = Tunnel::Up { device };
+    }
+
+    /// What goes which way changed: every open socket that goes the other way is cut.
+    pub fn ways_changed(&self, way: impl Fn(&K) -> Way) -> io::Result<()> {
+        let mut made = locked(&self.made);
+        go_over(&mut made, way, |_, _| Keep::After(Ok(()))).map(drop)
     }
 
     /// The helper refused the tunnel this was turned on for.
     pub fn tunnel_refused(&self) {
-        self.restriction().tunnel_refused();
+        locked(&self.restriction).tunnel_refused();
+        *locked(&self.tunnel) = Tunnel::None;
     }
 
-    /// Once nothing of a tunnel's or a block's is left. A socket already bound stays so.
-    pub fn turn_off(&self) {
-        self.restriction().over();
-    }
-
-    fn restriction(&self) -> MutexGuard<'_, Restriction> {
-        self.restriction
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn list(&self) -> MutexGuard<'_, HashSet<u64>> {
-        self.made.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Once nothing of a tunnel's or a block's is left. A socket already bound stays so, and what
+    /// went through the tunnel is cut.
+    pub fn turn_off(&self, way: impl Fn(&K) -> Way) -> io::Result<()> {
+        let mut made = locked(&self.made);
+        locked(&self.restriction).over();
+        *locked(&self.tunnel) = Tunnel::None;
+        let done = go_over(&mut made, way, |way, _| match way {
+            Way::Outside => Keep::After(Ok(())),
+            Way::Through => Keep::Cut,
+        });
+        done.map(drop)
     }
 }
 
-/// `SO_COOKIE` (Linux 4.12).
-#[allow(unsafe_code)]
-fn cookie(socket: BorrowedFd<'_>) -> Option<u64> {
-    let mut cookie = 0u64;
-    let mut len = size_of::<u64>() as nix::libc::socklen_t;
-    // SAFETY: the kernel writes at most `len` bytes, the size of `cookie`, and both outlive it.
-    let done = unsafe {
-        nix::libc::getsockopt(
-            socket.as_raw_fd(),
-            nix::libc::SOL_SOCKET,
-            nix::libc::SO_COOKIE,
-            (&raw mut cookie).cast(),
-            &mut len,
-        )
-    };
-    (done == 0).then_some(cookie)
+/// What becomes of an open socket.
+enum Keep {
+    /// It is kept, whatever this gave.
+    After(io::Result<()>),
+    Cut,
 }
 
-/// A descriptor of its own for each socket this process has open: the number may meanwhile be
-/// closed and given to another file.
-fn open_sockets() -> io::Result<Vec<OwnedFd>> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir("/proc/self/fd")? {
-        let entry = entry?;
-        let is_socket = std::fs::read_link(entry.path())
-            .is_ok_and(|to| to.to_string_lossy().starts_with("socket:"));
-        let Some(number) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
+/// Does what `keep` says with every open socket of `made` that goes the way it did, cuts every
+/// other, and gives what went wrong with those that are kept.
+fn go_over<K>(
+    made: &mut HashMap<u64, Own<K>>,
+    way: impl Fn(&K) -> Way,
+    keep: impl Fn(Way, BorrowedFd<'_>) -> Keep,
+) -> io::Result<Vec<io::Error>> {
+    let mut wrong = Vec::new();
+    for socket in open_sockets()? {
+        let socket = socket.as_fd();
+        let Some(number) = cookie(socket) else {
             continue;
         };
-        if let (true, Some(own)) = (is_socket, duplicate(number)) {
-            found.push(own);
+        let Some(own) = made.get(&number) else {
+            continue;
+        };
+        let kept = match own.way == way(&own.what) {
+            true => keep(own.way, socket),
+            false => Keep::Cut,
+        };
+        match kept {
+            Keep::After(done) => wrong.extend(done.err()),
+            Keep::Cut => {
+                cut(socket)?;
+                made.remove(&number);
+            }
         }
     }
-    Ok(found)
+    Ok(wrong)
 }
 
-#[allow(unsafe_code)]
-fn duplicate(number: RawFd) -> Option<OwnedFd> {
-    // SAFETY: borrowed for one call, which only reads the descriptor table: a number that has
-    // been closed since makes it fail.
-    let theirs = unsafe { BorrowedFd::borrow_raw(number) };
-    let new = fcntl(theirs, FcntlArg::F_DUPFD_CLOEXEC(3)).ok()?;
-    // SAFETY: the kernel just made `new` for this call, and nothing else has it.
-    Some(unsafe { OwnedFd::from_raw_fd(new) })
-}
-
-/// Binds `socket` to the link its family's default route names; one that is bound already is left.
-fn place(socket: BorrowedFd<'_>) -> io::Result<()> {
-    let at: SockaddrStorage = getsockname(socket.as_raw_fd())?;
-    let v4 = at.family() == Some(AddressFamily::Inet);
-    if loopback(&at) || !getsockopt(&socket, BindToDevice)?.is_empty() {
-        return Ok(());
-    }
-    let read = |path| std::fs::read_to_string(path).unwrap_or_default();
-    let (four, six) = (read("/proc/net/route"), read("/proc/net/ipv6_route"));
-    let link = if v4 {
-        links::default_v4(&four)
-    } else if getsockopt(&socket, Ipv6V6Only)? {
-        links::default_v6(&six)
-    } else {
-        links::default_v6(&six).or_else(|| links::default_v4(&four))
-    };
-    let link = link.ok_or_else(|| io::Error::from(io::ErrorKind::NetworkUnreachable))?;
-    setsockopt(&socket, BindToDevice, &link.into())?;
-    Ok(())
-}
-
-fn loopback(at: &SockaddrStorage) -> bool {
-    let v4 = at.as_sockaddr_in().is_some_and(|a| a.ip().is_loopback());
-    v4 || at
-        .as_sockaddr_in6()
-        .is_some_and(|a| a.ip().to_canonical().is_loopback())
+fn locked<T>(one: &Mutex<T>) -> MutexGuard<'_, T> {
+    one.lock().unwrap_or_else(PoisonError::into_inner)
 }

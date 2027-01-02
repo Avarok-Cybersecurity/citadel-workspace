@@ -3,7 +3,7 @@ use crate::kernel::workspace_vpn::live::MemberSays;
 use crate::kernel::workspace_vpn::test_offer::exit_hello;
 use citadel_identity::{server_id, verify_vpn_list};
 use citadel_sdk::citadel_negotiation::VpnRoles;
-use citadel_sdk::vpn::citadel_vpn::{accept_list, ListRefusal};
+use citadel_sdk::vpn::citadel_vpn::{accept_list, ListRefusal, Word};
 
 const EXIT: VpnRoles = VpnRoles {
     relay: false,
@@ -134,7 +134,7 @@ fn a_list_too_long_for_a_hello_is_left_out_and_the_rest_is_sent() {
         list_bytes: vec![0; MAX_HELLO_BODY_BYTES],
         signature: vec![0; 8],
     };
-    let hello = member_hello(1, Some(sent(&long, &key)), Some(&own), true, None);
+    let hello = member_hello(1, Some(sent(&long, &key)), Some(&own), true, None, None);
     let encoded = hello.body(SettingId::VPN).unwrap();
     assert!(encoded.len() <= MAX_HELLO_BODY_BYTES, "{}", encoded.len());
     let body = VpnHelloBody::decode(encoded).unwrap();
@@ -150,7 +150,7 @@ fn only_a_member_holding_use_vpn_is_sent_the_list() {
         &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
         &key,
     );
-    let to_member = member_hello(1, Some(sent(&signed, &key)), None, true, None);
+    let to_member = member_hello(1, Some(sent(&signed, &key)), None, true, None, None);
     let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!(body.advertised, Some(signed.clone()));
     assert_eq!(body.offer, None);
@@ -159,7 +159,7 @@ fn only_a_member_holding_use_vpn_is_sent_the_list() {
         Some(key.public_key().as_bytes().as_slice()),
         "a member that pinned no key is sent the one that signed"
     );
-    let to_guest = member_hello(1, Some(sent(&signed, &key)), None, false, None);
+    let to_guest = member_hello(1, Some(sent(&signed, &key)), None, false, None, None);
     assert_eq!(to_guest.body(SettingId::VPN), None);
     assert_eq!(to_guest.bodies, None);
     assert!(to_member.vpn_roles().is_off() && to_guest.vpn_roles().is_off());
@@ -175,18 +175,18 @@ fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
         &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
         &key,
     );
-    let to_member = member_hello(1, Some(sent(&signed, &key)), Some(&own), true, None);
+    let to_member = member_hello(1, Some(sent(&signed, &key)), Some(&own), true, None, None);
     let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!(body.offer, Some(own.clone()));
     assert_eq!(body.advertised, Some(signed.clone()));
     assert_eq!(to_member.vpn_roles(), EXIT);
 
-    let unlisted = member_hello(1, None, Some(&own), true, None);
+    let unlisted = member_hello(1, None, Some(&own), true, None, None);
     let body = VpnHelloBody::decode(unlisted.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!((body.offer, body.advertised), (Some(own.clone()), None));
     assert_eq!(body.server_key, None, "the key goes only beside a list");
 
-    let to_guest = member_hello(1, Some(sent(&signed, &key)), Some(&own), false, None);
+    let to_guest = member_hello(1, Some(sent(&signed, &key)), Some(&own), false, None, None);
     assert_eq!(to_guest.bodies, None);
     assert!(
         to_guest.vpn_roles().is_off(),
@@ -194,14 +194,21 @@ fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
     );
 }
 
-/// 07 §7.10: a node that named accounts hears its verdicts, even one that does not hold `UseVpn`
-/// itself, and nothing else rides with them.
+/// 07 §7.10: an account that spoke is answered, even one that does not hold `UseVpn` itself, and
+/// nothing else rides with the answer.
 #[test]
-fn a_node_that_asked_hears_its_verdicts_and_only_them() {
-    let verdicts = Verdicts::Each([(9, true)].into());
-    let to_node = member_hello(1, None, None, false, Some(verdicts.clone()));
+fn an_account_that_spoke_is_answered_and_nothing_more() {
+    let says = ServerSays {
+        entitled: Default::default(),
+        heard: 4,
+        confirmed: [(9, Word::No)].into(),
+    };
+    let to_node = member_hello(1, None, None, false, Some(says.clone()), None);
     let body = VpnHelloBody::decode(to_node.body(SettingId::VPN).unwrap()).unwrap();
-    assert_eq!(body.verdicts, Some(verdicts));
-    assert_eq!((body.offer, body.advertised, body.asks), (None, None, None));
+    let only = VpnHelloBody {
+        server: Some(says),
+        ..VpnHelloBody::default()
+    };
+    assert_eq!(body, only);
     assert!(to_node.vpn_roles().is_off());
 }

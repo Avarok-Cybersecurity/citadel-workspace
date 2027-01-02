@@ -30,7 +30,8 @@ const OPENS =
 const THROUGH = /(?:egress|rt)::lookup_host\(|fn lookup_host\(/g;
 
 const ALLOWED = {
-  [`${SDK}/citadel_io/src/egress.rs`]: [5, 'the way out itself'],
+  [`${SDK}/citadel_io/src/egress.rs`]: [3, 'the way out itself'],
+  [`${SDK}/citadel_io/src/egress_names.rs`]: [2, 'the way out itself, for names'],
   [`${SDK}/citadel_wire/src/standard/socket_helpers.rs`]: [1, 'made inside `egress::make`'],
   [`${SDK}/citadel_proto/src/proto/misc/native_wt_endpoint.rs`]: [1, "a server's listener"],
   [`${SDK}/citadel_proto/src/proto/link/reattach/v3/rig_gate.rs`]: [1, 'a test rig'],

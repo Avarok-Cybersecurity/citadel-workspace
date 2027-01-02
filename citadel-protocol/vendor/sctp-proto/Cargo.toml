@@ -1,0 +1,35 @@
+# sctp-proto 0.10.9 (MIT OR Apache-2.0), vendored unchanged but for one thing: the wait between
+# two retransmissions stops doubling at a second (`BACKOFF_MAX` in src/association/timer.rs).
+# After an outage a call is back when the next retransmission arrives, and doubling makes that
+# wait as long as the outage was. str0m offers no way to set it. Each workspace that compiles the
+# SDK patches crates-io `sctp-proto` to this directory. Drop it once str0m passes a maximum on.
+[package]
+name = "sctp-proto"
+version = "0.10.9"
+authors = ["Rain Liu <yliu@webrtc.rs>", "Martin Algesten<martin@algesten.se>"]
+edition = "2024"
+rust-version = "1.85"
+description = "A pure Rust implementation of SCTP in Sans-IO style"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/algesten/sctp-proto"
+publish = false
+
+[features]
+_fuzz = []
+
+[lib]
+name = "sctp_proto"
+
+[dependencies]
+bytes = "1.5.0"
+crc = "3.4.0"
+log = "0.4.21"
+rand = "0.9"
+rustc-hash = "2.1.1"
+slab = "0.4.9"
+thiserror = "2.0.18"
+
+[dev-dependencies]
+assert_matches = "1.5.0"
+
+[workspace]

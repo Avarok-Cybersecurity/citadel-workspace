@@ -8,15 +8,18 @@ use std::process::{Command, Stdio};
 
 use citadel_vpn::ruleset::TABLE;
 
-use crate::config::{check_name, Platform};
-use crate::egress::{EgressPort, Family};
-use crate::sysctl::{Sysctl, V6Probe};
+use citadel_vpn::ruleset::uplink as name_ok;
+use citadel_vpn::{Family, Sysctl, UplinkRoute, V6Probe};
+
+use crate::egress::EgressPort;
+use crate::routing::Ip;
 
 /// The kernel's firewall and forwarding switches.
 #[derive(Clone, Debug)]
 pub struct NftEgress {
     /// The absolute path of the `nft` binary: named by the caller, never looked up on PATH.
     nft: PathBuf,
+    ip: Ip,
 }
 
 impl NftEgress {
@@ -27,14 +30,18 @@ impl NftEgress {
                 "the nft path must be absolute",
             ));
         }
-        Ok(Self { nft })
+        Ok(Self {
+            nft,
+            ip: Ip::find()?,
+        })
     }
 
-    fn run(&self, args: &[&str], stdin: &str) -> io::Result<()> {
+    /// What it printed.
+    fn run(&self, args: &[&str], stdin: &str) -> io::Result<String> {
         let mut child = Command::new(&self.nft)
             .args(args)
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
         child
@@ -44,7 +51,7 @@ impl NftEgress {
             .write_all(stdin.as_bytes())?;
         let out = child.wait_with_output()?;
         if out.status.success() {
-            return Ok(());
+            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
         }
         Err(io::Error::other(format!(
             "nft {args:?} failed ({}): {}",
@@ -61,8 +68,7 @@ impl NftEgress {
 }
 
 fn checked(device: &str) -> io::Result<&str> {
-    check_name(device, Platform::Linux)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("{e:?}")))?;
+    name_ok(device).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("{e:?}")))?;
     Ok(device)
 }
 
@@ -79,6 +85,11 @@ fn path(sysctl: &Sysctl) -> io::Result<PathBuf> {
         Sysctl::ForceForwardingV6 { device } => {
             format!("{SYS}/ipv6/conf/{}/force_forwarding", checked(device)?)
         }
+        Sysctl::AllForwardingV4 => format!("{SYS}/ipv4/conf/all/forwarding"),
+        Sysctl::ReversePathV4 { device } => {
+            format!("{SYS}/ipv4/conf/{}/rp_filter", checked(device)?)
+        }
+        Sysctl::AllReversePathV4 => format!("{SYS}/ipv4/conf/all/rp_filter"),
     };
     Ok(PathBuf::from(p))
 }
@@ -119,13 +130,53 @@ impl EgressPort for NftEgress {
 
     fn check_table(&mut self, table: &str) -> io::Result<()> {
         self.run(&["-c", "-f", "-"], &Self::replacing(table))
+            .map(drop)
     }
 
     fn install_table(&mut self, table: &str) -> io::Result<()> {
-        self.run(&["-f", "-"], &Self::replacing(table))
+        self.run(&["-f", "-"], &Self::replacing(table)).map(drop)
+    }
+
+    fn refill_sets(&mut self, refill: &str) -> io::Result<()> {
+        self.run(&["-f", "-"], refill).map(drop)
     }
 
     fn remove_table(&mut self) -> io::Result<()> {
-        self.run(&["-f", "-"], &format!("delete table inet {TABLE}\n"))
+        self.run(&["-f", "-"], &Self::replacing("")).map(drop)
+    }
+
+    fn has_table(&mut self) -> io::Result<bool> {
+        let tables = self.run(&["list", "tables"], "")?;
+        let ours = format!("table inet {TABLE}");
+        Ok(tables.lines().any(|line| line.trim() == ours))
+    }
+
+    fn uplink_routes(&mut self, family: Family, uplink: &str) -> io::Result<Vec<UplinkRoute>> {
+        self.ip.uplink_routes(family, uplink)
+    }
+
+    fn put_routes(
+        &mut self,
+        family: Family,
+        uplink: &str,
+        routes: &[UplinkRoute],
+    ) -> io::Result<()> {
+        self.ip.put_routes(family, uplink, routes)
+    }
+
+    fn clear_routes(&mut self, family: Family) -> io::Result<()> {
+        self.ip.clear_routes(family)
+    }
+
+    fn put_rule(&mut self, family: Family, tun: &str) -> io::Result<()> {
+        self.ip.put_rule(family, tun)
+    }
+
+    fn has_rule(&mut self, family: Family, tun: &str) -> io::Result<bool> {
+        self.ip.has_rule(family, tun)
+    }
+
+    fn remove_rule(&mut self, family: Family, tun: &str) -> io::Result<()> {
+        self.ip.remove_rule(family, tun)
     }
 }

@@ -131,9 +131,9 @@ async fn a_stall_past_the_ip_info_window_does_not_replace_the_internal_ip_with_l
         .expect("this test needs a host with a default IPv4 route");
     assert!(!expected.is_loopback());
 
-    // Longer than the 2 s ip-info window, shorter than IDENTIFY_TIMEOUT, so identification
-    // itself still completes with the STUN answers that arrived during the stall.
-    let stall = Duration::from_millis(2500);
+    // Just longer than the ip-info window, which leaves the rest of IDENTIFY_TIMEOUT for the
+    // identification itself, whose STUN answers arrived during the stall, on a busy machine.
+    let stall = async_ip::EXTERNAL_IP_LOOKUP_TIMEOUT + Duration::from_millis(100);
     assert!(stall < IDENTIFY_TIMEOUT);
 
     let identify = |servers: StunServers| async move {

@@ -229,6 +229,12 @@ pub async fn disconnect_removed<R: Ratchet>(
                 "[disconnect_removed] Calling SDK disconnect on C2S session {} via target-locked ClientServerRemote",
                 cid
             );
+            #[cfg(feature = "vpn")]
+            connection.vpn_lent.turn_off().await;
+            #[cfg(feature = "vpn")]
+            if let Some(goodbye) = connection.hellos.goodbye() {
+                goodbye.heard().await;
+            }
             // Whether it is gone by now is `end_session`'s question.
             connection.client_server_remote.disconnect().await
         }
@@ -324,7 +330,9 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
     }
 
-    if peer_cid.is_some() && !peer_session_exists {
+    if let (Some(peer), false) = (peer_cid, peer_session_exists) {
+        // There is nothing to end, and still a wish to keep: the contact may be being dialled.
+        this.supervisors.signal(cid, Signal::PeerReleased(peer));
         return Some(HandledRequestResult {
             response: InternalServiceResponse::PeerDisconnectFailure(PeerDisconnectFailure {
                 cid,
@@ -348,7 +356,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         );
         this.orphan_sessions.write().remove(&uuid);
         #[cfg(feature = "vpn")]
-        crate::kernel::vpn::drive::signed_out(this, cid);
+        crate::kernel::vpn::signed_out::signed_out(this, cid);
     }
 
     // STEP 1: Remove from internal state FIRST, get back the struct

@@ -38,6 +38,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  */
 const RENDERED_INDIRECTLY = new Map([
   // React Flow custom types: TopologyCanvas.tsx registers them as nodeTypes/edgeTypes `topology`, and React Flow renders one per graph node and edge.
+  // A desktop look's chrome: looks/classic/index.tsx names it as the look's `Below`, and looks/shell/DeskSurface.tsx renders that as <look.Below.
+  ['Taskbar', 'desktop/looks/classic/index.tsx CLASSIC_LOOK.Below, rendered by looks/shell/DeskSurface.tsx as <look.Below'],
+  ['LedgeBar', 'desktop/looks/ledge/index.tsx LEDGE_LOOK.Below, rendered by looks/shell/DeskSurface.tsx as <look.Below'],
+  ['LedgePath', 'desktop/looks/ledge/index.tsx LEDGE_LOOK.Above, rendered by looks/shell/DeskSurface.tsx as <look.Above'],
+  ['MapView', 'desktop/looks/altitude/index.tsx ALTITUDE_LOOK.Beyond, rendered by looks/shell/DeskSurface.tsx as <look.Beyond'],
+  ['Contours', 'desktop/looks/altitude/index.tsx ALTITUDE_LOOK.Backdrop, rendered by looks/shell/DeskSurface.tsx as <look.Backdrop'],
   ['TopologyNodeCard', 'TopologyCanvas.tsx NODE_TYPES, rendered by React Flow for each node of type topology'],
   ['NetworkSection', 'settings/page/section-panels.tsx lazy(() => import(...NetworkSection)), rendered as the Network section panel'],
   ['TopologyEdgeLine', 'TopologyCanvas.tsx EDGE_TYPES, rendered by React Flow for each edge of type topology'],
@@ -59,6 +65,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['VolunteerVpnRelayRow', 'settings/volunteer/VolunteerPage.tsx lazy-imports it as VpnRelayRow in a build with __VPN__, rendered in General'],
   ['VolunteerVpnLimitsHeld', 'settings/volunteer/VolunteerPage.tsx lazy-imports it as VpnLimits in a build with __VPN__, rendered on the Network tab'],
   ['VpnServersCard', 'admin/workspace-settings/network/NetworkSection.tsx lazy-imports it as VpnServers in a build with __VPN__'],
+  ['VpnDeskTool', 'desktop/desk-ports-page.tsx lazy-imports it as Vpn in a build with __VPN__, rendered as <Vpn /> among the desktop\'s tools'],
   ['VpnSection', 'settings/page/section-panels.tsx lazy-imports it as Vpn in a build with __VPN__, rendered as <Vpn /> by SectionPanel'],
   ['VpnBlockNotice', 'first-screen/FirstScreen.tsx lazy-imports it in a build with __VPN__, rendered as <VpnBlockNotice />'],
   // Phone onboarding loads only on phones, by import(), so a computer never downloads it.

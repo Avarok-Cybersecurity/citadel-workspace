@@ -2,6 +2,7 @@
 the administrator's prompt, and what crosses the router it is behind."""
 import os, pty, re, select, subprocess, time
 from pathlib import Path
+from servers import REFUSED
 from window import Failed
 
 NAME = os.environ["COMPUTER"]
@@ -39,12 +40,19 @@ def differences(before, after):
     return found
 
 
+def no_answer(why):
+    """curl's reason, as its last line tells it: 7 is a connection refused or with no way, 28 a wait for nothing."""
+    last = why.splitlines()[-1]
+    within = re.search(r"curl: \(7\) Failed to connect to \S+ port \d+ after (\d+) ms", last)
+    return REFUSED if within and int(within.group(1)) < 1000 else f"no answer: {last}"
+
+
 def visit(site, family):
     """The address the website saw, asked by name as a browser does, or why there was no answer."""
     try:
         said = on_computer(f"curl -{family} -sS --max-time 15 {site}", "--uid=member")
     except Failed as why:
-        return f"no answer: {str(why).splitlines()[-1]}"
+        return no_answer(str(why))
     return said.strip().removeprefix("saw ").removeprefix("::ffff:")
 
 

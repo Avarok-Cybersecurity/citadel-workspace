@@ -170,6 +170,7 @@ pub(crate) mod relay_route;
 mod revfs_open;
 #[cfg(not(target_family = "wasm"))]
 mod route_move;
+mod route_moved;
 pub(crate) mod route_return;
 mod stale_token;
 #[cfg(all(test, not(target_family = "wasm")))]
@@ -298,7 +299,7 @@ pub struct StateContainerInner<R: Ratchet> {
     /// pick an ARBITRARY entry for the CID out of hash order, and made the
     /// duplicate check in `initiate_rekey` unable to fire at all: a `Ticket` is
     /// unique per request, so `insert` never returned `Some`.
-    triggered_rekeys: Arc<Mutex<HashMap<u64, Ticket>>>,
+    triggered_rekeys: Arc<Mutex<HashMap<u64, rekey_and_groups::RekeyClaim>>>,
     /// The protocol version of the node at the other end of the C2S link (the server, on a
     /// client; the client, on a server), from its connect packet. `None` until connected.
     pub(crate) adjacent_protocol_version: Option<u32>,

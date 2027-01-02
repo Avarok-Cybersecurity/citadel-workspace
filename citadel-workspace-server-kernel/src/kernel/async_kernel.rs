@@ -184,6 +184,8 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     sign_in_settings: crate::kernel::sign_in::SignInSettingsHandle,
     /// What opens the workspace's billing portal: the host's, or none (a self-hosted server).
     billing_portal: crate::kernel::billing::BillingPortalHandle,
+    /// This workspace's public addresses: the host's, or none (a self-hosted server).
+    deploy_io: crate::kernel::deployment::DeployIoHandle,
     /// Where members' devices register to be woken by push: the host's, or none.
     push_targets: crate::kernel::push_targets::PushTargetHostHandle,
     /// The mailbox, directory and forwarding on members' sessions; none answers them `Unavailable`.
@@ -274,6 +276,7 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             ice_servers: self.ice_servers.clone(),
             sign_in_settings: self.sign_in_settings.clone(),
             billing_portal: self.billing_portal.clone(),
+            deploy_io: self.deploy_io.clone(),
             push_targets: self.push_targets.clone(),
             mailbox: self.mailbox.clone(),
             wake_policy: self.wake_policy,
@@ -346,6 +349,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             ice_servers: None,
             sign_in_settings: None,
             billing_portal: None,
+            deploy_io: None,
             push_targets: None,
             mailbox: None,
             wake_policy: None,
@@ -545,6 +549,12 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         self.billing_portal = host;
     }
 
+    /// Set by a hosted server's bootstrap: the way to this workspace's public addresses, or none,
+    /// in which case drafts can be saved and nothing can be published.
+    pub fn set_deploy_io(&mut self, io: crate::kernel::deployment::DeployIoHandle) {
+        self.deploy_io = io;
+    }
+
     /// Set by a host that can push (a Durable Object); without one, push requests answer
     /// `PushUnavailable`.
     pub fn set_push_targets(&mut self, host: crate::kernel::push_targets::PushTargetHostHandle) {
@@ -645,6 +655,10 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
 
     pub fn billing_portal(&self) -> &crate::kernel::billing::BillingPortalHandle {
         &self.billing_portal
+    }
+
+    pub fn deploy_io(&self) -> &crate::kernel::deployment::DeployIoHandle {
+        &self.deploy_io
     }
 
     /// Set by the server bootstrap from `[identity]` and the server key.
@@ -1905,7 +1919,7 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
         }
 
         #[cfg(feature = "vpn")]
-        crate::kernel::workspace_vpn::apply_stored_relay_choice(self).await?;
+        crate::kernel::workspace_vpn::apply_stored_choices(self).await?;
 
         // Schema version check and migration infrastructure
         if !self.domain_operations.backend_tx_manager.is_test_mode() {
@@ -1963,6 +1977,9 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                 }
             }
         }
+
+        crate::kernel::registrations::settle_everyone(self).await?;
+        crate::kernel::command_processor::app_policy_people::drop_rules_after(self, "").await;
 
         // Full-tree integrity check, after seeding and migrations have run.
         // Logged, not fatal: refusing to boot on a corrupted store would take
@@ -2031,6 +2048,9 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
 
                     info!(target: "citadel", "[ASYNC_KERNEL] User {} connected with cid {} ({})", user_id, connect_success.session_cid, user_cid);
 
+                    // Before anything kept about the name is read.
+                    crate::kernel::registrations::settle(&this, &user_id).await?;
+
                     // Check if user is already in workspace domain
                     debug!(target: "citadel", "Checking for root workspace...");
 
@@ -2089,6 +2109,7 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                     )
                     .await?;
 
+                    let mut became_owner = false;
                     // Add user to workspace domain if they aren't already a member
                     if !workspace.members().contains(&user_id) {
                         info!(target: "citadel", "[ASYNC_KERNEL] Adding user {} to workspace domain", user_id);
@@ -2265,10 +2286,18 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                                     .insert_user(user_id.clone(), user)
                                     .await?;
                                 info!(target: "citadel", "[ASYNC_KERNEL] User {} is the first workspace member; they are its Owner", user_id);
+                                became_owner = true;
                             }
                         }
 
                         info!(target: "citadel", "[ASYNC_KERNEL] User {} added to workspace domain", user_id);
+                    }
+                    // The rules have a lock of their own, never waited for under the one above.
+                    if became_owner {
+                        crate::kernel::command_processor::app_policy_people::drop_rules_after(
+                            &this, &user_id,
+                        )
+                        .await;
                     }
 
                     // Before the split: the lane opens on the whole channel (vpn/03 §3.2).
@@ -2278,8 +2307,11 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                     crate::kernel::workspace_vpn::issuer::open_lane(
                         &this,
                         &mut channel,
-                        user_cid,
-                        &user_id,
+                        crate::kernel::workspace_vpn::confirm::Whose {
+                            cid: user_cid,
+                            user_id: user_id.clone(),
+                            device,
+                        },
                     )
                     .await;
                     let (mut tx, mut rx) = channel.split();
@@ -2419,6 +2451,10 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                 debug!(target: "citadel", "[ASYNC_KERNEL] Client disconnected");
             }
 
+            NodeResult::DeRegistration(gone) if gone.success => {
+                crate::kernel::registrations::deregistered(self, gone.session_cid).await;
+            }
+
             NodeResult::DevicesRevoked(revoked) => {
                 // The SDK already ended these devices' sessions; their boxes go with them.
                 if let Some(mailbox) = self.mailbox.as_ref() {
@@ -2426,6 +2462,12 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                         error!(target: "citadel", "[ASYNC_KERNEL] Account {}'s revoked devices' mailboxes were not all removed: {e:?}", revoked.cid);
                     }
                 }
+                #[cfg(feature = "vpn")]
+                crate::kernel::workspace_vpn::issuer::devices_revoked(
+                    self,
+                    revoked.cid,
+                    &revoked.devices,
+                );
                 self.forget_revoked_devices(revoked).await?
             }
 

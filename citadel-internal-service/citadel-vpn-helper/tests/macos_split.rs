@@ -1,5 +1,5 @@
 //! A tunnel for chosen networks on a real Mac, as root (06 §6.5): the agent killed, the helper
-//! killed and restarted, the hold's end, with pf's rules in force. A Mac has no network
+//! killed and restarted, turned off, with pf's rules in force. A Mac has no network
 //! namespace, so the networks are documentation ones, routed to a link of the test's own (a feth
 //! pair) where tcpdump sees what would have left. Run by the `vpn-helper` CI job.
 #![cfg(target_os = "macos")]

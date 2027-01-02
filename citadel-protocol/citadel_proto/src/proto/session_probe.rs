@@ -34,7 +34,14 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         };
         match self.send_probe() {
             Ok(probe) => {
-                spawn!(async move { report(probe.outcome(timeout).await) });
+                let session = self.clone();
+                spawn!(async move {
+                    let outcome = probe.outcome(timeout).await;
+                    if let ServerProbeOutcome::Ok(rtt) = outcome {
+                        session.link.reach.answered_in(rtt);
+                    }
+                    report(outcome)
+                });
             }
             Err(err) => report(ServerProbeOutcome::Error(err)),
         }
@@ -50,7 +57,9 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         }
     }
 
-    fn send_probe(&self) -> Result<crate::proto::server_probe::PendingProbe, NetworkError> {
+    pub(crate) fn send_probe(
+        &self,
+    ) -> Result<crate::proto::server_probe::PendingProbe, NetworkError> {
         let session_cid = self.session_cid.get().unwrap_or(0);
         if self.is_server || !self.state.is_connected() {
             return Err(error!(ErrorCode::ServerProbeNotConnected, session_cid));

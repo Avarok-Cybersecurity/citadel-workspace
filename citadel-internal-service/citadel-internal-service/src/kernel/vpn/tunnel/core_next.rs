@@ -15,6 +15,12 @@ impl Tunnel {
     pub(crate) fn on(&mut self, event: Event) -> Vec<Command> {
         let (next, commands) = self.next(event.clone());
         self.follow_rules(&event, &commands);
+        if matches!(
+            event,
+            Event::TurnOff | Event::SessionAway | Event::ServerKey { .. } | Event::Granted { .. }
+        ) {
+            self.cannot_record = false;
+        }
         if let Some(next) = next {
             self.phase = next;
         }
@@ -52,6 +58,10 @@ impl Tunnel {
     /// until someone decided what it is. Each goes through `over`, `retry` or
     /// `hold_if_blocking`, and none of those lifts a block.
     fn ended(&mut self, server: u64, attempt: u32, ending: Ending) -> Next {
+        self.cannot_record = matches!(
+            ending,
+            Ending::Refused(RefuseReason::CannotRecord) | Ending::Closed(CloseReason::CannotRecord)
+        );
         match ending {
             Ending::Refused(RefuseReason::NotForYou) | Ending::Closed(CloseReason::NotForYou) => {
                 self.over(Phase::Stopped(VpnStopReason::NotForYou))
@@ -59,6 +69,9 @@ impl Tunnel {
             Ending::Refused(RefuseReason::NotOffered | RefuseReason::Closing)
             | Ending::Closed(CloseReason::NoLongerOffered) => {
                 self.over(Phase::Stopped(VpnStopReason::NoLongerOffered))
+            }
+            Ending::Refused(RefuseReason::WouldLoop) => {
+                self.over(Phase::Stopped(VpnStopReason::WouldLoop))
             }
             Ending::Refused(RefuseReason::OverLimit) | Ending::Closed(CloseReason::OverLimit) => {
                 self.over(Phase::Limited)
@@ -90,7 +103,7 @@ impl Tunnel {
             }
             Ending::Unusable(reason) => self.over(Phase::Stopped(reason)),
             // The pipeline that saw it is spent: ask again under the rules that hold.
-            Ending::GrantChanged(_) => {
+            Ending::GrantChanged(_) | Ending::Closed(CloseReason::RecordsChanged) => {
                 let (next, mut commands) = self.open(server, 0);
                 commands.splice(0..0, self.hold_if_blocking());
                 (next, commands)
@@ -102,6 +115,8 @@ impl Tunnel {
             | Ending::Closed(CloseReason::CouldNotCheck) => {
                 self.retry(server, attempt, Some(VpnRetryReason::CouldNotCheck))
             }
+            Ending::Refused(RefuseReason::CannotRecord)
+            | Ending::Closed(CloseReason::CannotRecord) => self.retry(server, attempt, None),
         }
     }
 
@@ -112,8 +127,12 @@ impl Tunnel {
         attempt: u32,
         because: Option<VpnRetryReason>,
     ) -> Next {
-        if self.gives_up(attempt) {
-            return self.over(Phase::Stopped(VpnStopReason::CouldNotStart));
+        if self.gives_up(attempt) && !self.cannot_record {
+            let why = match because {
+                Some(VpnRetryReason::RelayMayNotCarry) => VpnStopReason::NoDatagramPath,
+                _ => VpnStopReason::CouldNotStart,
+            };
+            return self.over(Phase::Stopped(why));
         }
         let ms = delay_ms(attempt);
         let waiting = Phase::Waiting {
@@ -130,7 +149,7 @@ impl Tunnel {
     /// The tunnel is made anew for `server`: over the block where one is in force, so nothing
     /// leaves outside between the two. With the kill switch off what is in force goes first.
     fn anew(&mut self, server: u64) -> Next {
-        self.down_since_ms = None;
+        self.cannot_record = false;
         let (next, mut commands) = self.open(server, 0);
         if self.rules.in_force != InForce::No {
             commands.splice(0..0, self.hold_or_let_go());
@@ -199,36 +218,31 @@ impl Tunnel {
                 },
                 Event::RetryDue,
             ) => self.open(server, attempt),
-            (Phase::Connected { .. }, Event::StoppedCarrying { now_ms }) => {
-                self.down_since_ms = Some(now_ms);
-                (None, vec![])
-            }
             (Phase::Connected { server, .. }, Event::PathLooked { carries }) => {
                 (Some(Phase::Connected { server, carries }), vec![])
             }
-            (_, Event::SessionAway { now_ms }) => self.away(now_ms),
-            (_, Event::ServerKey { doubt, now_ms }) => self.doubted(doubt, now_ms),
+            (_, Event::SessionAway) => self.away(),
+            (_, Event::ServerKey { doubt }) => self.doubted(doubt),
             (_, Event::SessionBack) => self.back(),
             (_, Event::PutBack) => self.put_back_done(),
             (_, Event::NotPutBack) => self.not_put_back(),
             (_, Event::StopDue) if self.is_undoing() => (None, vec![Command::Stop]),
-            (_, Event::Held { blocks, ends_ms }) => self.held(blocks, ends_ms),
-            (_, Event::Heard { in_force, ends_ms }) => self.heard(in_force, ends_ms),
-            (_, Event::BlockEnded(because)) => self.block_ended(because),
+            (_, Event::Held { blocks }) => self.held(blocks),
+            (_, Event::Heard { in_force }) => self.heard(in_force),
+            (_, Event::TookForDead) => self.put_back_unasked(VpnStopReason::AgentSilent),
             (_, Event::HelperGone { now_ms }) => self.helper_gone(now_ms),
             (_, Event::HoldDue) => self.hold_due(),
             (_, Event::Pause { seconds, now_ms }) => match self.server() {
                 Some(server) => {
                     let until_ms = now_ms + u64::from(seconds.min(MAX_PAUSE_SECS)) * 1_000;
                     let paused = Phase::Paused { server, until_ms };
-                    self.down_since_ms = None;
                     let mut commands = self.put_back(Lifts::Paused);
                     commands.push(Command::ResumeAt { ms: until_ms });
                     (Some(paused), commands)
                 }
                 None => (None, vec![]),
             },
-            (Phase::Paused { server, .. }, Event::Resume { now_ms }) => self.resume(server, now_ms),
+            (Phase::Paused { server, .. }, Event::Resume) => self.resume(server),
             // Anything else is late news of a phase already left.
             _ => (None, vec![]),
         }

@@ -1,24 +1,17 @@
 /**
- * Show the user that a message did not go out.
+ * Tell the person the agent lost a message that was waiting to go.
  *
- * `lib/p2p/send-failure.ts` recognises the agent's `MessageSendFailure`,
- * builds a reason a person can act on, throttles repeats per peer, and emits
- * `p2p:send-failed` — described in its own comment as "an event a surface can
- * render". No surface rendered it. Only tests subscribed.
+ * `lib/p2p/send-failure.ts` emits `p2p:send-failed` for one thing only: the agent's own word,
+ * answering no request, that a queued message could not be kept (kernel/ilm/set_aside.rs). The
+ * agent cannot say which message, so there is no bubble to mark, and saying nothing would lose it
+ * in silence. The words are the agent's.
  *
- * So a P2P message that failed to send was detected, explained and throttled,
- * and then shown to nobody: the message sat in the thread looking sent.
+ * Nothing else comes here. This hook once announced every send failure as "Message not sent",
+ * and most were frames nobody wrote: heartbeats of a call, receipts, typing marks. A message a
+ * person wrote shows its own state, on the message (components/p2p/bubbles/BubbleFooter.tsx).
  *
- * This is the second half of the fix the sibling test already named — its
- * header says "The consumer has to be WIRED, not merely written", about the
- * WebSocket handler calling the reader. The handler was wired; the surface was
- * not. Both ends have to exist, and this repository keeps finding features
- * where only one does.
- *
- * The subscription lives in a hook rather than in `send-failure.ts` because
- * that module is business logic: it decides what counts as a failure and how
- * often to speak, and it must not also decide how to draw. Keeping the toast
- * here is what lets the throttle be unit-tested with no DOM.
+ * The subscription lives in a hook rather than in `send-failure.ts` because that module decides
+ * what is said and how often, and must not also decide how to draw.
  */
 import { useEffect } from 'react';
 import { eventEmitter } from '@/lib/event-emitter';
@@ -35,7 +28,7 @@ export function useSendFailureToasts(): void {
       'p2p:send-failed',
       (event: SendFailedEvent): void => {
         toast({
-          title: 'Message not sent',
+          title: 'Not delivered',
           description: event.reason,
           variant: 'destructive',
         });

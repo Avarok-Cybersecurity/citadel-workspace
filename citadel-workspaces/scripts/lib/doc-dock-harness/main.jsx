@@ -24,6 +24,7 @@ import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { NodeTabs } from '@/components/office/tabs/NodeTabs';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 import { deriveTabList } from '@/lib/node-tabs/tab-list';
 import { INSTALLS_UNKNOWN, shownTabs } from '@/lib/node-tabs/installed-tabs';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -114,7 +115,7 @@ const IO = {
 function useRoomTabs() {
   const [active, setActive] = useState(`app:${CHAT_APP}`);
   const list = deriveTabList({ chatEnabled: false, node: { kind: 'list', appIds: ['net.avarok.calendar', CHAT_APP] }, workspace: { kind: 'absent' } });
-  return { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
+  return { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), hidden: [], hide: () => undefined, show: () => undefined, desktop: { open: false, show: () => undefined, close: () => undefined }, active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
 }
 
 function DocDock() {
@@ -133,8 +134,8 @@ function DocDock() {
         <div aria-hidden="true" style={{ height: '3.5rem', flexShrink: 0 }} className="border-b border-border bg-muted" data-testid="top-bar-stand-in" />
         <div className="min-h-0 flex-1"><MemoryRouter><WorkspaceProvider state={STATE}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
           <OfficeLayout title={ROOM.name} nodeId={ROOM.id} roster={MEMBERS} isEditing={EDITING} onEditToggle={() => {}} canEdit>
-            <NodeTabs model={tabs} contentView={<p>The room's page.</p>} chatChannelId={ROOM_ASKED === null ? null : 'harness-channel'} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
-              currentUserCid={1n} rules={null} onAdd={() => {}} appPanel={() => (
+            <NodeTabs screen={pageScreen} desktopPanel={<p>The desktop.</p>} model={tabs} contentView={<p>The room's page.</p>} chatChannelId={ROOM_ASKED === null ? null : 'harness-channel'} nodeId={ROOM.id} roomName={ROOM.name} currentUserId="me" currentUserName="Me"
+              currentUserCid={1n} rules={null} appPanel={() => (
                 <ChatPane apps={null} transport={transport} pause={null} header={(status) => <NodeChatHeader roster={ROSTER} typing={[]} rules={null} documentShown={status.documentShown} />}
                   titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={[]} />} />
               )} />

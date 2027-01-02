@@ -16,6 +16,7 @@ import { newParityContext } from '../ci-parity.mjs';
  */
 const PHONE = 768;
 const TOUCH_TARGET = 44;
+const FOCUS_RETURNS_MS = 1_000;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const STATES = ['network-map', 'network-map-uncounted', 'network-map-alone', 'network-map-stale'];
 /** A card of each kind, by how its spoken name begins, and something its details must draw. */
@@ -115,7 +116,9 @@ async function networkMapDetailsFit({ page, url, viewport }) {
     assert.deepEqual((await page.evaluate(collisions)).filter((c) => viewport.width >= PHONE || !c.startsWith('the card')), [], kind[0]);
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
-    assert.ok(await card.evaluate((el) => el === document.activeElement), `${kind[0]}: the focus did not come back to its card`);
+    // The dialog library gives the focus back in a task of its own, after the dialog has left the page.
+    await page.waitForFunction((el) => el === document.activeElement, await card.elementHandle(), { timeout: FOCUS_RETURNS_MS })
+      .catch(() => assert.fail(`${kind[0]}: the focus did not come back to its card`));
   }
 }
 

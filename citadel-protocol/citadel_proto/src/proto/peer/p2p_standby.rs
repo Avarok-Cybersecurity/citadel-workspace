@@ -86,6 +86,11 @@ impl StandbySlot {
         epoch
     }
 
+    /// The standby's own connection moved onto `route` under it; it is the same standby.
+    pub(crate) fn moved_under(&self, route: P2pRoute) {
+        self.state.lock().route = Some(route);
+    }
+
     /// The standby is gone (promoted, released, or ended).
     pub(crate) fn cleared(&self) {
         let mut state = self.state.lock();

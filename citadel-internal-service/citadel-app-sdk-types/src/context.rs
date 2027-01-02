@@ -71,4 +71,9 @@ impl AppContext {
     pub fn has_conversation(&self) -> bool {
         self.sdk_abi_minor >= crate::abi::ABI_MINOR_CONVERSATION
     }
+
+    /// Whether the host draws a conversation's look. An older one ignores it.
+    pub fn has_look(&self) -> bool {
+        self.sdk_abi_minor >= crate::abi::ABI_MINOR_LOOK
+    }
 }

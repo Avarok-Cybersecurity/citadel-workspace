@@ -38,3 +38,26 @@ async fn a_vpn_datagram_on_a_path_the_gate_closes_never_reaches_the_reader() {
     );
     assert_eq!(carriage.refused_received(), 1);
 }
+
+fn replant(origin: Origin) -> Replant {
+    let (carriers, _) = citadel_io::tokio::sync::mpsc::unbounded_channel();
+    Replant { carriers, origin }
+}
+
+#[test]
+fn a_heal_before_the_channel_runs_is_answered_when_it_does_and_only_then() {
+    for (origin, heals, offers) in [
+        (Origin::Punch, 0, 0),
+        (Origin::Punch, 2, 2),
+        (Origin::Link, 0, 0),
+        (Origin::Link, 2, 1),
+    ] {
+        let mut session = Replants::default();
+        for _ in 0..1 + heals {
+            assert!(session.adopted().is_none());
+        }
+        assert_eq!(session.runs(replant(origin)), offers, "{origin:?}, {heals}");
+        assert!(session.adopted().is_some());
+        assert_eq!(session.runs(replant(origin)), 0, "answered twice");
+    }
+}

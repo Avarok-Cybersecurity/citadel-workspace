@@ -1015,11 +1015,19 @@ pub enum PeerSignal {
     },
     /// The pairs this account was in that ended and that the server still keeps (who ended each,
     /// and when). Asked with `ended: None`; answered with them, or with `None` by a server that
-    /// keeps none. Last on purpose: an older node decodes every variant before it as before.
+    /// keeps none. Appended: an older node decodes every variant before it as before.
     /// Never sent to a server older than `ENDED_PAIRS_SINCE`, which could not decode it.
     GetEndedPairs {
         session_cid: u64,
         ended: Option<Vec<citadel_types::proto::EndedPair>>,
+    },
+    /// Whether the server gives this account's address to other members (`proto::address_wish`).
+    /// Asked with `kept: None`; answered with whether the server does as asked, which one older
+    /// than `ADDRESS_WISH_SINCE` is never asked.
+    AddressWish {
+        session_cid: u64,
+        withhold: bool,
+        kept: Option<bool>,
     },
 }
 

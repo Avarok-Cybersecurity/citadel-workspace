@@ -16,6 +16,8 @@ fn grant() -> Grant {
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         routes: vec![net("0.0.0.0", 0)],
         mtu: 1280,
+        round: 0,
+        records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
     }
 }
 
@@ -50,17 +52,9 @@ fn open(server: u64) -> Command {
     }
 }
 
-const HOLD: Command = Command::Hold {
-    away_since_ms: None,
-};
-const BLOCKS: Event = Event::Held {
-    blocks: true,
-    ends_ms: None,
-};
-const BLOCKS_NOTHING: Event = Event::Held {
-    blocks: false,
-    ends_ms: None,
-};
+const HOLD: Command = Command::Hold;
+const BLOCKS: Event = Event::Held { blocks: true };
+const BLOCKS_NOTHING: Event = Event::Held { blocks: false };
 const LOST: Event = Event::Ended(Ending::Lost);
 
 /// Granted and applied: the tunnel carries packets.
@@ -87,7 +81,7 @@ fn connected_of(turned_on_by: TurnedOnBy, block_when_dropped: bool) -> Tunnel {
 fn answered(t: &mut Tunnel, commands: &[Command]) {
     for command in commands {
         let answer = match command {
-            Command::Hold { .. } | Command::Block(_) => BLOCKS,
+            Command::Hold | Command::Block(_) => BLOCKS,
             Command::Stop => Event::PutBack,
             _ => continue,
         };

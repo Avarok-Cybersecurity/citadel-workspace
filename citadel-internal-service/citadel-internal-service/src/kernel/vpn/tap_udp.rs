@@ -10,8 +10,10 @@ use std::sync::{Arc, Weak};
 use std::task::{Context, Poll};
 use tokio::sync::oneshot::{self, Receiver as OneshotReceiver};
 
+use super::other_end::OtherEnd;
 use super::taps::Taps;
 use super::tunnel::ports::NotTaken;
+use crate::kernel::sign_in::ServerDatagrams;
 
 /// A session's taps, shared with the tasks that wait for offered channels.
 pub(crate) type VpnTaps = Arc<Mutex<Taps<VpnPair>>>;
@@ -97,11 +99,11 @@ impl<S: Stream + Unpin> Stream for LentSource<S> {
     }
 }
 
-/// Takes `channel`'s VPN datagrams for `peer`'s tap. A channel whose were taken already gives
+/// Takes `channel`'s VPN datagrams for `end`'s tap. A channel whose were taken already gives
 /// none and changes nothing.
-pub(crate) fn tap_channel<R: Ratchet>(taps: &VpnTaps, peer: u64, channel: &mut UdpChannel<R>) {
+pub(crate) fn tap_channel<R: Ratchet>(taps: &VpnTaps, end: OtherEnd, channel: &mut UdpChannel<R>) {
     if let Some((source, sink)) = get_vpn_packets(channel) {
-        taps.lock().put(peer, (TappedSource::new(source), sink));
+        taps.lock().put(end, (TappedSource::new(source), sink));
     }
 }
 
@@ -109,18 +111,35 @@ pub(crate) fn tap_channel<R: Ratchet>(taps: &VpnTaps, peer: u64, channel: &mut U
 /// first. A withdrawn offer stays withdrawn; an offer media dropped drops the channel, as before.
 pub(crate) fn tap_offer<R: Ratchet>(
     taps: &VpnTaps,
-    peer: u64,
+    end: OtherEnd,
     offered: OneshotReceiver<UdpChannel<R>>,
 ) -> OneshotReceiver<UdpChannel<R>> {
     let (tx, rx) = oneshot::channel();
     let taps = taps.clone();
     crate::rt::spawn(async move {
         if let Ok(mut channel) = offered.await {
-            tap_channel(&taps, peer, &mut channel);
+            tap_channel(&taps, end, &mut channel);
             let _withdrawn = tx.send(channel);
         }
     });
     rx
+}
+
+/// Takes the VPN datagrams of the session's own channel to its server. Nothing else of the agent's
+/// uses that channel, so what else comes on it is let go, and it is held here for as long as it
+/// lasts.
+pub(crate) fn tap_server<R: Ratchet>(taps: &VpnTaps, offered: ServerDatagrams<R>) {
+    let Some(offered) = offered else {
+        return;
+    };
+    let taps = taps.clone();
+    crate::rt::spawn(async move {
+        if let Ok(mut channel) = offered.await {
+            tap_channel(&taps, OtherEnd::Server, &mut channel);
+            let (_held, mut others) = channel.split();
+            while others.next().await.is_some() {}
+        }
+    });
 }
 
 #[cfg(test)]

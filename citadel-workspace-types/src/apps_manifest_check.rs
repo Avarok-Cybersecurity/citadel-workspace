@@ -7,12 +7,12 @@ use crate::apps_manifest::{
 };
 use crate::apps_manifest_check_parts::{check_artifact, check_capabilities, check_limits};
 use crate::apps_manifest_newer::newer_capability;
+pub use crate::apps_manifest_refusal::ManifestRefusal;
 use crate::apps_manifest_resources::check_format_and_resources;
 use base64::Engine;
 use citadel_app_id::{validate_app_id, AppVersion};
 use citadel_app_net_policy::{Scheme, TargetUrl};
 use std::collections::HashSet;
-use std::fmt;
 use std::hash::Hash;
 
 pub const MAX_NAME_CHARS: usize = 48;
@@ -27,60 +27,6 @@ pub const MAX_AUDIENCE_NAMES: usize = 500;
 pub const MAX_AUDIENCE_ROLES: usize = 64;
 pub const PUBLIC_KEY_HEX_CHARS: usize = 3904;
 const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
-
-/// Which field of a manifest is malformed, and how.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ManifestRefusal {
-    TooLarge,
-    /// Not JSON, an unknown or duplicate field, a missing field, or a wrong type.
-    Json(String),
-    /// It asks for this capability, which a later release has.
-    Newer(String),
-    Format,
-    Id,
-    Version,
-    Sdk(String),
-    Publisher(String),
-    Name,
-    Summary,
-    Description,
-    Icon(String),
-    Categories,
-    Audience(String),
-    Surfaces,
-    Scopes,
-    Capabilities(String),
-    Limits(String),
-    Artifact(String),
-    PreviousVersions,
-    Opens(String),
-    Resources(String),
-}
-
-impl fmt::Display for ManifestRefusal {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TooLarge => write!(f, "the manifest is larger than {MAX_MANIFEST_BYTES} bytes"),
-            Self::Json(why) => write!(f, "the manifest is not a manifest: {why}"),
-            Self::Newer(cap) => write!(
-                f,
-                "the app asks for `{cap}`, which this workspace does not have yet"
-            ),
-            Self::Sdk(why)
-            | Self::Publisher(why)
-            | Self::Icon(why)
-            | Self::Audience(why)
-            | Self::Capabilities(why)
-            | Self::Limits(why)
-            | Self::Artifact(why)
-            | Self::Opens(why)
-            | Self::Resources(why) => write!(f, "the manifest's {self:?} is refused: {why}"),
-            other => write!(f, "the manifest's {other:?} field is malformed"),
-        }
-    }
-}
-
-impl std::error::Error for ManifestRefusal {}
 
 pub(crate) fn distinct<T: Eq + Hash>(items: impl IntoIterator<Item = T>) -> bool {
     let mut seen = HashSet::new();
@@ -176,6 +122,11 @@ impl AppManifest {
             .and_then(|o| crate::apps_opens::opens_problem(o, &self.surfaces))
         {
             return Err(ManifestRefusal::Opens(why));
+        }
+        if let Some(why) = self.creates.as_ref().and_then(|creates| {
+            crate::apps_creates::creates_problem(creates, self.opens.as_ref(), &self.surfaces)
+        }) {
+            return Err(ManifestRefusal::Creates(why));
         }
         if let Some(previous) = &self.previous_versions {
             let older = |v: &String| AppVersion::parse(v).is_ok_and(|v| v < version);

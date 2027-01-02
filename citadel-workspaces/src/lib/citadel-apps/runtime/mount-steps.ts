@@ -21,10 +21,12 @@ import type { ArtifactVerifierPort } from '../host/verify-artifact';
 import type { CloseReason } from '../sdk/generated/CloseReason';
 import type { ConversationEvent } from '../sdk/generated/ConversationEvent';
 import type { SuspendReason } from '../sdk/generated/SuspendReason';
+import type { AppEvent } from '../sdk/generated/AppEvent';
 import { hostPortsFor, sessionBindingOf, type BoundPorts, type PortWorld } from './host-ports';
+import type { InputHold } from './input-hold';
 import type { InstallPlaneRegistry } from './install-plane-registry';
 import { takeDeclared, type OpenedFile, type OpenedFiles } from './opened-files';
-import { placementId, placementPhrase, runsOn, sizeIn, surfaceKind, surfaceOf, type PlacedSize, type Placement } from './placement';
+import { placementId, placementPhrase, runsOn, sizeIn, surfacesOf, surfaceOf, type PlacedSize, type Placement } from './placement';
 import { loadRelease, type LoadedRelease } from './release-loader';
 import { closeZone, type ZoneCloseDeps } from './zone-close';
 import { stoppedCopy, failureCopy } from './zone-copy';
@@ -58,6 +60,8 @@ export interface ZoneRuntimeDeps extends ZoneCloseDeps {
   readonly theme: () => Readonly<Record<string, string>>;
   /** Files the member chose to open in an app; its running instance takes them (opened-files.ts). */
   readonly opened: OpenedFiles;
+  /** Set while the workspace asks for a secret: apps get none of the person's input then. */
+  readonly inputHold: InputHold;
 }
 
 /** One instance to mount: its install, where it is placed, and who it acts for. */
@@ -79,9 +83,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
   const { install, name, placement } = placed;
   const dpr: number = deps.dpr();
   let size: PlacedSize = sizeIn(placement, measure(host));
-  const surface: ZoneSurface = zoneSurface(host, name, { ...size, dpr }, placement.kind !== 'zone', (id: string): void => {
-    if (closing === null && instance?.state === 'running') instance.postEvent({ activate: { id } });
-  });
+  const surface: ZoneSurface = zoneSurface(host, name, { ...size, dpr }, placement.kind !== 'zone', (id: string): void => given({ activate: { id } }));
   const input: ZoneInput = zoneInput(deps.frames);
   const presence: ZonePresence = new ZonePresence();
   let closing: Promise<void> | null = null;
@@ -89,9 +91,11 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
   let instance: AppInstance | null = null;
   let bound: BoundPorts | null = null;
   let detach: (() => void) | null = null;
-  const toolbar: ZoneToolbar = zoneToolbar(host.ownerDocument, name, (id: string): void => {
-    if (closing === null && instance?.state === 'running') instance.postEvent({ ui_action: { id } });
-  });
+  /** What came from the page: the running app gets it, unless it is the person's input and that is held. */
+  const given = (event: AppEvent): void => {
+    if (closing === null && instance?.state === 'running' && deps.inputHold.allows(event)) instance.postEvent(event);
+  };
+  const toolbar: ZoneToolbar = zoneToolbar(host.ownerDocument, name, (id: string): void => given({ ui_action: { id } }));
   slots.toolbar.append(toolbar.element);
 
   const stopInput = (): void => {
@@ -110,7 +114,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     }
     if (running.lifecycle === 'suspended' && !running.resume()) deps.report(`[apps] ${name} could not be resumed`, running.lifecycle);
     if (running.lifecycle === 'running' && detach === null) {
-      detach = input.attach(surface.canvas, (e) => running.postEvent(e), (dt: number) => running.frame(dt));
+      detach = input.attach(surface.canvas, given, (dt: number) => running.frame(dt));
     }
   };
 
@@ -166,7 +170,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     const world: PortWorld = { ...(await deps.portWorld()), policy: deps.policy };
     const scopeKey: string = await scopeKeyOf(install.scope, world.sha256Hex);
     if (closing !== null) return;
-    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar), conversation: slots.conversation.port }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me), {
+    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar), conversation: slots.conversation.port }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me, slots.identity), {
       id: loaded.manifest.id, name: loaded.manifest.name, nodeId: placed.nodeId,
     });
     const closeGraceMs: number = loaded.manifest.limits.close_grace_ms;
@@ -205,7 +209,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
         }
         sync();
         if (closing === null) {
-          watching.push(takeDeclared(deps.opened, install.app_id, loaded.manifest.opens, surfaceKind(placement.kind),
+          watching.push(takeDeclared(deps.opened, install.app_id, loaded.manifest.opens, surfacesOf(placement.kind),
             (file: OpenedFile): void => running.postEvent({ open_file: { ...file } }),
             (file: OpenedFile, why: string): void => deps.report(`[apps] ${name} was not handed ${file.name}: ${why}`, file.name)));
         }

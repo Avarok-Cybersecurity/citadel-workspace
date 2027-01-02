@@ -307,8 +307,8 @@ operator sets `VPN_PROOF_SERVER` (`wss://vpnproof-<12 hex>.staging.avarok.net/<o
 to render without it. Removing the proof does not need it. The client's public test endpoints are
 the operator's too, `VPN_PROOF_TARGETS` (literal addresses, chosen on the day). With
 `VPN_PROOF_AUDIENCE=workspace` the exit serves every member the workspace server says holds Use
-VPN (`[peers.workspace]` in its start-up file, `docs/plans/vpn/07` §7.10) instead of the
-inventory's named peers; the renderer refuses it for the client.
+VPN (`workspace = true` in its start-up file, `docs/plans/vpn/07` §7.10) instead of the
+inventory's named peers, who need Use VPN as well; the renderer refuses it for the client.
 
 What makes it a guest, each enforced and tested in `test/`:
 

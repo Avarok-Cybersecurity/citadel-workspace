@@ -17,12 +17,16 @@ import { settingsPath } from '@/lib/settings/sections';
 import type { TopologyGraph } from '@/lib/network-path/model';
 import { whyBlocked, type Blocked, type BlockedAction } from '@/lib/vpn/availability';
 import { ACTION_COPY, BLOCKED_COPY, failureSentence, STATE_COPY, VPN_COPY } from '@/lib/vpn/copy';
-import { agentActionFor, describeState, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
+import { agentActionFor, describeState, recordsWaiting, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
+import { daysOf } from '@/lib/vpn/records';
+import { RECORDS_COPY } from '@/lib/vpn/records-copy';
+import { withoutFigures } from '@/lib/vpn/tray';
 import { changedTo } from '@/lib/vpn/path';
 import type { LivePath } from '@/lib/vpn/live';
 import { SETTING_BLOCK } from '../setting-row';
 import { noServerVpnSentence } from '@/lib/vpn/server-vpn';
 import type { VpnHeld } from './use-vpn';
+import { addressNoticeId, VpnAddressNotice } from './VpnOwnTraffic';
 import type { ServerVpnHeld } from './use-server-vpn';
 
 interface Props {
@@ -37,6 +41,8 @@ interface Props {
   onEnabled: (enabled: boolean) => void;
   onChooseAnother: () => void;
   onAct: (action: VpnAction) => void;
+  /** An answer about records after which the VPN goes on. */
+  onGoOn: (action: VpnAction) => void;
 }
 
 const TONE: Readonly<Record<StateTone, string>> = {
@@ -82,26 +88,28 @@ function BlockedLine({ blocked, busy, onAct, onAskAgain }: { blocked: Blocked; b
 const ACTION_LABEL: Readonly<Record<StateAction, string>> = {
   'turn-off': ACTION_COPY.turnOff, cancel: ACTION_COPY.cancel, 'choose-another': ACTION_COPY.chooseAnother, 'try-again': ACTION_COPY.tryAgain,
   pause: ACTION_COPY.pause, resume: ACTION_COPY.resume, continue: ACTION_COPY.continue, 'open-system-settings': ACTION_COPY.openSystemSettings,
+  'keep-using': RECORDS_COPY.keepUsing, 'records-off': RECORDS_COPY.offForMe,
 };
 
-export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn, hosted, graph, path, onEnabled, onChooseAnother, onAct }: Props): JSX.Element {
+export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn, hosted, graph, path, onEnabled, onChooseAnother, onAct, onGoOn }: Props): JSX.Element {
   const { state } = view.status;
   // Absent from an older agent, null where the system has no such command.
   const command: string | null = view.turn_off_command ?? null;
   const counting: boolean = typeof state === 'object' && ('Reconnecting' in state || 'Paused' in state);
   const nowMs: number = useNow(counting);
   const line: StateLine = describeState(view.status, view.offered, {
-    workspace, holdSecs: view.kill_switch_hold_secs, onlyNetworks: view.settings.send_through !== 'All', nowMs, receivedAtMs: held.receivedAtMs, rttMs: path.shown === 'path' ? path.rttMs : null, noServerVpn: noServerVpnSentence(serverVpn.server, { hosted, managesNetwork }),
+    workspace, onlyNetworks: view.settings.send_through !== 'All', nowMs, receivedAtMs: held.receivedAtMs, rttMs: path.shown === 'path' ? path.rttMs : null, noServerVpn: noServerVpnSentence(serverVpn.server, { hosted, managesNetwork }),
   });
   const blocked: Blocked | null = whyBlocked({ support: view.support, offeredCount: view.offered.length, serverVpn: serverVpn.server, hosted, workspace, managesNetwork, refusal: held.refusal });
   const refusal: string | null = held.refusal !== null && blocked === null ? failureSentence(held.refusal, workspace) : null;
   const on: boolean = view.settings.enabled;
+  const recorded: number | null = daysOf(view.records.kept);
   const server: string = serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer;
   // Announced once per state, without the ticking figures.
-  const announced: string = STATE_COPY.announce(counting ? line.pill.replace(/ [\d:]+$/, '') : line.pill, counting ? null : line.sentence);
+  const announced: string = STATE_COPY.announce(counting ? withoutFigures(line.pill) : line.pill, counting ? null : line.sentence);
   const act = (action: StateAction): void => {
-    const agent: VpnAction | null = agentActionFor(action);
-    if (agent !== null) onAct(agent);
+    const agent: VpnAction | null = agentActionFor(action, recordsWaiting(view.status, view.offered));
+    if (agent !== null) (action === 'keep-using' || action === 'records-off' ? onGoOn : onAct)(agent);
     else if (action === 'choose-another') onChooseAnother();
     else onEnabled(action === 'try-again');
   };
@@ -114,7 +122,9 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn,
             <span data-testid="vpn-pill" className={cn('rounded-full px-[8px] py-[1px] text-xs font-medium tabular-nums', TONE[line.tone])}>{line.pill}</span>
           </div>
           <p className="text-xs text-muted-foreground">{VPN_COPY.what(server)}</p>
+          <VpnAddressNotice view={view} />
           {line.sentence !== null && <p className="text-sm text-foreground" data-testid="vpn-sentence">{line.sentence}</p>}
+          {recorded !== null && <p className="text-sm text-foreground" data-testid="vpn-recording">{RECORDS_COPY.recording(recorded)}</p>}
           {command !== null && line.pill === STATE_COPY.blocked && (
             <p className="break-words text-xs text-muted-foreground" data-testid="vpn-off-without-agent">{STATE_COPY.withoutTheAgent.before}<code>{command}</code>{STATE_COPY.withoutTheAgent.after}</p>
           )}
@@ -123,7 +133,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn,
           {blocked !== null && blocked.sentence !== line.sentence && <BlockedLine blocked={blocked} busy={held.saving} onAct={onAct} onAskAgain={serverVpn.askAgain} />}
           {refusal !== null && <p className="text-xs text-destructive" data-testid="vpn-refusal">{refusal}</p>}
         </div>
-        <Switch id="vpn-switch" checked={on} disabled={(blocked !== null && !on) || held.saving} onCheckedChange={onEnabled} />
+        <Switch id="vpn-switch" aria-describedby={addressNoticeId(view)} checked={on} disabled={(blocked !== null && !on) || held.saving} onCheckedChange={onEnabled} />
       </div>
       {line.actions.length > 0 && (
         <div className="flex flex-wrap gap-[8px]">

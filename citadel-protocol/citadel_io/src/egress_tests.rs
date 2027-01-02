@@ -11,19 +11,27 @@ struct Told {
     making: AtomicBool,
     on: AtomicBool,
     refuses: AtomicBool,
-    made: Mutex<Vec<(i32, bool)>>,
+    through: AtomicBool,
+    made: Mutex<Vec<(i32, Made)>>,
 }
 
 impl Egress for Arc<Told> {
-    fn making(&self, make: &mut dyn FnMut()) -> io::Result<()> {
+    fn side(&self, _what: Option<Use>) -> Side {
+        match self.through.load(SeqCst) {
+            true => Side::Through,
+            false => Side::Outside,
+        }
+    }
+
+    fn making(&self, _side: Side, make: &mut dyn FnMut()) -> io::Result<()> {
         self.making.store(true, SeqCst);
         make();
         self.making.store(false, SeqCst);
         Ok(())
     }
 
-    fn made(&self, socket: BorrowedFd<'_>, near: bool) -> io::Result<()> {
-        self.made.lock().push((socket.as_raw_fd(), near));
+    fn made(&self, socket: BorrowedFd<'_>, made: Made) -> io::Result<()> {
+        self.made.lock().push((socket.as_raw_fd(), made));
         match self.refuses.load(SeqCst) {
             true => Err(io::ErrorKind::NetworkUnreachable.into()),
             false => Ok(()),
@@ -32,6 +40,12 @@ impl Egress for Arc<Told> {
 
     fn restricted(&self) -> bool {
         self.on.load(SeqCst)
+    }
+    fn hides_address_of(&self, _session_cid: u64) -> bool {
+        self.on.load(SeqCst)
+    }
+    fn offers(&self, what: Option<Use>, _address: IpAddr) -> bool {
+        self.side(what) == Side::Outside
     }
 }
 
@@ -63,7 +77,12 @@ fn a_socket_is_made_and_shown_to_the_programs_own_way_out() {
     });
     let socket = made.unwrap();
     assert!(!told.making.load(SeqCst));
-    assert_eq!(*told.made.lock(), [(socket.as_raw_fd(), false)]);
+    let ordinary = Made {
+        what: None,
+        side: Side::Outside,
+        near: false,
+    };
+    assert_eq!(*told.made.lock(), [(socket.as_raw_fd(), ordinary)]);
 }
 
 /// Never an ordinary socket in place of one that could not be kept outside.
@@ -219,3 +238,6 @@ async fn what_is_asked_about_this_network_ends_when_a_tunnel_or_a_block_begins()
     let never = door.while_outside(async { panic!("nothing is asked") });
     assert_eq!(never.await, None::<()>, "while it is on");
 }
+
+#[path = "egress_side_tests.rs"]
+mod side_tests;

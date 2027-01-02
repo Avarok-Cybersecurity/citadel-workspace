@@ -19,6 +19,7 @@
 
 use super::platform_ops::PlatformOps;
 use super::udp_internal_interface::UdpSplittableTypes;
+use crate::macros::ContextRequirements;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::peer::coordination::COORDINATION_WIRE;
@@ -29,6 +30,7 @@ use crate::proto::session::{CitadelSession, WeakSession};
 use crate::proto::state_container::StateContainerInner;
 use citadel_crypt::endpoint_crypto_container::PeerSessionCrypto;
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::egress_use::for_use;
 use citadel_io::tokio::sync::Mutex;
 use citadel_types::crypto::SecurityLevel;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
@@ -81,12 +83,32 @@ impl<R: Ratchet> FirstPunch<R> {
         }
     }
 
-    /// Punches, keeping the session what it needs to punch again.
-    pub(crate) async fn run<T: PlatformOps>(
+    /// Punches, keeping the session what it needs to punch again, and gives `then` what it found.
+    /// On a task of its own: a session signs in while it punches, so its stream can be lost and
+    /// healed meanwhile, and what ran within that stream's reader would end with it. The peer's
+    /// half goes on over the healed link.
+    pub(crate) fn start<T: PlatformOps>(
         self,
         session: &CitadelSession<R, T>,
+        then: impl FnOnce(&CitadelSession<R, T>, Option<UdpSplittableTypes>)
+            + ContextRequirements
+            + 'static,
+    ) {
+        let (weak, is_server) = (session.as_weak(), session.is_server);
+        spawn!(async move {
+            let punched = self.run(&weak, is_server).await;
+            if let Some(session) = CitadelSession::upgrade_weak(&weak) {
+                then(&session, punched);
+            }
+        });
+    }
+
+    async fn run<T: PlatformOps>(
+        self,
+        weak: &WeakSession<R, T>,
+        is_server: bool,
     ) -> Option<UdpSplittableTypes> {
-        let node_type = match session.is_server {
+        let node_type = match is_server {
             true => RelativeNodeType::Receiver,
             false => RelativeNodeType::Initiator,
         };
@@ -97,8 +119,8 @@ impl<R: Ratchet> FirstPunch<R> {
             live: self.live,
             turn: Arc::default(),
         };
-        *inner_mut!(session.c2s_punch) = Some(punch.clone());
-        punched(&session.as_weak(), punch).await
+        *inner_mut!(CitadelSession::upgrade_weak(weak)?.c2s_punch) = Some(punch.clone());
+        punched(weak, punch).await
     }
 }
 
@@ -130,21 +152,22 @@ async fn punched<R: Ratchet, T: PlatformOps>(
     weak: &WeakSession<R, T>,
     punch: C2sPunch<R>,
 ) -> Option<UdpSplittableTypes> {
-    let (stun_servers, ipv6_head_start) = {
+    let (server, stun_servers, ipv6_head_start) = {
         let session = CitadelSession::upgrade_weak(weak)?;
         let mode = session.session_manager.link_mode();
         (
+            session.use_of_server(),
             session.stun_servers.clone(),
             crate::proto::link::ipv6_head_start(mode),
         )
     };
-    T::c2s_hole_punch(
+    let punching = T::c2s_hole_punch(
         punch.endpoint,
         punch.ratchet,
         SecurityLevel::Standard,
         C2S_IDENTITY_CID,
         stun_servers,
         ipv6_head_start,
-    )
-    .await
+    );
+    for_use(server, punching).await
 }

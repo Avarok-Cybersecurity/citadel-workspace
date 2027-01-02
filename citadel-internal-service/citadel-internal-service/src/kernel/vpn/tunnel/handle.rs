@@ -105,14 +105,15 @@ pub(crate) fn chosen_server(choice: VpnServerChoice) -> Option<u64> {
 
 /// The server `Automatic` names: `citadel_vpn::choose` over the offered rows of the workspace's
 /// verified list, in the admin's order. Nothing before the account agreed to the workspace, and
-/// never a row added since it agreed (11, threat 3).
+/// never a row added since it agreed (11, threat 3), nor one that would keep records of it that it
+/// did not agree to.
 pub(crate) fn automatic_server(agreed: bool, offered: &[VpnOfferedServer]) -> Option<u64> {
     if !agreed {
         return None;
     }
     let candidates: Vec<Choice> = offered
         .iter()
-        .filter(|row| row.source == VpnServerSource::Workspace)
+        .filter(|row| row.source == VpnServerSource::Workspace && row.records_due.is_none())
         .enumerate()
         .map(|(admin_order, row)| Choice {
             cid: row.cid,

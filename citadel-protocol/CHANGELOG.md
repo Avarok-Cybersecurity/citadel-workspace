@@ -4,19 +4,25 @@
 
 ### Fixed
 
-- **A session survives a path that dies as its resume is confirmed.** The client moves its resume
-  chain on when it reads the answer; a server that never read the confirmation refused the next
-  resume (`UnknownEpoch`, or `ProofInvalid` after a rekey) and the session ended. The server now
-  admits the link it answered with, as P2P links do. Server side only; the wire is unchanged.
-- **A session survives a path that dies while a rekey lands.** An honest resume was refused
-  `OutsideWindow`: the client sealed it under a version older than its link's, or the server dated
-  a resumed link by a version its client had yet to reach.
-- **Two resumes served at once keep their order.** An earlier resume's stream, handed over after a
-  later one's, took the session onto a path its client had left, and the session ended
-  (`JournalOverflow`).
+- **A session continues when its path drops as a resume is confirmed.** The server admits a resume
+  from the link it last answered with, as P2P links do, whether or not it has read that link's
+  confirmation. Server side only; the wire is unchanged.
+- **A session continues when its path drops while a rekey lands.** The client seals its resume under
+  its link's own version, and the server dates a resumed link by a version its client has reached.
+- **Two resumes served at once keep their order.** The session stays on the path of the later one,
+  which is the one its client is on.
 - **A resumed P2P link's path work is no longer reported over while it runs.** The work it replaces
   could still publish its last failed attempt, and `ensure_direct` then returned an error at once.
   Only the latest path work now says whether any is under way.
+- **Every caller that asks for a rekey gets one answer, its own.** Asked for while another is under
+  way, it is told so, and the caller whose rekey it is hears how that one ended.
+
+### Changed
+
+- **A connection that carries a VPN stays on its relay.** It moves back to a direct route when its
+  relay says it takes no more allocations (`turn_relay::room_on`: a signed 486 or 508, heard twice),
+  or when a direct route is pinned, make-before-break. A call on such a connection no longer returns
+  to a direct route by time; a call without a VPN does, as before.
 
 ### Added
 

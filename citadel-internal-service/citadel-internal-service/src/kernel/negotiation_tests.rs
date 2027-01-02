@@ -32,10 +32,10 @@ fn the_relay_bit_is_the_vpn_relay_word_of_the_config_given_to_the_sdk() {
             };
             let config = volunteer_config(mode).unwrap();
             assert_eq!(config.vpn_relay(), enabled && vpn_relay, "{mode:?}");
+            #[allow(clippy::needless_update)] // Without VPN a session says its relay word alone.
             let says = Says {
                 relay: relay(&config),
-                #[cfg(feature = "vpn")]
-                exit: None,
+                ..Says::default()
             };
             for lane in [Lane::Server, Lane::Peer(7)] {
                 let said = hello_for(&says, lane).vpn_roles();

@@ -47,7 +47,9 @@ use crate::proto::link::{C2sEstablisher, C2sPath, LinkManagerMode};
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::misc::panic_future::catch_panic;
 use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::session_uses;
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::egress_use::for_use;
 use citadel_io::ServerMode;
 use citadel_io::WebSocketEndpoint;
 use citadel_io::{error, ErrorCode};
@@ -756,6 +758,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 p2p_kex_identity,
                 provisional_key,
                 reservation,
+                server,
             ) = {
                 let (
                     remote,
@@ -976,6 +979,8 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 // this one. The password is hashed while the connection is dialled; neither is
                 // needed by the other until the connect stage.
                 let login_deadline = crate::proto::link::login_deadline(&self.link_mode());
+                let username = proposed_credentials.username();
+                let server = session_uses::of_dial(cnac.as_ref(), &account_manager, &username);
                 let (
                     C2sPath {
                         stream: primary_stream,
@@ -983,14 +988,17 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                     },
                     proposed_credentials,
                 ) = futures::future::try_join(
-                    C2sEstablisher::<T>::open_path(
-                        default_client_config,
-                        cert_verification,
-                        peer_addr,
-                        &kept_listeners,
-                        provisional_key.endpoint.clone(),
-                        &self.local_rebinder(),
-                        crate::proto::link::ipv6_head_start(self.link_mode()),
+                    for_use(
+                        server,
+                        C2sEstablisher::<T>::open_path(
+                            default_client_config,
+                            cert_verification,
+                            peer_addr,
+                            &kept_listeners,
+                            provisional_key.endpoint.clone(),
+                            &self.local_rebinder(),
+                            crate::proto::link::ipv6_head_start(self.link_mode()),
+                        ),
                     ),
                     proposed_credentials.resolve(),
                 )
@@ -1017,11 +1025,13 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                     p2p_kex_identity,
                     provisional_key,
                     reservation,
+                    server,
                 )
             };
 
             //let peer_only_connect_mode = match listener_underlying_proto { UnderlyingProtocol::Tcp => ConnectProtocol::Tcp, UnderlyingProtocol::Tls(_, domain) => ConnectProtocol::Tls(domain) };
             let heal_dial = crate::proto::link::reattach::heal::HealDial {
+                server,
                 verification: cert_verification,
                 endpoint: provisional_key.endpoint.clone(),
             };
@@ -1587,13 +1597,15 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         }
     }
 
-    /// The NAT type session `key` reported at connect, while it is connected here.
+    /// The NAT type session `key` reported at connect, as its member lets others know it, while
+    /// it is connected here.
     pub(crate) fn adjacent_nat_type_of(
         &self,
         key: SessionKey,
     ) -> Option<citadel_wire::nat_identification::NatType> {
         let this = inner!(self);
-        this.sessions.get(&key)?.1.adjacent_nat_type.clone()
+        let (_, nat) = crate::proto::address_wish::server::given(&this.sessions.get(&key)?.1)?;
+        Some(nat)
     }
 
     /// The protocol version session `key` reported at connect, while it is connected here.

@@ -3,6 +3,7 @@
  * on a phone, and Ctrl or ⌘ K from anywhere. It finds spaces, people, files on this device and
  * actions (lib/search/find-everything); messages are not searched yet, and nothing here says they are.
  */
+import { APPLE } from '@/lib/apple-keys';
 import { useEffect, useState } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
 import { FilePreviewDialog } from '@/components/layout/sidebar/FilePreviewDialog';
@@ -11,7 +12,6 @@ import { SearchDialog } from './SearchDialog';
 import { useSearch, type Search } from './use-search';
 
 /** ⌘ on Apple's keyboards, Ctrl elsewhere: what the hint says, and either opens it. */
-const APPLE: boolean = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function TopBarSearch(): JSX.Element {
   const [open, setOpen] = useState<boolean>(false);

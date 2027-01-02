@@ -44,6 +44,24 @@ pub fn node(me: usize, builder: &mut DefaultNodeBuilder, signed: bool, cfg: Path
     }
 }
 
+/// [`node`], for a workspace that asks for its relay before a direct path in a call: media's order
+/// until 0.15.31 (`1dbdf345f`), when the owner's became direct first
+/// ([`PathRanking::OWNER_DEFAULT`]). Both ends must ask: they agree one order.
+pub fn relay_first_node(
+    me: usize,
+    builder: &mut DefaultNodeBuilder,
+    signed: bool,
+    cfg: PathSwitchConfig,
+) {
+    use RankedPath::*;
+    let ranking = PathRanking::new(
+        &[Direct, Volunteer, OwnedRelay, CloudflareTurn, ServerRelay],
+        &[OwnedRelay, CloudflareTurn, Direct, Volunteer, ServerRelay],
+    );
+    node(me, builder, signed, cfg);
+    let _ = builder.with_path_ranking(ranking.unwrap());
+}
+
 /// Waits until `cell` is on `path`.
 pub async fn reaches(cell: &P2pPathCell, path: P2pPath, me: usize) {
     let mut changes = cell.subscribe();

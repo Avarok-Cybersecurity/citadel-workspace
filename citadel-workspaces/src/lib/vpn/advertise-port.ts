@@ -27,6 +27,8 @@ const UNKNOWN_REQUEST: RegExp = /unknown variant `WorkspaceVpn`/;
 export interface VpnPolicyApi {
   read: () => Promise<VpnPolicyAnswer>;
   save: (policy: VpnAdvertisePolicy) => Promise<VpnPolicyAnswer>;
+  /** Whether servers that follow the workspace keep connection records: never saved with the policy. */
+  keepRecords: (on: boolean) => Promise<VpnPolicyAnswer>;
 }
 
 export interface VpnPolicyPortDeps {
@@ -72,7 +74,8 @@ function ask(cid: bigint, deps: VpnPolicyPortDeps, request: WorkspaceVpnRequest)
         return;
       }
       const answer: WorkspaceVpnResponse | null = readVpnPolicyAnswer(response);
-      if (answer === null) return;
+      // What a sharing card starts from answers another question.
+      if (answer === null || 'LendingStart' in answer) return;
       cleanup();
       if ('Policy' in answer) resolve(answer.Policy); else reject(new VpnPolicyRefusedError(answer.Refused.refusal, answer.Refused.reason));
     };
@@ -97,5 +100,9 @@ export function vpnPolicyPort(cid: bigint, deps: VpnPolicyPortDeps): VpnPolicyAp
     queue = next.catch((): void => undefined);
     return next;
   };
-  return { read: (): Promise<VpnPolicyAnswer> => one('GetPolicy'), save: (policy: VpnAdvertisePolicy): Promise<VpnPolicyAnswer> => one({ SetPolicy: { policy } }) };
+  return {
+    read: (): Promise<VpnPolicyAnswer> => one('GetPolicy'),
+    save: (policy: VpnAdvertisePolicy): Promise<VpnPolicyAnswer> => one({ SetPolicy: { policy } }),
+    keepRecords: (on: boolean): Promise<VpnPolicyAnswer> => one({ SetRecordsDefault: { on } }),
+  };
 }

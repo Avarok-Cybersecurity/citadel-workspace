@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use citadel_io::egress::{Side, Use};
+
 use crate::constants::{protocol_version_at_least, VOLUNTEER_VPN_SINCE};
 use crate::proto::misc::udp_internal_interface::{
     QuicUdpSocketConnector, UdpSplittableTypes, VolunteerDatagrams, VpnCarrierDrops, VpnChannelEnd,
@@ -32,6 +34,16 @@ pub(crate) fn has_vpn_channel(
     cfg!(feature = "vpn")
         && protocol_version_at_least(peer_version, VOLUNTEER_VPN_SINCE)
         && hub.peers.at_vpn_tag(forwarder)
+}
+
+/// Whether this end's link to `forwarder` runs past the program's own tunnel. One inside it would
+/// carry the tunnel's packets back into the tunnel, so a route through it gets no VPN channel.
+pub(crate) fn outside_own_tunnel(local_cid: u64, forwarder: u64) -> bool {
+    let link = Use::Peer {
+        session_cid: local_cid,
+        peer_cid: forwarder,
+    };
+    citadel_io::egress::side_of(link) == Side::Outside
 }
 
 impl VolunteerCarrier {
@@ -63,3 +75,7 @@ impl VolunteerCarrier {
         UdpSplittableTypes::Volunteer(VolunteerDatagrams::new(quic, self.channel, self.drops))
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "volunteer_vpn_tests.rs"]
+mod tests;

@@ -80,8 +80,12 @@ pub mod app_session_reason {
     pub const LIMIT: &str = "limit";
     /// No such session for this install, or it is closed; or a server that is not a name.
     pub const INVALID: &str = "invalid";
-    /// The member signed in without a portable identity: the guest falls back to `net.host`.
+    /// The member's account belongs to an identity this agent does not hold: the guest falls
+    /// back to `net.host`.
     pub const NO_IDENTITY: &str = "no_identity";
+    /// The member signed in with a password and has not yet chosen an identity for the
+    /// account's app sessions: `IdentityUnlock` with `for_account` does.
+    pub const IDENTITY_NOT_LINKED: &str = "identity_not_linked";
     /// The member's identity is locked on this agent.
     pub const IDENTITY_LOCKED: &str = "identity_locked";
     /// This agent was started without app egress or without an identity.
@@ -92,4 +96,7 @@ pub mod app_session_reason {
     pub const AUTHORITY: &str = "authority";
     /// Allowed, and the external server could not be registered with, signed in to or sent to.
     pub const UNAVAILABLE: &str = "unavailable";
+    /// The VPN is on, or blocks, and this system cannot hold the session to it: made now, it
+    /// would go past the VPN.
+    pub const VPN_ON: &str = "vpn_on";
 }

@@ -69,6 +69,8 @@ pub mod turn_relay;
 #[cfg(not(target_family = "wasm"))]
 pub mod linear;
 #[cfg(not(target_family = "wasm"))]
+mod local_nat;
+#[cfg(not(target_family = "wasm"))]
 pub mod multi;
 #[cfg(not(target_family = "wasm"))]
 pub mod nat_cache;
@@ -80,11 +82,14 @@ pub mod peer_relay;
 pub mod punch_budget;
 #[cfg(not(target_family = "wasm"))]
 pub mod punch_report;
+pub mod seen_at;
 #[cfg(not(target_family = "wasm"))]
 pub mod udp_hole_puncher;
 #[cfg(not(target_family = "wasm"))]
 pub mod webrtc;
 pub mod webrtc_types;
+#[cfg(not(target_family = "wasm"))]
+pub mod without_udp;
 
 #[derive(Copy, Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub enum NatTraversalMethod {

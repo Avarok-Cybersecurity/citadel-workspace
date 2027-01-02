@@ -3,7 +3,7 @@
 use crate::vpn_members::{candidates_until, hello, member, policy_answer, set_role, stay, WITHIN};
 use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_workspace_types::workspace_vpn::{
-    VpnAdvertisePolicy, VpnServerCandidate, WorkspaceVpnRequest as Req,
+    VpnAdvertisePolicy, VpnServerCandidate, VpnServerRecords, WorkspaceVpnRequest as Req,
 };
 use std::net::SocketAddr;
 use tokio::sync::{mpsc, oneshot};
@@ -13,6 +13,10 @@ use tokio::time::timeout;
 pub enum Ask {
     Advertise(u64),
     Role(&'static str, &'static str),
+    /// The workspace's setting for connection records.
+    Records(bool),
+    /// Waits until this server says that it keeps this by default.
+    Keeps(u64, VpnServerRecords),
 }
 
 pub type Asks = mpsc::UnboundedSender<(Ask, oneshot::Sender<()>)>;
@@ -39,6 +43,15 @@ pub async fn admin(addr: SocketAddr, admin: &'static str) -> Asks {
                             allow_citadel_relays: false,
                         };
                         policy_answer(&mut tx, &mut rx, Req::SetPolicy { policy }).await?;
+                    }
+                    Ask::Records(on) => {
+                        let set = Req::SetRecordsDefault { on };
+                        policy_answer(&mut tx, &mut rx, set).await?;
+                    }
+                    Ask::Keeps(exit, kept) => {
+                        let is =
+                            |r: &VpnServerCandidate| r.cid == exit && r.keeps.by_default == kept;
+                        candidates_until(&mut tx, &mut rx, |rows| rows.iter().any(is)).await?;
                     }
                     Ask::Role(user, role) => set_role(&mut tx, &mut rx, user, role).await?,
                 }

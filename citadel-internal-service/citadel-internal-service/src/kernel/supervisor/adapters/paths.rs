@@ -39,7 +39,9 @@ impl<T: IOInterface + Sync, R: Ratchet> Paths for SdkPaths<T, R> {
                 .remote()
                 .rebind_local()
                 .map_err(|err| PathError::Failed(format!("{err:?}")))?;
-            info!(target: "citadel::supervisor", "{cid}: rebound {} QUIC endpoint(s), {} failed", report.rebound.len(), report.failed.len());
+            if !(report.rebound.is_empty() && report.failed.is_empty()) {
+                info!(target: "citadel::supervisor", "{cid}: rebound {} QUIC endpoint(s), {} failed", report.rebound.len(), report.failed.len());
+            }
             match report.failed.first() {
                 Some(failure) => Err(PathError::Failed(failure.error.clone())),
                 None => Ok(()),

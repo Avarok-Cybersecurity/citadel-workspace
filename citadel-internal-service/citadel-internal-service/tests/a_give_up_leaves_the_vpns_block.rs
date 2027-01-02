@@ -1,6 +1,5 @@
 //! A person's kill switch blocks while their workspace is unreachable, and the agent gives the
-//! session up before the ten minutes are over: the block stays, its end time with it, and nobody
-//! is told that it ended (docs/plans/vpn/24 §24.3). A page with no account ends it then, and not
+//! session up: the block stays, and nobody is told that it ended (docs/plans/vpn/24 §24.3). A page with no account ends it then, and not
 //! while the account is signed in here.
 #![cfg(feature = "vpn")]
 
@@ -17,7 +16,7 @@ use citadel_internal_service_types::{
 };
 use citadel_sdk::prelude::*;
 use std::error::Error;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use uuid::Uuid;
 
 const QUICK: ReconnectPolicy = ReconnectPolicy {
@@ -29,7 +28,7 @@ const QUICK: ReconnectPolicy = ReconnectPolicy {
 };
 
 #[tokio::test]
-async fn a_give_up_leaves_a_persons_block_and_its_end() -> Result<(), Box<dyn Error>> {
+async fn a_give_up_leaves_a_persons_block() -> Result<(), Box<dyn Error>> {
     common::setup_log();
     let (server, server_addr) = common::server_info_holding_no_session::<StackedRatchet>();
     tokio::spawn(server);
@@ -56,7 +55,7 @@ async fn a_give_up_leaves_a_persons_block_and_its_end() -> Result<(), Box<dyn Er
     let (mut page_sink, mut page) = open(addr).await?;
     let refused = ends_the_block(&mut page_sink, &mut page).await?;
     assert_eq!(refused, Err(VpnBlockFailureReason::InUseHere));
-    assert_eq!(agent.vpn_block_of(cid).map(|b| b.0), Some(Some(true)));
+    assert_eq!(agent.vpn_block_of(cid), Some(Some(true)));
     proxy.refuse(true);
     proxy.sever();
 
@@ -65,11 +64,7 @@ async fn a_give_up_leaves_a_persons_block_and_its_end() -> Result<(), Box<dyn Er
         _ => None,
     })
     .await?;
-    let (blocking, ends) = agent.vpn_block_of(cid).expect("the tunnel is there");
-    assert_eq!(blocking, Some(true));
-    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
-    let left = ends.expect("the workspace is away") - now;
-    assert!((500_000..=600_000).contains(&left), "{left} ms left");
+    assert_eq!(agent.vpn_block_of(cid), Some(Some(true)));
     let ended = |response| match response {
         InternalServiceResponse::NativeNotice(notice) => {
             (notice.kind == NoticeKind::VpnTurnedOff).then_some(notice)
@@ -82,7 +77,7 @@ async fn a_give_up_leaves_a_persons_block_and_its_end() -> Result<(), Box<dyn Er
         "told that a block ended which stands: {told:?}"
     );
     assert_eq!(ends_the_block(&mut page_sink, &mut page).await?, Ok(false));
-    assert_eq!(agent.vpn_block_of(cid).map(|b| b.0), Some(Some(false)));
+    assert_eq!(agent.vpn_block_of(cid), Some(Some(false)));
     let _ = std::fs::remove_dir_all(&store);
     Ok(())
 }
@@ -104,7 +99,7 @@ async fn a_connection_of_an_unknown_user_ends_no_block() -> Result<(), Box<dyn E
     let (mut page_sink, mut page) = open(addr).await?;
     let refused = ends_the_block(&mut page_sink, &mut page).await?;
     assert_eq!(refused, Err(VpnBlockFailureReason::UserNotChecked));
-    assert_eq!(agent.vpn_block_of(cid).map(|b| b.0), Some(Some(true)));
+    assert_eq!(agent.vpn_block_of(cid), Some(Some(true)));
     let request_id = Uuid::new_v4();
     common::send(
         &mut page_sink,

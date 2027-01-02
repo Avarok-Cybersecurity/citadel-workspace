@@ -14,8 +14,6 @@ use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 
 use super::*;
 
-const NOW: u64 = 1_000;
-
 /// Reads the tunnel, as the agent does, for a packet to `to`; a quarter second with none is none.
 fn tunnel_carried(tun: &mut std::fs::File, to: std::net::IpAddr) -> bool {
     let mut buf = [0u8; 2048];
@@ -77,7 +75,7 @@ pub fn drive() {
             }
             ("gone", _) => {
                 tun = None;
-                e.agent_gone(NOW).unwrap();
+                e.agent_gone().unwrap();
                 "HELD".into()
             }
             ("stop", _) => {

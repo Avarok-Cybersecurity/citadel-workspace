@@ -1,7 +1,7 @@
 //! What the shell looks at while its tunnel runs, and what the page is told of it.
 
 use citadel_internal_service_types::vpn::{VpnLive, VpnState};
-use citadel_sdk::vpn::citadel_vpn::Grant;
+use citadel_sdk::vpn::citadel_vpn::{Grant, Kept};
 use citadel_vpn_helper_client::wire::ALIVE_EVERY_SECS;
 use futures::future::BoxFuture;
 use std::time::Duration;
@@ -18,6 +18,7 @@ pub(super) fn status_of(
     core: &Tunnel,
     grant: Option<&Grant>,
     live: Option<VpnLive>,
+    kept: Option<Kept>,
 ) -> TunnelStatus {
     let state = core.state();
     let resolvers = match (state, grant) {
@@ -29,8 +30,8 @@ pub(super) fn status_of(
         server: core.server(),
         resolvers,
         live,
-        block_ends_utc_ms: core.block_ends_ms(),
         blocking: core.blocking(),
+        kept: kept.filter(|_| state == VpnState::Connected),
     }
 }
 
@@ -59,8 +60,8 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             Some(News::Gone) => self.feed(Event::HelperGone {
                 now_ms: self.around.now_ms(),
             }),
-            Some(News::Ended(tunnel, because)) => {
-                self.feed(Event::BlockEnded(because));
+            Some(News::Ended(tunnel)) => {
+                self.feed(Event::TookForDead);
                 self.saves_the_end(tunnel, false);
             }
             // From outside this agent, and the person's all the same.
@@ -91,8 +92,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             self.said_alive = None;
         } else if self.said_alive.is_none_or(|last| last.elapsed() >= every) {
             self.said_alive = Some(Instant::now());
-            let workspace = self.workspace(self.core.away_since_ms());
-            self.call(Call::Alive(workspace));
+            self.call(Call::Alive);
         }
     }
 
@@ -114,7 +114,12 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                 false
             }
         };
-        let status = status_of(&self.core, self.grant.as_ref(), self.reports.live());
+        let status = status_of(
+            &self.core,
+            self.grant.as_ref(),
+            self.reports.live(),
+            self.kept,
+        );
         self.status
             .send_if_modified(|now| std::mem::replace(now, status.clone()) != status || due);
     }

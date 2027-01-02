@@ -1,5 +1,6 @@
 use crate::frame::Grant;
 use crate::net::IpNet;
+use crate::offer::Records;
 use crate::overlap::*;
 use crate::plan::OnAgentGone;
 use crate::plan_build::*;
@@ -20,6 +21,8 @@ fn found(through: SendThrough, local: &[&str]) -> Vec<(IpNet, IpNet)> {
         resolvers: vec!["10.77.0.1".parse().unwrap(), "9.9.9.9".parse().unwrap()],
         routes: nets(&["0.0.0.0/0", "::/0"]),
         mtu: crate::VPN_MTU,
+        round: 0,
+        records: Records::Counts,
     };
     // Already accepted, or not: what overlaps is the same.
     let ask = |accept_overlap| {

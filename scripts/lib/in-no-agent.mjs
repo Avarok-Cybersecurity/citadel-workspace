@@ -105,6 +105,9 @@ const NAMED = [
   // The types they share with the agent (citadel-app-sdk-types) stay an input.
   { path: 'citadel-internal-service/citadel-app-sdk' },
   { path: 'citadel-internal-service/citadel-app-data' },
+  // What the kernel grants the committed synchronized.work, read from its manifest: a module of
+  // the agent's unit tests, so an app's release changes it and no agent.
+  { path: 'citadel-workspace-internal-service/src/apps_authority_session_tests.rs' },
   { path: 'citadel-internal-service/ci/Dockerfile.websocket-server' },
   { path: 'citadel-internal-service/ci/docker-compose.test.yml' },
 ];

@@ -1,6 +1,7 @@
-//! Media's stage order (protocol 0.12.14): by the owner's ranking a call starts relay-first. A
-//! pair carrying a call whose direct path fails heals onto TURN, not Direct, and stays there
-//! though Direct works again: a working relay is not left unless a path fails, drains, falls
+//! Media's stage order (protocol 0.12.14) is the order both ends rank its paths in. The owner's
+//! is direct first since 0.15.31 (`1dbdf345f`; relay-first before): a pair carrying a call whose
+//! direct path fails goes on over TURN at once and is back on Direct after `min_stay`. Where both
+//! ends ask for relay-first, it stays on TURN though Direct works again: a working relay is not left unless a path fails, drains, falls
 //! below its floor or is pinned (`opportunistic_upgrade` is off). The same loss with no call
 //! heals onto Direct, as messaging always has (the control).
 //!
@@ -33,6 +34,8 @@ mod tests {
     struct Case {
         /// Whether a call holds the route when its direct path fails.
         call: bool,
+        /// Whether both ends rank a relay before Direct for media; else the owner's ranking.
+        relay_first: bool,
         /// `PathSwitchConfig::relay_keepalive_until_call_end`.
         keep_warm: bool,
     }
@@ -44,7 +47,10 @@ mod tests {
                 relay_keepalive_until_call_end: case.keep_warm,
                 ..quick()
             };
-            node(me, builder, true, cfg);
+            match case.relay_first {
+                true => relay_first_node(me, builder, true, cfg),
+                false => node(me, builder, true, cfg),
+            }
         };
         run_pair_built(
             server_info::<StackedRatchet>(),
@@ -59,6 +65,13 @@ mod tests {
         .await;
     }
 
+    /// Sends as a call does, until its channel ends.
+    async fn talk(udp_tx: OutboundUdpSender) {
+        while udp_tx.unbounded_send(&b"sound"[..]).is_ok() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     async fn one_end(case: Case, me: usize, mut conn: PeerConnectSuccess<StackedRatchet>) {
         let cell = conn.channel.p2p_path_cell();
         assert_eq!(cell.ensure_direct().await.unwrap(), P2pPath::Direct);
@@ -68,29 +81,35 @@ mod tests {
         let control = conn.channel.path_control();
         let hold = case.call.then(|| control.hold());
         let (mut tx, mut rx) = conn.channel.split();
+        let (udp_tx, _udp_rx) = udp.split();
+        let ends = (udp_tx.local_addr(), udp_tx.remote_addr());
+        if case.call {
+            tokio::spawn(talk(udp_tx));
+        }
         wait_for_peers().await;
         if me == 0 {
             // Both ends of the direct path live in this process.
-            let (udp_tx, _udp_rx) = udp.split();
-            assert!(kill_udp_socket(udp_tx.local_addr()) > 0);
-            assert!(kill_udp_socket(udp_tx.remote_addr()) > 0);
+            assert!(kill_udp_socket(ends.0) > 0);
+            assert!(kill_udp_socket(ends.1) > 0);
         }
-        let healed = match case.call {
+        let healed = match case.call && case.relay_first {
             true => P2pPath::Turn,
             false => P2pPath::Direct,
         };
+        // A call leaves its dead route for a relayed one before the route's idle limit cuts it.
+        let lost_onto = match case.call {
+            true => P2pPath::Turn,
+            false => P2pPath::ServerRelay,
+        };
         let mut changes = cell.subscribe();
-        tokio::time::timeout(
-            MOVE_WITHIN,
-            changes.wait_for(|s| s.path == P2pPath::ServerRelay),
-        )
-        .await
-        .unwrap_or_else(|_| panic!("peer {me}: the lost direct route was never noticed"))
-        .expect("cell gone");
+        tokio::time::timeout(MOVE_WITHIN, changes.wait_for(|s| s.path == lost_onto))
+            .await
+            .unwrap_or_else(|_| panic!("peer {me}: the lost direct route was never noticed"))
+            .expect("cell gone");
         reaches(&cell, healed, me).await;
         stays(&cell, healed, me).await;
         wait_for_peers().await;
-        let Some(hold) = hold else {
+        let Some(hold) = hold.filter(|_| case.relay_first) else {
             return;
         };
         // Channels restored by the heal, before the move, are not the move's.
@@ -127,6 +146,7 @@ mod tests {
     async fn a_call_heals_relay_first_stays_and_keeps_its_relay_warm_after_moving_back() {
         run(Case {
             call: true,
+            relay_first: true,
             keep_warm: true,
         })
         .await;
@@ -137,17 +157,31 @@ mod tests {
     async fn without_keep_warm_the_relay_is_given_back_at_the_move() {
         run(Case {
             call: true,
+            relay_first: true,
             keep_warm: false,
         })
         .await;
     }
 
-    /// The control: the same loss without a call heals Direct first.
+    /// The owner's ranking: a call whose direct path fails is soon back on a direct path.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs turnserver on PATH"]
+    async fn by_the_owners_ranking_a_call_goes_back_to_direct() {
+        run(Case {
+            call: true,
+            relay_first: false,
+            keep_warm: true,
+        })
+        .await;
+    }
+
+    /// The control: the same loss without a call heals Direct first, whatever media's order.
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "needs turnserver on PATH"]
     async fn without_a_call_the_same_loss_heals_onto_direct() {
         run(Case {
             call: false,
+            relay_first: true,
             keep_warm: true,
         })
         .await;

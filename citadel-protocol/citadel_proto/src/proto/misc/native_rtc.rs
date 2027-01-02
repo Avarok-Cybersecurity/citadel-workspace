@@ -6,15 +6,15 @@ use std::time::SystemTime;
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_wire::exports::tokio_rustls::rustls;
-use citadel_wire::stun_servers::StunServers;
-use citadel_wire::udp_traversal::webrtc::{
-    local_ips, RelaySource, RtcLink, RtcPeer, RtcPeerSpec, RtcReach,
-};
+use citadel_wire::udp_traversal::turn_relay::RelayChoice;
+use citadel_wire::udp_traversal::webrtc::{RtcLink, RtcPeer, RtcPeerSpec, RtcReach};
 use citadel_wire::udp_traversal::webrtc_types::{RtcChannelKind, RtcRoute};
 
+use self::network::Network;
 use super::native_rtc_stream::RtcByteStream;
 use super::platform_ops::PlatformOps;
 use super::udp_internal_interface::{RtcDatagrams, UdpSplittableTypes};
+use crate::proto::peer::own_relays;
 use crate::proto::peer::p2p_ice_plan::IcePlan;
 use crate::proto::peer::p2p_outcome::AttemptReport;
 use crate::proto::peer::p2p_plan::P2pPlan;
@@ -28,25 +28,11 @@ enum State {
     Linked(RtcLink),
 }
 
-pub(super) struct NativeEnd(Option<State>);
-
-async fn reach(
-    ice: IcePlan,
-    stun_servers: StunServers,
-    tls: Arc<rustls::ClientConfig>,
-) -> RtcReach {
-    let relay = RelaySource {
-        servers: ice.relays,
-        tls,
-    };
-    if ice.relay_only {
-        return RtcReach::RelayOnly(relay);
-    }
-    RtcReach::Any {
-        local_ips: local_ips().await,
-        stun_servers,
-        relay: (!relay.servers.is_empty()).then_some(relay),
-    }
+pub(super) struct NativeEnd {
+    state: Option<State>,
+    network: Network,
+    /// What the next description is to be gathered with, when it starts ICE again.
+    again: Option<(IcePlan, bool)>,
 }
 
 /// Runs `attempt` on this node's own WebRTC connection.
@@ -55,15 +41,22 @@ pub(super) async fn run<R: Ratchet, T: PlatformOps>(
     plan: &P2pPlan,
     tls: Arc<rustls::ClientConfig>,
 ) -> AttemptReport {
-    let stun_servers = attempt.session.stun_servers.clone();
+    let stun_servers =
+        own_relays::stun_servers(&attempt.session.stun_servers, own_relays::of_plan(plan));
+    let rebinder = attempt.session.session_manager.local_rebinder();
+    let network = Network::new(stun_servers, tls, rebinder);
     attempt
         .run(plan, SystemTime::now(), |spec: EndSpec, ice| async move {
             let spec = RtcPeerSpec {
                 unreliable: spec.unreliable,
-                reach: reach(ice, stun_servers, tls).await,
+                reach: network.reach(ice).await,
             };
             let peer = RtcPeer::open(spec).await?;
-            Ok(NativeEnd(Some(State::Gathered(Box::new(peer)))))
+            Ok(NativeEnd {
+                state: Some(State::Gathered(Box::new(peer))),
+                network,
+                again: None,
+            })
         })
         .await
 }
@@ -87,14 +80,20 @@ fn description(sdp: String) -> SessionDescription {
 
 impl NativeEnd {
     fn gathered(&mut self) -> io::Result<RtcPeer> {
-        match self.0.take() {
+        match self.state.take() {
             Some(State::Gathered(peer)) => Ok(*peer),
             _ => Err(out_of_order()),
         }
     }
 
+    /// Where this end is now, for a description that starts ICE again.
+    async fn moved_to(&mut self) -> io::Result<Option<RtcReach>> {
+        let (ice, silent) = self.again.take().ok_or_else(out_of_order)?;
+        Ok(self.network.moved_to(ice, silent).await)
+    }
+
     fn link(&mut self) -> io::Result<&mut RtcLink> {
-        match &mut self.0 {
+        match &mut self.state {
             Some(State::Linked(link)) => Ok(link),
             _ => Err(out_of_order()),
         }
@@ -105,23 +104,35 @@ impl WebRtcEnd for NativeEnd {
     type Stream = RtcByteStream;
 
     async fn create_offer(&mut self) -> io::Result<SessionDescription> {
-        match &mut self.0 {
-            Some(State::Gathered(peer)) => peer.create_offer().map(description),
-            _ => Err(out_of_order()),
+        if let Some(State::Gathered(peer)) = &mut self.state {
+            return peer.create_offer().map(description);
         }
+        let moved_to = self.moved_to().await?;
+        self.link()?.restart_offer(moved_to).await.map(description)
     }
 
     async fn accept_offer(&mut self, offer: SessionDescription) -> io::Result<SessionDescription> {
         let candidates = lines(offer.ice_candidates);
+        if let Some(State::Linked(_)) = &self.state {
+            let moved_to = self.moved_to().await?;
+            let link = self.link()?;
+            let answer = link
+                .accept_restart(&offer.sdp, &candidates, moved_to)
+                .await?;
+            return Ok(description(answer));
+        }
         let (answer, link) = self.gathered()?.accept_offer(&offer.sdp, &candidates)?;
-        self.0 = Some(State::Linked(link));
+        self.state = Some(State::Linked(link));
         Ok(description(answer))
     }
 
     async fn apply_answer(&mut self, answer: SessionDescription) -> io::Result<()> {
         let candidates = lines(answer.ice_candidates);
+        if let Some(State::Linked(link)) = &self.state {
+            return link.finish_restart(&answer.sdp, &candidates).await;
+        }
         let link = self.gathered()?.apply_answer(&answer.sdp, &candidates)?;
-        self.0 = Some(State::Linked(link));
+        self.state = Some(State::Linked(link));
         Ok(())
     }
 
@@ -139,8 +150,25 @@ impl WebRtcEnd for NativeEnd {
     }
 
     async fn route(&mut self) -> io::Result<RtcRoute> {
-        self.link()?
-            .route()
-            .ok_or_else(|| io::Error::other("no channel has opened"))
+        let link = self.link()?;
+        let (route, first_hop) = (link.route(), link.first_hop());
+        self.network.follows(first_hop);
+        route.ok_or_else(|| io::Error::other("no channel has opened"))
+    }
+
+    async fn relay(&mut self) -> RelayChoice {
+        self.link()
+            .map_or_else(|_| RelayChoice::default(), |link| link.relay())
+    }
+
+    fn start_again(&mut self, ice: IcePlan, silent: bool) {
+        self.again = Some((ice, silent));
+    }
+
+    async fn uprooted(&mut self) {
+        self.network.uprooted().await
     }
 }
+
+#[path = "native_rtc_network.rs"]
+mod network;

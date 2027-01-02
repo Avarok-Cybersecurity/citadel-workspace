@@ -7,6 +7,7 @@
 
 use super::browser_datagrams::{engine_takes_wt_datagrams, BROWSER_DATAGRAM_BUDGET};
 use super::DatagramCitadelSocket;
+use crate::proto::misc::udp_internal_interface::UdpSink;
 use crate::proto::misc::wasm_promise::settle;
 use crate::proto::misc::wasm_stream_wt::{call, js_error, WtSession};
 use bytes::{Bytes, BytesMut};
@@ -208,6 +209,9 @@ impl Sink<Bytes> for WasmWtSink {
         Poll::Ready(Ok(()))
     }
 }
+
+/// The writer's queue is the browser's: nothing overtakes in it.
+impl UdpSink for WasmWtSink {}
 
 impl Stream for WasmWtStream {
     type Item = Result<(BytesMut, SocketAddr), std::io::Error>;

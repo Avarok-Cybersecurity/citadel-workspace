@@ -3,10 +3,13 @@
 //! stops; nothing refused is counted.
 
 use super::exec_tests::{offer, Egress};
-use super::mem::{framed, sink, source, unframe, v4, MemSink};
-use super::{exec, open, ClientStream, ExecPolicy, Recording, RecordsPort, WallClock};
+use super::mem::{framed, sink, source, unframe, v4, wishes, MemSink};
+use super::mem_disk::Disk;
+use super::{
+    exec, open, ClientStream, ConnectionRecording, ExecPolicy, Recording, RecordsPort, WallClock,
+};
 use citadel_io::tokio;
-use citadel_vpn::{Frame, MemberDay, Packet, Want};
+use citadel_vpn::{Frame, MemberDay, Packet, PerMember, Standing};
 use futures::channel::mpsc::{unbounded, UnboundedSender};
 use futures::StreamExt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,7 +24,7 @@ const SITE: [u8; 4] = [93, 184, 216, 34];
 pub(super) struct Clock(Arc<AtomicU64>);
 
 impl Clock {
-    fn set(&self, secs: u64) {
+    pub(super) fn set(&self, secs: u64) {
         self.0.store(secs, Ordering::SeqCst);
     }
 }
@@ -61,12 +64,27 @@ impl RecordsPort for Lines {
 
 /// Recording at `secs` since the epoch, looking for a finished day every ten milliseconds.
 pub(super) fn recording(secs: u64) -> (Recording, Clock, Lines) {
+    recording_on(secs, Disk::default())
+}
+
+/// As [`recording`], connections on `disk`: up to 1 MB of them, each member's four at a time and
+/// ten new ones a second.
+pub(super) fn recording_on(secs: u64, disk: Disk) -> (Recording, Clock, Lines) {
     let clock = Clock(Arc::new(AtomicU64::new(secs)));
     let lines = Lines::default();
     let recording = Recording {
         clock: Box::new(clock.clone()),
         port: Box::new(lines.clone()),
         every: Duration::from_millis(10),
+        connections: ConnectionRecording {
+            files: Box::new(disk),
+            most_bytes: 1_000_000,
+            per_member: PerMember {
+                open: 4,
+                new_per_second: 10,
+            },
+            every: Duration::from_millis(10),
+        },
     };
     (recording, clock, lines)
 }
@@ -87,7 +105,7 @@ async fn running(recording: Recording) -> Running {
     let (exit_out, from_exit) = unbounded::<Packet>();
     join.unbounded_send(ClientStream {
         cid: 7,
-        in_audience: true,
+        standing: Standing::Served,
         source: exit_in.map(Ok),
         sink: MemSink {
             tx: exit_out,
@@ -98,6 +116,8 @@ async fn running(recording: Recording) -> Running {
     let policy = ExecPolicy {
         offer: offer(),
         block_internal: true,
+        open: Default::default(),
+        records_by_default: Box::pin(futures::stream::pending()),
     };
     let exit = tokio::spawn(exec(
         clients,
@@ -110,7 +130,7 @@ async fn running(recording: Recording) -> Running {
         budget: Ok(1200),
     };
     let mut citadel = (from_exit.map(Ok), client_sink);
-    let grant = open(&mut citadel, Want::Everything).await.unwrap();
+    let grant = open(&mut citadel, wishes()).await.unwrap();
     let me = grant.v4.unwrap().0.octets();
     let send = |frame: Frame| to_exit.unbounded_send(framed(&frame).unwrap()).unwrap();
 

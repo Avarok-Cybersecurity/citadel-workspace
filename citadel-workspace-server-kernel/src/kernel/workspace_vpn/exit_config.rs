@@ -13,6 +13,26 @@ pub type ExitRole = citadel_sdk::vpn::exit_config::ExitRole;
 #[derive(Debug)]
 pub enum ExitRole {}
 
+/// Where an exit's traffic leaves.
+#[cfg(all(feature = "vpn", not(target_family = "wasm")))]
+pub type Egress = std::sync::Arc<dyn citadel_sdk::vpn::ExitEgress>;
+
+/// Nothing leaves by a build that cannot be an exit.
+#[cfg(not(all(feature = "vpn", not(target_family = "wasm"))))]
+pub struct Egress;
+
+/// The machine's own egress.
+#[cfg(all(feature = "vpn", not(target_family = "wasm")))]
+pub fn this_machine() -> Egress {
+    std::sync::Arc::new(citadel_sdk::vpn::MachineExit)
+}
+
+/// A build that cannot be an exit has none.
+#[cfg(not(all(feature = "vpn", not(target_family = "wasm"))))]
+pub fn this_machine() -> Egress {
+    Egress
+}
+
 /// The exit `section` describes, on a server that is `hosted` or not; `None` without one.
 pub fn resolve(section: Option<&toml::Table>, hosted: bool) -> Result<Option<ExitRole>, String> {
     let Some(section) = section else {
@@ -24,22 +44,16 @@ pub fn resolve(section: Option<&toml::Table>, hosted: bool) -> Result<Option<Exi
     checked(section).map(Some)
 }
 
-/// Starts the exit `role` describes.
-#[cfg(all(feature = "vpn", target_os = "linux"))]
+/// Starts the exit `role` describes, its traffic leaving by `egress` and its connection records in
+/// the server's `data_dir`.
+#[cfg(all(feature = "vpn", not(target_family = "wasm")))]
 pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
     kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
     role: ExitRole,
+    egress: &Egress,
+    data_dir: Option<&std::path::Path>,
 ) -> Result<(), String> {
-    super::exit::start(kernel, role)
-}
-
-/// A VPN exit's egress is nftables: elsewhere the section is refused.
-#[cfg(all(feature = "vpn", not(target_family = "wasm"), not(target_os = "linux")))]
-pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
-    _kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
-    _role: ExitRole,
-) -> Result<(), String> {
-    Err("[vpn_exit] is set, but a VPN exit runs on Linux only".into())
+    super::exit::start(kernel, role, egress.as_ref(), data_dir)
 }
 
 /// A build that cannot be an exit has no role to start.
@@ -47,6 +61,8 @@ pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
 pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
     _kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
     role: ExitRole,
+    _egress: &Egress,
+    _data_dir: Option<&std::path::Path>,
 ) -> Result<(), String> {
     match role {}
 }

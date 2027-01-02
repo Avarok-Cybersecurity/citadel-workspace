@@ -18,4 +18,9 @@ local_network: boolean,
 /**
  * Block internet if the VPN drops (the kill switch).
  */
-block_when_dropped: boolean, path: VpnPath, profile: VpnProfile, };
+block_when_dropped: boolean, path: VpnPath, profile: VpnProfile, 
+/**
+ * Send Citadel's own traffic through the VPN too, but for what the tunnel runs over. `None`
+ * from a page that does not know of it: what is saved stays.
+ */
+include_citadel: boolean | null, };

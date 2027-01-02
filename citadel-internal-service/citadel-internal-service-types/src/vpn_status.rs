@@ -29,25 +29,19 @@ pub enum VpnStopReason {
     /// The node is not what its workspace's list said: another identity answered, or its own
     /// offer differs from the one the admin advertised (03 §3.4, checks 4 and 5).
     ServerChanged,
-    /// The workspace stayed away longer than the kill switch may block: everything was put back,
-    /// and the tunnel stays off until the person turns it on.
+    /// The workspace is out of reach, on a computer whose agent turns its VPN on by itself:
+    /// traffic goes out without the VPN until the workspace is back. Only without the kill switch.
     WorkspaceAway,
     /// A server answered for the workspace with another key than the account knows it by: the
-    /// session was refused. The block ends as for `WorkspaceAway`; the tunnel stays off until
-    /// the person turns it on.
+    /// session was refused, and the tunnel stays off until the person turns it on. With the kill
+    /// switch the internet stays blocked meanwhile.
     WorkspaceKeyChanged,
-    /// A server answered for the workspace and named no key, for as long as the kill switch may
-    /// block: as for `WorkspaceAway`.
-    WorkspaceNotConfirmed,
-    /// The key this account knows its workspace's server by could not be read on this device, for
-    /// as long as the kill switch may block: as for `WorkspaceAway`.
-    WorkspaceKeyUnreadable,
-    /// The agent did not answer the helper for as long as the kill switch may block, its computer
-    /// awake and the workspace there: as for `WorkspaceAway`.
+    /// Without the kill switch: the agent did not answer the helper for so long that the helper put
+    /// everything back.
     AgentSilent,
-    /// The session was back, and the server stayed out of reach for as long as the agent tries:
-    /// it stays off as for `WorkspaceAway`.
-    ExitUnreachable,
+    /// Nothing of the tunnel's or its block's is on this computer any more, and nobody told the
+    /// agent who took it away: traffic goes out without the VPN until the person turns it on.
+    NothingInForce,
     /// Turned on, and the server never answered: nothing was changed on this computer.
     CouldNotStart,
     /// The server's owner stopped it.
@@ -56,6 +50,18 @@ pub enum VpnStopReason {
     HelperRefused,
     /// What the server granted cannot be used on this computer.
     GrantUnusable,
+    /// The server's own tunnel goes through this account: two that used each other would send
+    /// traffic round.
+    WouldLoop,
+    /// The server would keep more of this account's connections than was agreed to.
+    KeepsMoreRecords,
+    /// The server cannot write the records of this account's connections, so it serves none that
+    /// would be recorded. It is tried again until it can, or until the person changes something.
+    CannotRecord,
+    /// The workspace server is too old to confirm this account to the server it chose.
+    WorkspaceTooOld,
+    /// The server's agent is too old to be told that this account may use it.
+    ServerTooOld,
 }
 
 /// Why a tunnel that is retrying waits, beyond a lost connection.
@@ -157,10 +163,6 @@ pub struct VpnStatus {
     /// The resolvers the server granted.
     #[cfg_attr(feature = "typescript", ts(type = "Array<string>"))]
     pub resolvers: Vec<IpAddr>,
-    /// When the block ends by itself, in Unix milliseconds: only while the workspace is away.
-    #[serde(default)]
-    #[cfg_attr(feature = "typescript", ts(optional = nullable, type = "bigint | null"))]
-    pub block_ends_utc_ms: Option<u64>,
     /// Whether the kill switch blocks now, as the helper last confirmed. `None`: nobody
     /// confirmed either, or an older agent. The page claims protection from nothing else.
     #[serde(default)]
@@ -183,8 +185,16 @@ pub enum VpnFailureReason {
     NeedsHelper,
     /// The chosen server is not offered to this account.
     NotOffered,
+    /// The person offers something else than the row that was agreed to showed.
+    OfferChanged,
     /// A person chosen without this account's consent to them, or a workspace without its.
     NoConsent,
+    /// Server `cid` would keep this account's connections for `days`, which it did not agree to.
+    RecordsNotAgreed {
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        days: u16,
+    },
     /// A network in `OnlyNetworks` is not `addr/prefix` with the host bits zero.
     BadNetwork,
     /// The updated terms are not accepted.

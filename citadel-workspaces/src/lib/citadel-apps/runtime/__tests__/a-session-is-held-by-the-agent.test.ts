@@ -15,6 +15,7 @@ import { STANDARD_HOST_POLICY } from '../../host/limits';
 import type { SessionArrival } from '../../host/ports';
 import { ManualClock } from '../../host/__tests__/fakes';
 import { agentSessionPort, type OwnedSessionPort, type SessionDeps } from '../agent-session-port';
+import { IdentityGate } from '../identity-gate';
 import { bodyOf, FakeAgent, variantName } from './fake-agent';
 import type { Json } from '../agent-link';
 
@@ -22,7 +23,7 @@ import type { Json } from '../agent-link';
 const DEPS: SessionDeps = {
   cid: 42n, appId: 'work.synchronized.app', installId: 'inst-1', actingUsername: 'alice',
   grant: { servers: ['synchronized.work'], limits: { max_msg_bytes: 8, max_msgs_per_s: 2 } },
-  timeoutMs: 200, nowMs: (): number => 0, report: (): void => undefined,
+  timeoutMs: 200, nowMs: (): number => 0, report: (): void => undefined, identity: new IdentityGate(),
 };
 const SESSION_OPEN: number = 1;
 const SESSION_SEND: number = 2;
@@ -84,9 +85,9 @@ describe('opening a session', () => {
     expect(agent.sent).toHaveLength(1);
   });
 
-  it('no_identity is its own refusal, apart from ungranted and from an agent that never answers', async () => {
-    const noIdentity: FakeAgent = new FakeAgent((r: Json) => [{ AppSessionFailure: { cid: 42n, request_id: bodyOf(r).request_id, install_id: 'inst-1', reason: 'no_identity' } }]);
-    expect(await open(dispatcher(agentSessionPort(noIdentity, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: 'no_identity' } });
+  it.each<[string]>([['no_identity'], ['vpn_on']])('%s reaches the app as the reason, apart from ungranted and from an agent that never answers', async (reason: string) => {
+    const refusing: FakeAgent = new FakeAgent((r: Json) => [{ AppSessionFailure: { cid: 42n, request_id: bodyOf(r).request_id, install_id: 'inst-1', reason } }]);
+    expect(await open(dispatcher(agentSessionPort(refusing, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: reason } });
     const silent: FakeAgent = new FakeAgent(() => []);
     expect(await open(dispatcher(agentSessionPort(silent, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: 'agent' } });
   });

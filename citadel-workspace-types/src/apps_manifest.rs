@@ -54,6 +54,11 @@ pub struct AppManifest {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opens: Option<crate::apps_opens::FileOpens>,
+    /// The products the app creates, in the order it wants them listed; absent for an app that
+    /// creates none.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creates: Option<Vec<crate::apps_creates::ProductCreates>>,
     /// Optional and informational: earlier versions, each lower than `version`.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]

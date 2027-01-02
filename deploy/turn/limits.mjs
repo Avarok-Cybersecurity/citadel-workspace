@@ -79,16 +79,13 @@ export const VPN_PROOF = {
   comment: "citadel-vpn-proof",
   natMin: 10000,
   natMax: 48999,
-  // An exit serving its whole workspace (`--audience workspace`): it names its peers to the
-  // workspace server again every 5 minutes; a verdict stays good for two of them (07 §7.10).
-  workspaceAudience: { restateEverySecs: 300 },
   v4Pool: "10.77.0.0/24",
   v6Prefix: "fd43:7661:7072::/64",
   resolvers: ["9.9.9.9", "2620:fe::fe"],
   exitKbps: 300_000,
   // The exit's egress rules (citadel_vpn ExitRules), each written to the start-up file: the agent
   // reads no default. Its NAT ports are natMin-natMax.
-  exitRules: { blockOutgoingMail: true, blockedPorts: [], newConnectionsPerSecond: 50, trackedConnections: 2000 },
+  exitRules: { blockOutgoingMail: true, blockedPorts: [], newConnectionsPerSecond: 50, newConnectionsPerSecondTotal: 500, trackedConnections: 2000, trackedConnectionsTotal: 8000 },
   // Both roles' device profile (citadel_tun Performance), and the client's path: direct when it
   // forms, else a relay (the run records which).
   profile: "balanced",

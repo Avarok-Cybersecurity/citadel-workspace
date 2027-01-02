@@ -12,9 +12,11 @@ use crate::core::journal::Journal;
 use crate::core::record::Record;
 use crate::os::tool::trusted;
 use crate::ports::JournalStore;
+use crate::share_ports::ShareStore;
 
 const NAME: &str = "journal";
 const RECORD: &str = "record";
+const SHARE: &str = "share";
 const LIMIT: u64 = 64 * 1024;
 
 pub struct FileJournal {
@@ -63,6 +65,14 @@ impl FileJournal {
         Ok(Some(bytes))
     }
 
+    fn remove(&self, name: &str) -> io::Result<()> {
+        match fs::remove_file(self.dir.join(name)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        self.sync_dir()
+    }
+
     fn replace(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         let tmp = self.dir.join(format!("{name}.tmp"));
         let _ = fs::remove_file(&tmp);
@@ -79,6 +89,29 @@ impl FileJournal {
     }
 }
 
+/// The exit's own file, beside the client's journal.
+pub struct ShareFile(FileJournal);
+
+impl ShareFile {
+    pub fn open(dir: &Path) -> io::Result<Self> {
+        FileJournal::open(dir).map(Self)
+    }
+}
+
+impl ShareStore for ShareFile {
+    fn load(&mut self) -> io::Result<Option<Vec<u8>>> {
+        self.0.read(SHARE)
+    }
+
+    fn save(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.0.replace(SHARE, bytes)
+    }
+
+    fn clear(&mut self) -> io::Result<()> {
+        self.0.remove(SHARE)
+    }
+}
+
 impl JournalStore for FileJournal {
     fn load(&mut self) -> io::Result<Option<Vec<u8>>> {
         self.read(NAME)
@@ -89,11 +122,7 @@ impl JournalStore for FileJournal {
     }
 
     fn clear(&mut self) -> io::Result<()> {
-        match fs::remove_file(self.dir.join(NAME)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
-        self.sync_dir()
+        self.remove(NAME)
     }
 
     fn record(&mut self) -> io::Result<Option<Vec<u8>>> {

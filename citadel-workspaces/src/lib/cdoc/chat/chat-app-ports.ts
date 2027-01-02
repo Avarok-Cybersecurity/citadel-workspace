@@ -8,6 +8,7 @@ import { websocketService } from '@/lib/websocket-service';
 import { eventEmitter } from '@/lib/event-emitter';
 import { browserClock } from '@/lib/browser-clock';
 import { usernameAvatarColor } from '@/lib/avatar-color';
+import { P2PCommandType } from '@/types/p2p-commands';
 import { CDOC_CHAT_COMMAND_EVENT, type CdocChatCommandEvent, type CdocChatSyncPayload } from '@/types/cdoc-chat-sync';
 import { hexColor, type HexColor } from '../editor/model-values';
 import type { PeerIdentity } from '../collab/ports';
@@ -41,8 +42,8 @@ export function p2pChatTransport(selfCid: bigint, peerCid: bigint): ChatTranspor
   return {
     selfCid,
     peerCid,
-    // Background: the channel being down is not news per keystroke; the next hello heals it.
-    send: (bytes: Uint8Array): Promise<void> => websocketService.sendP2PMessageBytes(selfCid, peerCid, bytes, 'background'),
+    // Automatic: the channel being down is not news per keystroke; the next hello heals it.
+    send: (bytes: Uint8Array): Promise<void> => websocketService.sendP2PMessageBytes(selfCid, peerCid, bytes, P2PCommandType.CdocChatSync),
     onMessage: (listener: (payload: CdocChatSyncPayload) => void): (() => void) =>
       eventEmitter.on<CdocChatCommandEvent>(CDOC_CHAT_COMMAND_EVENT, (event: CdocChatCommandEvent): void => {
         if (isFromPeerToUs(event, selfCid, peerCid)) listener(event.payload);

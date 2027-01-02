@@ -81,7 +81,8 @@ not be advertised at all as first built, so it is five pieces, in this order:
    ([03](03-roles-and-capabilities.md), section 3.4). Until then the server has no member to list.
 2. The client checks a listed entry before using it: the identity the key exchange proved, and
    the node's own offer (checks 4 and 5). The check existed as a function nothing called.
-3. The accounts an exit names and the server's verdicts, in the two `Hello` bodies.
+3. The computers a member asks to be confirmed to, and the server's word to each, in the `Hello`
+   bodies.
 4. A start-up file can say its audience is the workspace, and such an exit accepts a peer on
    the server's yes.
 5. The agent reads a peer's own `Hello`, so a person who shares their connection is listed.
@@ -100,9 +101,6 @@ open, each with its owner:
   The lane that builds the server as an exit; an unattended exit gets it through the same `exec`.
 - One value behind a volunteer's word and its `Hello` bit, and the test that holds them equal
   ([03](03-roles-and-capabilities.md), section 3.1). The lane that owns the agent's `Hello`.
-- A limit on blocking when the workspace cannot be reached
-  ([21](21-without-the-workspace-server.md), section 21.3). The plan had the block last as long
-  as the reconnect, which has no ten-minute bound. The lane that builds the server as an exit.
 - What lifts a block ([24](24-when-blocking-lifts.md)). The plan let several endings of a
   tunnel turn the VPN off, which lifted the block for reasons nobody chose. The same lane
   writes the one function; the helper lane the hold.
@@ -130,7 +128,7 @@ the leak suite can pass, and the first-run approval on macOS is checked by hand.
     before it expires when no member connects or speaks for a day, by something its host really
     fires.
 11. The kill switch proved in CI with everything through the VPN: no ending of a tunnel leaks,
-    and only the person, a pause and the limit lift the block
+    and only the person lifts the block, however long it lasts
     ([24](24-when-blocking-lifts.md), section 24.7).
 12. The run on a real desktop of that section done and recorded, on a machine the owner agreed
     to: a real sleep and wake, a real change of network, the first-run approval. No automated

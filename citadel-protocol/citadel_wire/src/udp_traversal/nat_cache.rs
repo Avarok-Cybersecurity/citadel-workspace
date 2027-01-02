@@ -6,8 +6,9 @@
 //! host is on and it is younger than [`NAT_CACHE_TTL`]. The network is told by the host's
 //! internal IPv4 address (a routing lookup: no packet leaves the host) and the STUN servers asked.
 //!
-//! A failed identification is never kept, and a punch that fails drops what was kept, so the next
-//! punch identifies afresh: a stale answer costs at most one failed punch.
+//! A failed identification is never kept, and after a punch that fails the next one identifies
+//! afresh: a stale answer costs at most one failed punch. Behind a tunnel or a block nobody may be
+//! asked, so there the last answer for the same network serves until one can be had.
 
 use crate::nat_identification::NatType;
 use crate::stun_servers::StunServers;
@@ -45,6 +46,8 @@ struct Identified {
     network: NetworkKey,
     nat: NatType,
     at: Instant,
+    /// A punch that used it failed.
+    doubted: bool,
 }
 
 /// One kept identification.
@@ -71,7 +74,7 @@ impl NatCache {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         kept.as_ref()
-            .filter(|kept| &kept.network == network)
+            .filter(|kept| &kept.network == network && !kept.doubted)
             .filter(|kept| now.saturating_duration_since(kept.at) < self.ttl)
             .map(|kept| kept.nat.clone())
     }
@@ -84,159 +87,57 @@ impl NatCache {
             network,
             nat,
             at: now,
+            doubted: false,
         });
     }
 
-    pub fn invalidate(&self) {
-        *self
+    /// What was last identified on `network`, however long ago.
+    fn last_known(&self, network: &NetworkKey) -> Option<NatType> {
+        let kept = self
             .kept
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        kept.as_ref()
+            .filter(|kept| &kept.network == network)
+            .map(|kept| kept.nat.clone())
+    }
+
+    pub fn invalidate(&self) {
+        let mut kept = self
+            .kept
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(kept) = kept.as_mut() {
+            kept.doubted = true;
+        }
     }
 
     /// The kept identification for `network`, or `identify`'s answer, kept when it succeeded.
+    /// Where it fails while the machine is `restricted` to a tunnel, what the network was last
+    /// identified as.
     pub async fn get_or_identify<E>(
         &self,
         network: Option<NetworkKey>,
         identify: impl std::future::Future<Output = Result<NatType, E>>,
+        restricted: impl FnOnce() -> bool,
     ) -> Result<NatType, E> {
         if let Some(nat) = network.as_ref().and_then(|n| self.get(n, Instant::now())) {
             log::trace!(target: "citadel", "[NAT] Reusing this network's identification");
             return Ok(nat);
         }
         let identified = identify.await;
-        if let (Some(network), Ok(nat)) = (network, &identified) {
-            self.put(network, nat.clone(), Instant::now());
+        if let (Some(network), Ok(nat)) = (&network, &identified) {
+            self.put(network.clone(), nat.clone(), Instant::now());
         }
-        identified
+        match &network {
+            Some(network) if identified.is_err() && restricted() => {
+                self.last_known(network).map_or(identified, Ok)
+            }
+            _ => identified,
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::nat_identification::{IpTranslation, PortTranslation};
-    use citadel_io::tokio;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    fn servers() -> StunServers {
-        "stun1.example:3478,stun2.example:3478,stun3.example:3478"
-            .parse()
-            .unwrap()
-    }
-
-    fn network(last: u8) -> Option<NetworkKey> {
-        Some(NetworkKey::new(
-            IpAddr::from([192, 168, 1, last]),
-            servers(),
-        ))
-    }
-
-    fn nat(delta: i32) -> NatType {
-        NatType {
-            ip_translation: IpTranslation::Identity,
-            port_translation: PortTranslation::DeltaConstantOffset { delta },
-            ..NatType::default()
-        }
-    }
-
-    /// Identifies as `nat(delta)` (or fails), counting each identification.
-    async fn identify(count: &AtomicUsize, delta: Option<i32>) -> Result<NatType, ()> {
-        count.fetch_add(1, Ordering::SeqCst);
-        delta.map(nat).ok_or(())
-    }
-
-    fn delta(nat: &NatType) -> String {
-        format!("{:?}", nat.port_translation)
-    }
-
-    #[tokio::test]
-    async fn one_network_is_identified_once() {
-        let cache = NatCache::new(NAT_CACHE_TTL);
-        let count = AtomicUsize::new(0);
-        let first = cache
-            .get_or_identify(network(2), identify(&count, Some(1)))
-            .await;
-        let second = cache
-            .get_or_identify(network(2), identify(&count, Some(2)))
-            .await;
-        assert_eq!(
-            count.load(Ordering::SeqCst),
-            1,
-            "identified twice on one network"
-        );
-        assert_eq!(delta(&first.unwrap()), delta(&second.unwrap()));
-    }
-
-    #[tokio::test]
-    async fn a_new_network_is_identified_afresh() {
-        let cache = NatCache::new(NAT_CACHE_TTL);
-        let count = AtomicUsize::new(0);
-        let _ = cache
-            .get_or_identify(network(2), identify(&count, Some(1)))
-            .await;
-        let moved = cache
-            .get_or_identify(network(3), identify(&count, Some(2)))
-            .await;
-        assert_eq!(count.load(Ordering::SeqCst), 2);
-        assert_eq!(delta(&moved.unwrap()), delta(&nat(2)));
-        let other_servers = NetworkKey::new(
-            IpAddr::from([192, 168, 1, 3]),
-            "stun4.example:3478,stun5.example:3478,stun6.example:3478"
-                .parse()
-                .unwrap(),
-        );
-        let _ = cache
-            .get_or_identify(Some(other_servers), identify(&count, Some(3)))
-            .await;
-        assert_eq!(
-            count.load(Ordering::SeqCst),
-            3,
-            "other STUN servers reused an answer"
-        );
-    }
-
-    #[tokio::test]
-    async fn an_old_identification_is_not_reused() {
-        let cache = NatCache::new(NAT_CACHE_TTL);
-        let then = Instant::now();
-        cache.put(network(2).unwrap(), nat(1), then);
-        assert!(cache
-            .get(&network(2).unwrap(), then + NAT_CACHE_TTL / 2)
-            .is_some());
-        assert!(cache
-            .get(&network(2).unwrap(), then + NAT_CACHE_TTL)
-            .is_none());
-    }
-
-    #[tokio::test]
-    async fn failures_and_unknown_networks_are_not_kept() {
-        let cache = NatCache::new(NAT_CACHE_TTL);
-        let count = AtomicUsize::new(0);
-        assert!(cache
-            .get_or_identify(network(2), identify(&count, None))
-            .await
-            .is_err());
-        let _ = cache
-            .get_or_identify(network(2), identify(&count, Some(1)))
-            .await;
-        assert_eq!(count.load(Ordering::SeqCst), 2, "a failure was kept");
-        let _ = cache.get_or_identify(None, identify(&count, Some(1))).await;
-        let _ = cache.get_or_identify(None, identify(&count, Some(1))).await;
-        assert_eq!(count.load(Ordering::SeqCst), 4, "no route, yet reused");
-    }
-
-    #[tokio::test]
-    async fn an_invalidated_identification_is_made_again() {
-        let cache = NatCache::new(NAT_CACHE_TTL);
-        let count = AtomicUsize::new(0);
-        let _ = cache
-            .get_or_identify(network(2), identify(&count, Some(1)))
-            .await;
-        cache.invalidate();
-        let _ = cache
-            .get_or_identify(network(2), identify(&count, Some(1)))
-            .await;
-        assert_eq!(count.load(Ordering::SeqCst), 2);
-    }
-}
+#[path = "nat_cache_tests.rs"]
+mod tests;

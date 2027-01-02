@@ -87,7 +87,7 @@ where
         {
             if let Some(promoted) = state_container.promote_warm_standby(peer_cid, route_id) {
                 drop(state_container);
-                promoted.revive(&sess);
+                promoted.revive(&sess, peer_cid);
                 return res;
             }
         }

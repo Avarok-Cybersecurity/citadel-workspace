@@ -1,12 +1,14 @@
 //! The client's supervised link: when a managed session's stream ends, redial the server and
 //! reattach the session over the new path, on the link policy's heal schedule, until the
-//! reattach grace runs out.
+//! reattach grace runs out. A change of this device's network is no failure of the server's: an
+//! attempt it overtakes is given up and the next one starts at once, as one that waits does.
 //!
 //! The schedule is [`super::heal_schedule`]; [`client_heal`] runs it against the network. A refusal
 //! ends the heal at once: the server no longer holds the session, so the session ends as a dropped
 //! one always did and its application signs in again. Every step is reported to the kernel
 //! ([`super::heal_event`]).
 
+use super::heal_attempt::{attempt_once, no_key_yet};
 pub(super) use super::heal_event::report;
 use super::heal_event::{wait_until, HealFailure, HealStep};
 use super::heal_schedule::Planned;
@@ -23,6 +25,8 @@ use std::sync::atomic::Ordering;
 /// How a client dialled its server, to dial it again the same way.
 #[derive(Clone, Debug)]
 pub(crate) struct HealDial {
+    /// The account the dial is for, known before the session has one.
+    pub(crate) server: citadel_io::egress_use::Use,
     pub(crate) verification: CertVerification,
     pub(crate) endpoint: Option<WebSocketEndpoint>,
 }
@@ -34,6 +38,8 @@ pub(crate) struct HealProgress {
     pub(crate) attempt: u32,
     step: u32,
     refused_unsealed: bool,
+    /// The server refused a v2 reattach: a resume it then holds no key for ends the heal.
+    refused_v2: bool,
 }
 
 /// What one attempt came to. One is made per attempt and matched where it returns.
@@ -80,12 +86,14 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
         mut attempt,
         mut step,
         mut refused_unsealed,
+        mut refused_v2,
     } = carried.as_ref().map_or(
         HealProgress {
             dropped: clock.now(),
             attempt: 0,
             step: 0,
             refused_unsealed: false,
+            refused_v2: false,
         },
         |unanswered| unanswered.progress,
     );
@@ -96,6 +104,8 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
             wakes.plan(policy, dropped, dropped, 1)
         }
     };
+    let rebinder = session.session_manager.local_rebinder();
+    let mut left = rebinder.left_behind(session.remote_peer, session.use_of_server());
     while let Some(plan) = due {
         let answered = carried.take().map(|unanswered| unanswered.outcome);
         // A resume sent ahead and refused `SchemeMismatch` goes on as v2 at once (`no_key_yet`).
@@ -111,14 +121,19 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
                 attempt += 1;
                 citadel_io::tokio::select! {
                     ran = wakes.due(policy, &*clock, dropped, plan) => step = ran.step,
+                    () = left.clone() => {
+                        wakes.started_early(policy, plan, clock.now());
+                        step = plan.step;
+                    }
                     _ = stopper.recv() => return None,
                 }
             }
+            left = rebinder.left_behind(session.remote_peer, session.use_of_server());
             let deadline = clock.now().after(policy.seal_deadline);
             let attempted = async {
                 match no_key {
-                    true => no_key_yet(session, &dial, cid, &token).await,
-                    false => attempt_once(session, &dial, cid, &token).await,
+                    true => no_key_yet(session, &dial, cid, &token, &mut refused_v2).await,
+                    false => attempt_once(session, &dial, cid, &token, &mut refused_v2).await,
                 }
             };
             citadel_io::tokio::select! {
@@ -126,6 +141,10 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
                 () = clock.sleep_until(deadline) => Err(Failure {
                     reason: HealFailure::TimedOut,
                     err: NetworkError::msg("the reattach took longer than the seal deadline"),
+                }),
+                () = left.clone() => Err(Failure {
+                    reason: HealFailure::Interrupted,
+                    err: NetworkError::msg("this device's network changed during the reattach"),
                 }),
                 _ = stopper.recv() => return None,
             }
@@ -147,6 +166,7 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
                     attempt,
                     step,
                     refused_unsealed,
+                    refused_v2,
                 };
                 let pending = super::v3::zero_rtt::PendingResume { binding, progress };
                 *session.link.pending() = Some(pending);
@@ -180,41 +200,4 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
     session.ended_involuntarily.store(true, Ordering::SeqCst);
     report(session, cid, attempt, HealStep::GaveUp);
     None
-}
-
-/// One attempt: by v3 once the server issued the session a challenge, by v2 otherwise.
-///
-/// A v3 resume refused `SchemeMismatch` found no key registered for the session: its
-/// `RESUME_KEY` was lost with the link that carried it, and is still in the journal. Until the key
-/// lands the server takes a v2 reattach, whose resend delivers it, so the attempt goes on as v2
-/// over a new path. The downgrade lock stays the server's: once the key is registered it refuses
-/// any v2 reattach, so a forged `SchemeMismatch` gains nothing.
-async fn attempt_once<R: Ratchet, T: PlatformOps>(
-    session: &CitadelSession<R, T>,
-    dial: &HealDial,
-    cid: u64,
-    token: &ResumeToken,
-) -> Result<Attempt<T::Stream>, Failure> {
-    let resumes_by_v3 = session.link.resume().is_some();
-    if !resumes_by_v3 {
-        return super::heal_frame::reattach_once(session, dial, cid, token).await;
-    }
-    match super::v3::heal::resume_once(session, dial, token).await? {
-        Attempt::RefusedUnsealed(ReattachRefusal::SchemeMismatch) => {
-            no_key_yet(session, dial, cid, token).await
-        }
-        attempt => Ok(attempt),
-    }
-}
-
-/// The v2 reattach after a v3 resume refused `SchemeMismatch`, whether the refusal answered the
-/// attempt or a resume sent ahead of it (`client_heal`).
-async fn no_key_yet<R: Ratchet, T: PlatformOps>(
-    session: &CitadelSession<R, T>,
-    dial: &HealDial,
-    cid: u64,
-    token: &ResumeToken,
-) -> Result<Attempt<T::Stream>, Failure> {
-    log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
-    super::heal_frame::reattach_once(session, dial, cid, token).await
 }

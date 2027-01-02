@@ -89,13 +89,17 @@ Section: net
 Priority: optional
 Homepage: https://github.com/Avarok-Cybersecurity/citadel-workspace
 Installed-Size: $(du -sk "$deb/usr" | cut -f1)
-Description: The local agent Citadel Workspaces connects to
+${VPN_HELPER:+Recommends: libnotify-bin
+}Description: The local agent Citadel Workspaces connects to
  Runs on your own machine and holds your Citadel protocol connections. The
  browser talks to it over a WebSocket on 127.0.0.1; it starts when you log in.
 EOF
 if [ -n "$VPN_HELPER" ]; then
-  # For a person without internet, whose agent may not answer: found in the apps menu.
-  install -Dm0644 "$ROOT/packaging/linux/citadel-vpn-off.desktop" "$deb/usr/share/applications/citadel-vpn-off.desktop"
+  # In the apps menu: on, through the running agent; and off, for a person without internet, whose
+  # agent may not answer.
+  for entry in citadel-vpn-on citadel-vpn-off; do
+    install -Dm0644 "$ROOT/packaging/linux/$entry.desktop" "$deb/usr/share/applications/$entry.desktop"
+  done
   install -Dm0644 "$ROOT/packaging/linux/citadel-vpn-helper.service" "$deb/lib/systemd/system/citadel-vpn-helper.service"
   # The helper answers only a process that had the agent's own group when it connected, which only
   # this file, set-group-id to it, gives. The group is made here, so the bit is set here too; until

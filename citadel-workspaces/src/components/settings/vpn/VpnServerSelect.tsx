@@ -7,9 +7,10 @@
  * On the right of a wide screen; full width under its label on a phone.
  */
 import { forwardRef } from 'react';
-import type { VpnOfferedServer, VpnRecords, VpnServerChoice, VpnServerSource, VpnView } from 'citadel-internal-service-wasm-client';
-import { NEW_SERVER_COPY, RECORDS_COPY, VPN_COPY } from '@/lib/vpn/copy';
+import type { VpnOfferedServer, VpnServerChoice, VpnServerSource, VpnView } from 'citadel-internal-service-wasm-client';
+import { NEW_SERVER_COPY, VPN_COPY } from '@/lib/vpn/copy';
 import { serversToAnnounce } from '@/lib/vpn/consent';
+import { recordsLine } from '@/lib/vpn/records';
 import { SETTING_BLOCK } from '../setting-row';
 
 interface Props {
@@ -34,13 +35,9 @@ export function choiceOf(value: string): VpnServerChoice {
   return kind === 'w' ? { WorkspaceServer: { cid: BigInt(cid) } } : { Person: { cid: BigInt(cid) } };
 }
 
-export function recordsLine(records: VpnRecords): string {
-  return records === 'Counts' ? RECORDS_COPY.counts : RECORDS_COPY.connections(records.Connections.days);
-}
-
 /** `records`: what the server keeps, too long for the select's one line, so only the list under it says it. */
-function serverText(s: VpnOfferedServer, held: boolean, records: boolean): string {
-  return [s.label, s.region, records ? recordsLine(s.records) : null, s.online ? null : VPN_COPY.offline, held ? NEW_SERVER_COPY.notYet : null].filter((p: string | null): p is string => p !== null).join(' · ');
+function serverText(s: VpnOfferedServer, held: boolean, records: string | null): string {
+  return [s.label, s.region, records, s.online ? null : VPN_COPY.offline, held ? NEW_SERVER_COPY.notYet : null].filter((p: string | null): p is string => p !== null).join(' · ');
 }
 
 function Group({ label, servers, held }: { label: string; servers: readonly VpnOfferedServer[]; held: readonly VpnOfferedServer[] }): JSX.Element | null {
@@ -49,7 +46,7 @@ function Group({ label, servers, held }: { label: string; servers: readonly VpnO
     <optgroup label={label}>
       {servers.map((s: VpnOfferedServer): JSX.Element => {
         const waiting: boolean = held.includes(s);
-        return <option key={s.cid.toString()} value={`${PREFIX[s.source]}:${s.cid}`} disabled={waiting}>{serverText(s, waiting, false)}</option>;
+        return <option key={s.cid.toString()} value={`${PREFIX[s.source]}:${s.cid}`} disabled={waiting}>{serverText(s, waiting, null)}</option>;
       })}
     </optgroup>
   );
@@ -70,7 +67,7 @@ export const VpnServerSelect: React.ForwardRefExoticComponent<Props & React.RefA
       </select>
       {view.offered.length > 0 && (
         <ul id={KEPT} className="space-y-[2px] text-xs text-muted-foreground md:basis-full md:pt-[8px]" data-testid="vpn-servers-kept">
-          {view.offered.map((s: VpnOfferedServer): JSX.Element => <li key={`${PREFIX[s.source]}:${s.cid}`} className="break-words">{serverText(s, held.includes(s), true)}</li>)}
+          {view.offered.map((s: VpnOfferedServer): JSX.Element => <li key={`${PREFIX[s.source]}:${s.cid}`} className="break-words">{serverText(s, held.includes(s), recordsLine(s, view.records.choice))}</li>)}
         </ul>
       )}
     </div>

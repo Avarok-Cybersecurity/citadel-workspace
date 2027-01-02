@@ -114,6 +114,8 @@ pub mod peer_crypt;
 
 pub mod message_group;
 
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod own_relays;
 pub mod p2p_conn_handler;
 
 pub mod class_gates;
@@ -128,6 +130,8 @@ pub(crate) mod kex_terms;
 pub(crate) mod kex_version;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod p2p_dead_route;
 pub(crate) mod p2p_move_ipv6;
 pub(crate) mod p2p_move_slot;
 pub(crate) mod p2p_park_slot;
@@ -140,7 +144,9 @@ pub mod p2p_resume_step;
 pub(crate) mod p2p_return;
 pub(crate) mod p2p_seal_binding;
 pub(crate) mod p2p_select_driver;
+pub(crate) mod p2p_select_full_relay;
 pub(crate) mod p2p_select_paths;
+pub(crate) mod p2p_select_return;
 pub(crate) mod p2p_select_standby;
 pub(crate) mod p2p_standby;
 pub(crate) mod p2p_standby_open;
@@ -152,10 +158,12 @@ pub mod p2p_outcome;
 pub(crate) mod p2p_outcome_context;
 
 pub(crate) mod dead_link;
+pub(crate) mod direct_path_policy;
 /// Whether a WebRTC route has earned, and keeps, the connection's traffic.
 pub mod direct_probe;
 pub(crate) mod direct_probe_link;
 pub(crate) mod link_journal;
+pub(crate) mod route_hearing;
 
 pub mod datagram_pair;
 pub(crate) mod direct_route;
@@ -185,6 +193,8 @@ pub(crate) mod quic_binding;
 pub(crate) mod turn_handshake;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod turn_p2p;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod turn_pace;
 #[cfg(not(target_family = "wasm"))]
 mod turn_rendezvous;
 #[cfg(not(target_family = "wasm"))]

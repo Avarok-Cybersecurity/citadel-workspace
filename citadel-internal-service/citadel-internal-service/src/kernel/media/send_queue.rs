@@ -1,25 +1,35 @@
 //! What a call sends next, and what it leaves out when the link is full.
 //!
 //! Audio goes before video whatever is waiting: a call with poor video is a call, and one with
-//! poor audio is not. Video is dropped by whole runs of frames, up to the next keyframe, because
-//! a frame whose predecessor was dropped cannot be shown. No I/O and no clock are here.
+//! poor audio is not. No I/O and no clock are here.
 
+use super::budget::Budget;
+use super::fragments::Fragments;
+use super::picture_queue::PictureQueue;
+use super::picture_rate::PictureRate;
+use super::sent_log::{SentLog, OVERHEAD};
+use super::sound_queue::SoundQueue;
+use super::untold::BEHIND;
+use super::window_rate::WindowRate;
 use super::MEDIA_CONFIG;
 use bytes::{Bytes, BytesMut};
-use citadel_sdk::citadel_media::{FrameFlags, Packetizer, TrackId, TrackKind};
-use citadel_sdk::prelude::NetworkError;
-use std::collections::{HashSet, VecDeque};
+use citadel_sdk::citadel_media::{wire, ArrivalReport, FrameFlags, TrackKind};
+use citadel_sdk::prelude::{DatagramLane, NetworkError};
 use std::time::Duration;
 use web_time::Instant;
 
-/// Audio that waited longer than this is dropped: it would only put the call behind.
-const AUDIO_PATIENCE: Duration = Duration::from_millis(200);
-/// Video that waits longer than this says the link cannot carry what is being encoded.
-const VIDEO_PATIENCE: Duration = Duration::from_millis(400);
-/// A copy follows its original by this much, so one burst of loss does not take both.
-const COPY_AFTER: Duration = Duration::from_millis(10);
-/// Later than this, the receiver has stopped waiting for what a copy replaces.
-const COPY_LIFE: Duration = Duration::from_millis(60);
+pub use super::send_next::{Next, Room, Wait};
+
+/// The picture leaves this evenly: a keyframe sent at once is a queue the sound waits in.
+const PICTURE_BURST: Duration = Duration::from_millis(30);
+
+/// How soon the picture asks again whether the queue on the line is gone.
+const LOOK_AGAIN: Duration = Duration::from_millis(20);
+
+/// What a call's sound takes, in bits a second, with what carries it; twice that when it is repeated.
+const SOUND_TAKES: u32 = (102 + OVERHEAD as u32) * 8 * 50;
+/// How much of the rest is the picture itself, in hundredths: its fragments are carried too.
+const PICTURE_SHARE: u32 = 75;
 
 /// One encoded frame, as the window gave it.
 pub struct Frame {
@@ -40,7 +50,7 @@ pub struct Frame {
 pub enum Pushed {
     Queued,
     /// The link did not keep up and frames of this track were dropped: nothing more of it is
-    /// sent until a keyframe comes. Said once each time.
+    /// sent until a keyframe comes. Said once each time, and again on another channel.
     Dropped,
     /// Part of the run that is being dropped.
     Skipped,
@@ -49,48 +59,36 @@ pub enum Pushed {
     LateAudio,
 }
 
-/// Whether the link took the last fragment at once, or had to be waited for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Room {
-    Open,
-    WasFull,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Next {
-    Send(BytesMut),
-    /// Nothing until then, unless something is pushed.
-    At(Instant),
-    Empty,
-}
-
 pub struct SendQueue {
-    packetizer: Packetizer,
-    audio: VecDeque<(Instant, Frame)>,
-    video: VecDeque<(Instant, Frame)>,
-    /// What is left of the audio frame that has been started, and whether it is sent twice.
-    audio_started: (VecDeque<BytesMut>, bool),
-    video_started: VecDeque<BytesMut>,
-    /// By when each may be sent.
-    copies: VecDeque<(Instant, BytesMut)>,
-    /// Tracks that are dropped until their next keyframe.
-    broken: HashSet<u8>,
-    /// Audio was dropped as late since the last audio frame was pushed.
-    audio_late: bool,
+    fragments: Fragments,
+    sound: SoundQueue,
+    picture: PictureQueue,
+    /// Video waited for room the last time there was something to choose.
+    was_full: bool,
+    sent: SentLog,
+    rate: PictureRate,
+    /// Everything that is sent pays into it; only the picture waits for it.
+    budget: Budget,
+    /// The sound is sent twice.
+    repeats: bool,
+    window: WindowRate,
+    /// What the peer is to be told of its own stream.
+    report: Option<ArrivalReport>,
 }
 
 impl SendQueue {
     pub fn new(epoch: u16) -> Result<Self, NetworkError> {
         Ok(Self {
-            packetizer: Packetizer::new(MEDIA_CONFIG, epoch)
-                .map_err(|e| NetworkError::msg(format!("invalid media config: {e:?}")))?,
-            audio: VecDeque::new(),
-            video: VecDeque::new(),
-            audio_started: (VecDeque::new(), false),
-            video_started: VecDeque::new(),
-            copies: VecDeque::new(),
-            broken: HashSet::new(),
-            audio_late: false,
+            fragments: Fragments::new(epoch)?,
+            sound: SoundQueue::default(),
+            picture: PictureQueue::default(),
+            was_full: false,
+            sent: SentLog::new(epoch),
+            rate: PictureRate::default(),
+            budget: Budget::new(0, PICTURE_BURST),
+            repeats: false,
+            window: WindowRate::default(),
+            report: None,
         })
     }
 
@@ -103,125 +101,136 @@ impl SendQueue {
             )));
         }
         if frame.kind == TrackKind::Audio {
-            self.audio.push_back((now, frame));
-            return Ok(match std::mem::take(&mut self.audio_late) {
+            self.repeats = frame.repeat;
+            return Ok(match self.sound.push(now, frame) {
                 true => Pushed::LateAudio,
                 false => Pushed::Queued,
             });
         }
-        Ok(self.push_video(now, frame))
-    }
-
-    fn push_video(&mut self, now: Instant, frame: Frame) -> Pushed {
-        let track = frame.track;
-        if frame.flags.is_keyframe() {
-            // Nothing after a keyframe needs what came before it.
-            self.video.retain(|(_, waiting)| waiting.track != track);
-            self.broken.remove(&track);
-        } else if self.broken.contains(&track) {
-            return Pushed::Skipped;
-        } else if self.waited(now, track) > VIDEO_PATIENCE {
-            let resumes = frame.resumes;
-            let before = self.video.len();
-            self.video.retain(|(_, waiting)| waiting.track != track);
-            if resumes {
-                self.broken.insert(track);
-                return Pushed::Dropped;
-            }
-            let dropped = (before - self.video.len()) as u32;
-            let id = TrackId(track);
-            let next = self.packetizer.next_sequence(id).wrapping_add(dropped);
-            self.packetizer.set_next_sequence(id, next);
+        let pushed = self.picture.push(&mut self.fragments, now, frame);
+        if pushed == Pushed::Dropped {
+            self.rate.left_out();
         }
-        self.video.push_back((now, frame));
-        Pushed::Queued
+        Ok(pushed)
     }
 
-    fn waited(&self, now: Instant, track: u8) -> Duration {
-        let oldest = self.video.iter().find(|(_, frame)| frame.track == track);
-        oldest.map_or(Duration::ZERO, |(since, _)| now.duration_since(*since))
-    }
-
-    /// What to send next. A copy goes before video only while the link has room: on a full one
-    /// it would take the place of what has not been sent once.
+    /// What to send next. Sound has a rate of its own and does not wait for the room the picture
+    /// waits for. A copy goes before video only while the link has room: on a full one it would
+    /// take the place of what has not been sent once.
     pub fn next(&mut self, now: Instant, room: Room) -> Result<Next, NetworkError> {
-        while self
-            .audio
-            .front()
-            .is_some_and(|(since, _)| now.duration_since(*since) > AUDIO_PATIENCE)
-        {
-            self.audio.pop_front();
-            self.audio_late = true;
+        let mut wait = Wait::default();
+        if room.paced {
+            self.rate.takes();
         }
-        if self.audio_started.0.is_empty() {
-            if let Some((_, frame)) = self.audio.pop_front() {
-                let repeat = frame.repeat;
-                self.audio_started = (self.start(frame)?, repeat);
+        if let Some(sound) = self.sound.next(&mut self.fragments, now, room, &mut wait)? {
+            return Ok(self.send(now, DatagramLane::Paced, sound));
+        }
+        if let Some(report) = self.report.take_if(|_| room.paced) {
+            let report = wire::encode_control(&report.encode());
+            return Ok(Next::Send(DatagramLane::Paced, report[..].into()));
+        }
+        wait.paced_room |= self.report.is_some();
+
+        let lane = self.rate.lane(now);
+        let has_room = match lane {
+            DatagramLane::Paced => room.paced,
+            DatagramLane::Waits => room.waits,
+        };
+        let video = !self.picture.is_empty();
+        let was_full = std::mem::take(&mut self.was_full);
+        if !video || (has_room && !was_full) {
+            if let Some(copy) = self.sound.next_copy(now, room, &mut wait) {
+                self.budget.spend(copy.len() + OVERHEAD);
+                return Ok(Next::Send(DatagramLane::Paced, copy));
             }
         }
-        if let Some(fragment) = self.audio_started.0.pop_front() {
-            if self.audio_started.1 {
-                self.copies.push_back((now + COPY_AFTER, fragment.clone()));
+        if !video {
+            return Ok(Next::Wait(wait));
+        }
+        if !has_room {
+            self.was_full = true;
+            match lane {
+                DatagramLane::Paced => {
+                    self.rate.stalled(now);
+                    wait.paced_room = true;
+                }
+                DatagramLane::Waits => {
+                    if self.picture.oldest(now) >= BEHIND {
+                        self.rate.behind(now);
+                    }
+                    wait.room = true;
+                }
             }
-            return Ok(Next::Send(fragment));
+            return Ok(Next::Wait(wait));
         }
-        // A copy is audio too: it goes before video, or a link full of video would let every copy
-        // expire unsent, just when the copies are needed.
-        if room == Room::Open {
-            if let Some(copy) = self.due_copy(now) {
-                return Ok(Next::Send(copy));
-            }
+        let due = self.picture_due(now);
+        if due > now {
+            wait.until = Some(wait.until.map_or(due, |until| until.min(due)));
+            return Ok(Next::Wait(wait));
         }
-        if self.video_started.is_empty() {
-            if let Some((_, frame)) = self.video.pop_front() {
-                self.video_started = self.start(frame)?;
-            }
+        match self.picture.next(&mut self.fragments)? {
+            Some(fragment) => Ok(self.send(now, lane, fragment)),
+            None => Ok(Next::Wait(wait)),
         }
-        if let Some(fragment) = self.video_started.pop_front() {
-            return Ok(Next::Send(fragment));
-        }
-        if let Some(copy) = self.due_copy(now) {
-            return Ok(Next::Send(copy));
-        }
-        Ok(self
-            .copies
-            .front()
-            .map_or(Next::Empty, |(due, _)| Next::At(*due)))
     }
 
-    /// The first copy that is due and not yet too old to be of use.
-    fn due_copy(&mut self, now: Instant) -> Option<BytesMut> {
-        while let Some((due, _)) = self.copies.front() {
-            if *due > now {
-                return None;
-            }
-            let expired = now.duration_since(*due) > COPY_LIFE;
-            if let Some((_, copy)) = self.copies.pop_front().filter(|_| !expired) {
-                return Some(copy);
-            }
-        }
-        None
+    /// `fragment` leaves for the first time.
+    fn send(&mut self, now: Instant, lane: DatagramLane, fragment: BytesMut) -> Next {
+        self.sent.sent(now, &fragment);
+        self.rate.sent(now, fragment.len() + OVERHEAD);
+        self.budget.spend(fragment.len() + OVERHEAD);
+        Next::Send(lane, fragment)
     }
 
-    /// Numbered here and not when pushed, so a receiver sees a gap only where the link lost one.
-    fn start(&mut self, frame: Frame) -> Result<VecDeque<BytesMut>, NetworkError> {
-        let fragments = self
-            .packetizer
-            .packetize(
-                TrackId(frame.track),
-                frame.kind,
-                frame.timestamp,
-                frame.flags,
-                frame.payload,
-            )
-            .map_err(|e| NetworkError::msg(format!("could not packetize frame: {e:?}")))?;
-        Ok(fragments
-            .map(|fragment| {
-                let mut buf = BytesMut::new();
-                fragment.write_into(&mut buf);
-                buf
-            })
-            .collect())
+    fn picture_due(&mut self, now: Instant) -> Instant {
+        if self.rate.is_full(now) {
+            return now + LOOK_AGAIN;
+        }
+        let Some(limit) = self.rate.limit(now) else {
+            return now;
+        };
+        self.budget.set_rate(limit);
+        self.budget.due(now)
+    }
+
+    /// The peer says what came of this stream.
+    pub fn told(&mut self, now: Instant, report: &ArrivalReport) {
+        if self.rate.lost_the_line(now) {
+            self.new_line();
+        }
+        if let Some(told) = self.sent.read(now, report, self.rate.cut_at) {
+            self.rate.told(now, told);
+        }
+    }
+
+    /// What the line takes of encoded picture, in bits a second, when it is time to say it.
+    pub fn picture_rate(&mut self, now: Instant) -> Option<u32> {
+        let left = self.rate.found(now)?;
+        let left = left.saturating_sub(SOUND_TAKES * (1 + u32::from(self.repeats)));
+        self.window.due(now, left / 100 * PICTURE_SHARE)
+    }
+
+    /// Another line carries the call: of the last one, what it took counts and what it lost does not.
+    pub fn new_line(&mut self) {
+        self.sent.new_line();
+        self.rate.new_line();
+        self.window = WindowRate::default();
+    }
+
+    /// The call goes out on another channel. Between the two a frame met none.
+    pub fn new_channel(&mut self) {
+        self.new_line();
+        self.picture.new_channel();
+    }
+
+    /// The transport's round trip, where it tells one.
+    pub fn look(&mut self, now: Instant, round_trip: Option<Duration>) {
+        self.rate.look(now, round_trip);
+    }
+
+    /// `report` goes to the peer with the next fragment there is room for; a newer one replaces it.
+    pub fn report(&mut self, report: ArrivalReport) {
+        self.report = Some(report);
     }
 }
 

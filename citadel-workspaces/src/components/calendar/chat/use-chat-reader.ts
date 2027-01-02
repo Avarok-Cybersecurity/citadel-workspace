@@ -27,7 +27,7 @@ export function useChatReader(env: AppZoneEnvironment | null, installs: readonly
       const chat: ChatPlace | null = chatOfScope(install.scope, me);
       if (chat !== null) chats.set(sourceIdOf({ kind: 'chat', chat }), install);
     }
-    const bind = (install: AppInstall): GlueHandle => runtime.bindGlue({ install, manifest, tabId: READ_TAB, nodeId: WORKSPACE_ROOT_ID, me, firstParty });
+    const bind = (install: AppInstall): GlueHandle => runtime.bindGlue({ install, manifest, tabId: READ_TAB, placed: 'tab', nodeId: WORKSPACE_ROOT_ID, me, firstParty });
     return chatReader(chats, bind, engine, pageAppsPushes);
   }, [runtime, installs, manifest, me, engine, firstParty]);
 }

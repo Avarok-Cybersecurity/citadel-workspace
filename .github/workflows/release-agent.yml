@@ -141,8 +141,9 @@ jobs:
     # --release` 33m01s (Deploy run 49052762093, agent-v0.15.22); twice that. Since then the Intel
     # Mac leg (cross-compiled on Apple Silicon) took 52m40s of cargo on master (Validate run
     # 50360246429) and passed 60 minutes still compiling the agent crate at 0.15.31 (run
-    # 50410979642). A timeout here reads as "cancelled" and skips Deploy, so the bound is 90.
-    timeout-minutes: 90
+    # 50410979642). A timeout here reads as "cancelled" and skips Deploy, so the bound is
+    # 120: an Apple Silicon leg was still compiling after 90 on a slow runner (run 53046457634).
+    timeout-minutes: 120
     name: ${{ matrix.asset }}
     runs-on: ${{ matrix.os }}
     strategy:

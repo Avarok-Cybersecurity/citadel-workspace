@@ -1,6 +1,6 @@
 //! How a pipeline ended. Each is final: the caller decides whether to start another.
 
-use citadel_vpn::{CloseReason, Grant, RefuseReason};
+use citadel_vpn::{CloseReason, Grant, Records, RefuseReason};
 use std::io;
 
 #[derive(Debug)]
@@ -17,6 +17,10 @@ pub enum Ended {
     Closed(CloseReason),
     /// The exit granted something else (a new address or routes): plan again, then read again.
     GrantChanged(Grant),
+    /// The exit's grant says it keeps more of this member than it chose and agreed to: not used.
+    KeepsMore(Records),
+    /// The exit left a changed wish unanswered.
+    Silent,
     /// A packet does not fit the path's live budget in four fragments; the exit was told.
     PathTooNarrow {
         budget: usize,

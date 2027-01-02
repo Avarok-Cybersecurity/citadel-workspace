@@ -111,6 +111,8 @@ pub(super) fn grant() -> Grant {
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         routes: vec![IpNet::new("0.0.0.0".parse().unwrap(), 0).unwrap()],
         mtu: 1280,
+        round: 0,
+        records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
     }
 }
 

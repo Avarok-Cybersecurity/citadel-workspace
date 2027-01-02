@@ -1,13 +1,16 @@
 //! The shell's commands: each run through the ports, its result coming back as a note.
 
-use citadel_sdk::vpn::{open, read, Ended};
-use citadel_vpn_helper_client::wire::Workspace;
+use citadel_sdk::types::proto::PathKind;
+use citadel_sdk::vpn::citadel_vpn::Kept;
+use citadel_sdk::vpn::{open, read, Ended, Wishes};
 use std::time::Duration;
+use tokio::sync::watch;
 
-use super::super::core::{Command, Event};
+use super::super::core::{Command, Event, VpnPathRefusal};
 use super::super::live::counted;
 use super::super::ports::{CitadelEnds, Helper, NotTaken, Surroundings};
-use super::{Call, Due, Note, Shell, Standing};
+use super::wish::wishing;
+use super::{Call, Due, HelperNote, Note, Shell};
 
 impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
     /// Whatever was started for the tunnel so far stops speaking for it.
@@ -19,6 +22,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
         self.pair = None;
         self.device = None;
         self.held = None;
+        self.kept = None;
     }
 
     pub(super) fn spawn_note(
@@ -39,24 +43,24 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
         }
     }
 
-    /// The workspace as the helper is told of it.
-    pub(super) fn workspace(&self, away_since_ms: Option<u64>) -> Workspace {
-        match away_since_ms {
-            None => Workspace::There,
-            Some(since) => {
-                let ms = self.around.now_ms().saturating_sub(since);
-                Workspace::Away {
-                    for_secs: u32::try_from(ms / 1_000).unwrap_or(u32::MAX),
-                }
+    /// Where a running tunnel says what its server keeps: the loop hears of each change.
+    fn tells_what_is_kept(&mut self) -> watch::Sender<Option<Kept>> {
+        let (told, mut kept) = watch::channel(None);
+        let (generation, notes) = (self.generation, self.notes.clone());
+        self.tasks.push(tokio::spawn(async move {
+            while kept.changed().await.is_ok() {
+                let now = *kept.borrow_and_update();
+                let _gone = notes.send((generation, Note::Kept(now)));
             }
-        }
+        }));
+        told
     }
 
     fn standing_in(&self, wait: u64, due: Due) {
         let (generation, notes) = (self.generation, self.notes.clone());
         drop(tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(wait)).await;
-            let _gone = notes.send((generation, Note::Standing(Standing::Due(due))));
+            let _gone = notes.send((generation, Note::Standing(HelperNote::Due(due))));
         }));
     }
 
@@ -67,14 +71,23 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                 match self.ends.take(server) {
                     Ok(mut pair) => {
                         self.vpn_want.take_for(server, || E::want(&pair.1));
+                        let records = self.around.records();
                         self.spawn_note(async move {
-                            let granted = open(&mut pair, want).await;
+                            let toward = (server, want);
+                            let granted =
+                                wishing(records, toward, |wishes| open(&mut pair, wishes)).await;
                             Note::Opened(pair.0, pair.1, granted)
                         })
                     }
                     // No connection to the server yet: lost, and tried again in a moment.
                     Err(NotTaken::NotYet | NotTaken::StillClosing) => {
                         self.spawn_note(async { Note::ReadEnded(Ended::CitadelEnded) })
+                    }
+                    Err(NotTaken::NoPath) => {
+                        self.vpn_want.without_ends();
+                        let path = PathKind::ServerRelay;
+                        let refused = Ended::PathRefused(VpnPathRefusal::RelayNotAllowed { path });
+                        self.spawn_note(async move { Note::ReadEnded(refused) })
                     }
                     Err(NotTaken::Unusable(reason)) => {
                         self.spawn_note(async move { Note::Unusable(reason) })
@@ -86,25 +99,31 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                 self.call(Call::Apply(plan, carriers));
             }
             Command::Read => {
-                let (Some(device), Some(pair), Some(grant)) =
-                    (self.device.take(), self.pair.take(), self.grant.clone())
-                else {
+                let (Some(device), Some(pair), Some(grant), Some(server)) = (
+                    self.device.take(),
+                    self.pair.take(),
+                    self.grant.clone(),
+                    self.core.server(),
+                ) else {
                     return self.spawn_note(async { Note::ReadEnded(Ended::OsEnded) });
                 };
                 self.held = Some(device.held);
                 let os = counted(device.source, device.sink, self.traffic.clone());
-                let want = self.core.want();
-                self.spawn_note(async move { Note::ReadEnded(read(os, pair, want, grant).await) });
+                let toward = (server, self.core.want());
+                let (records, told) = (self.around.records(), self.tells_what_is_kept());
+                self.spawn_note(async move {
+                    let reads = |wishes: Wishes| read(os, pair, wishes.telling(told), grant);
+                    Note::ReadEnded(wishing(records, toward, reads).await)
+                });
             }
             Command::Quiet => self.cancel(),
             Command::Stop => self.call(Call::Stop),
             Command::StopIn { ms } => self.standing_in(ms.into(), Due::Stop),
-            Command::Hold { away_since_ms } => self.call(Call::Hold(self.workspace(away_since_ms))),
+            Command::Hold => self.call(Call::Hold),
             Command::HoldIn { ms } => self.standing_in(ms.into(), Due::Hold),
             Command::Block(plan) => {
                 let carriers = self.around.carriers();
-                let workspace = self.workspace(self.core.away_since_ms());
-                self.call(Call::Block(plan, carriers, workspace));
+                self.call(Call::Block(plan, carriers));
             }
             Command::RetryIn { ms } => {
                 let wait = self.vpn_want.wait(paced(ms), self.core.waits_for_a_path());
@@ -117,7 +136,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                 let wait = ms.saturating_sub(self.around.now_ms());
                 self.spawn_note(async move {
                     tokio::time::sleep(Duration::from_millis(wait)).await;
-                    Note::Due(Event::Resume { now_ms: ms })
+                    Note::Due(Event::Resume)
                 })
             }
             Command::Unprotected => {
@@ -126,7 +145,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             Command::ProtectedAgain => {
                 let _said = self.around.protection().back();
             }
-            Command::BlockingEnded(why) => self.around.blocking_ended(why),
+            Command::Exposed(why) => self.around.exposed(why),
             Command::NotPlanned(why) => {
                 log::warn!(target: "citadel", "[VPN] the grant could not be planned: {why:?}");
             }

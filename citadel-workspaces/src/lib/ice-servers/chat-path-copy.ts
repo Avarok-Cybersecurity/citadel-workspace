@@ -5,6 +5,7 @@
  */
 import type { SupervisorPhase } from '@/types/agent-supervisor';
 import type { PeerPathReport } from '@/types/ice-servers';
+import type { ChosenRoute } from '@/lib/network-path/chosen-route';
 import { CONNECTION_PATH_COPY } from './path-copy';
 import { routeDetail } from './route-copy';
 
@@ -38,6 +39,23 @@ export interface ChatPathLabel {
   kind: ChatPathKind;
   /** A workspace member volunteers this relayed path: shown with the green heart. */
   volunteer?: true;
+  /** The person chose the route (chosenRouteLabel). */
+  chosen?: true;
+}
+
+/** A route the person chose: the same words in the chat header, the call window and the panel. */
+export const CHOSEN_ROUTE_COPY: Readonly<{ chosen: string; lost: string; back: string; why: string }> = {
+  chosen: 'Route chosen by you',
+  lost: 'Your chosen route stopped working. Using the best one until it is back.',
+  back: 'Back to automatic',
+  why: 'Citadel uses this choice until you go back to automatic.',
+};
+
+/** `label` while the person's choice is in force; what a link without a route is doing comes first. */
+export function chosenRouteLabel(label: ChatPathLabel, route: ChosenRoute | null): ChatPathLabel {
+  if (route === null || (label.kind !== 'direct' && label.kind !== 'relayed')) return label;
+  const tooltip: string = route.overridden ? CHOSEN_ROUTE_COPY.lost : `${label.text}. ${CHOSEN_ROUTE_COPY.why}`;
+  return { ...label, text: CHOSEN_ROUTE_COPY.chosen, tooltip, chosen: true };
 }
 
 export const VOLUNTEER_PATH_COPY: Readonly<{ chip: (name: string) => string; anyone: string; why: (name: string) => string; whyAnyone: string }> = {

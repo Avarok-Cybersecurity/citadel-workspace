@@ -4,6 +4,7 @@
  * "Advertise to members", which is the whole admin policy, and its place in the order; who sees
  * them (roles with Use VPN); and whether relays may carry VPN traffic when nothing else connects:
  * Citadel's on a hosted workspace, the TURN servers a self-hosted one added (none added, no switch).
+ * Whether servers that follow the workspace keep connection records is a switch of its own.
  * Saved whole, through the workspace server (lib/vpn/advertise-port.ts). A server whose build has
  * no VPN says so, and the card is that one sentence.
  */
@@ -21,7 +22,8 @@ import { movedBy, withAdvertised } from '@/lib/vpn/advertise';
 import type { VpnPolicyAnswer, VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { ADVERTISE_COPY } from '@/lib/vpn/copy';
 import { noServerVpnSentence } from '@/lib/vpn/server-vpn';
-import { recordsLine } from '@/components/settings/vpn/VpnServerSelect';
+import { keptByDefault } from '@/lib/vpn/records';
+import { KEEP_COPY } from '@/lib/vpn/records-copy';
 import { useVpnServers, type VpnServersState } from './use-vpn-servers';
 import { CARD, CARD_HEAD, ICON_BUTTON, MUTED, ROW } from './network-styles';
 
@@ -32,7 +34,7 @@ function Row({ server, policy, saving, onSave }: { server: VpnServerCandidate; p
     <li className={ROW} data-testid="vpn-advertise-row">
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-medium">{server.label}</p>
-        <p className={MUTED}>{[ADVERTISE_COPY.runBy(server.operator), server.region, recordsLine(server.records)].filter((p: string | null): p is string => p !== null).join(' · ')}</p>
+        <p className={MUTED}>{[ADVERTISE_COPY.runBy(server.operator), server.region, keptByDefault(server.keeps.by_default)].filter((p: string | null): p is string => p !== null).join(' · ')}</p>
         <p className={cn('text-xs', server.online ? 'text-success-emphasis' : 'text-muted-foreground')}>{server.online ? ADVERTISE_COPY.online : ADVERTISE_COPY.offline}</p>
       </div>
       {at >= 0 && (
@@ -50,8 +52,10 @@ function Row({ server, policy, saving, onSave }: { server: VpnServerCandidate; p
   );
 }
 
-function Body({ answer, saving, onSave }: { answer: VpnPolicyAnswer; saving: boolean; onSave: (next: VpnAdvertisePolicy) => void }): JSX.Element {
-  const { policy, candidates, hosted, own_turn } = answer;
+interface BodyProps { answer: VpnPolicyAnswer; saving: boolean; onSave: (next: VpnAdvertisePolicy) => void; onKeepRecords: (on: boolean) => void }
+
+function Body({ answer, saving, onSave, onKeepRecords }: BodyProps): JSX.Element {
+  const { policy, candidates, hosted, own_turn, records_default } = answer;
   return (
     <>
       {hosted && <p className={`m-0 px-[16px] pt-[12px] ${MUTED}`} data-testid="vpn-advertise-hosted">{ADVERTISE_COPY.hosted}</p>}
@@ -71,17 +75,26 @@ function Body({ answer, saving, onSave }: { answer: VpnPolicyAnswer; saving: boo
           <Switch id="vpn-through-relays" aria-describedby="vpn-through-relays-why" checked={policy.allow_citadel_relays} disabled={saving}
             onCheckedChange={(allow_citadel_relays: boolean): void => onSave({ ...policy, allow_citadel_relays })} />
         </div>}
+      <div className={cn(ROW, 'border-t border-border')}>
+        <div className="min-w-0 flex-1 space-y-[2px]">
+          <Label htmlFor="vpn-keep-records" className="cursor-pointer text-sm font-medium">{KEEP_COPY.title}</Label>
+          <p className={MUTED} id="vpn-keep-records-what">{KEEP_COPY.workspace}</p>
+        </div>
+        <Switch id="vpn-keep-records" aria-describedby="vpn-keep-records-what" checked={records_default} disabled={saving} onCheckedChange={onKeepRecords} />
+      </div>
     </>
   );
 }
 
 export function VpnServersCard({ api, hosted }: { api: VpnPolicyApi; hosted: boolean | null }): JSX.Element {
   const held: VpnServersState = useVpnServers(api);
-  const save = (next: VpnAdvertisePolicy): void => {
-    held.save(next).then((failed: string | null): void => {
-      if (failed !== null) recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => save(next) }), { title: ADVERTISE_COPY.saveFailed, description: failed });
+  const say = (sent: Promise<string | null>, title: string, again: () => void): void => {
+    sent.then((failed: string | null): void => {
+      if (failed !== null) recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => again() }), { title, description: failed });
     }, (): void => undefined);
   };
+  const save = (next: VpnAdvertisePolicy): void => say(held.save(next), ADVERTISE_COPY.saveFailed, (): void => save(next));
+  const keepRecords = (on: boolean): void => say(held.keepRecords(on), KEEP_COPY.notSaved, (): void => keepRecords(on));
   return (
     <section className={CARD} aria-labelledby="vpn-advertise-title" data-testid="vpn-advertise-card">
       <div className={CARD_HEAD}><h3 id="vpn-advertise-title" className="m-0 text-base font-semibold">{ADVERTISE_COPY.title}</h3></div>
@@ -91,7 +104,7 @@ export function VpnServersCard({ api, hosted }: { api: VpnPolicyApi; hosted: boo
         ? <RecoveryNotice recovery={recovery('panel.unreadable', { retry: async (): Promise<void> => held.reload() })} message={held.problem} />
         : held.answer === undefined
           ? <p role="status" className={`m-0 px-[16px] py-[14px] ${MUTED}`}>{ADVERTISE_COPY.reading}</p>
-          : <Body answer={held.answer} saving={held.saving} onSave={save} />}
+          : <Body answer={held.answer} saving={held.saving} onSave={save} onKeepRecords={keepRecords} />}
     </section>
   );
 }

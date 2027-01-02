@@ -20,6 +20,7 @@ use crate::core::rules::Rules;
 use crate::engine::Engine;
 use crate::os::journal_file::FileJournal;
 use crate::ports::{Opened, Os};
+use crate::server::lending::{Lending, NotHere};
 use crate::server::peer::Ruling;
 use crate::server::{listen, now, session};
 use crate::service::Service;
@@ -238,7 +239,8 @@ pub fn serve(socket: &Path, journal_dir: &Path, machine: &FakeMachine) -> io::Re
             refused: (uid != me).then(|| ("it runs as another user".into(), None)),
         })
     };
-    session::run(&mut service, &listener, &admit, journal_dir)
+    let mut lending = Lending::new(Box::new(NotHere));
+    session::run(&mut service, &mut lending, &listener, &admit, journal_dir)
 }
 
 #[cfg(target_os = "linux")]

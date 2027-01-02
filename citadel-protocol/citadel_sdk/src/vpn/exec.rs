@@ -1,48 +1,46 @@
 //! `exec` (docs/plans/vpn/02-pipelines.md §2.1): an exit. Each client's frames are answered
 //! (`opening`), reassembled, admitted and counted before they reach the egress; each response is
 //! mapped to its client, counted and split to that client's live budget. What the meter passed
-//! is recorded per member per day ([`super::records`]).
+//! is recorded per member per day, and per connection for exactly those whose grant says so
+//! ([`super::records`]); a tunnel whose connections cannot be written ends
+//! (19-connection-records.md §19.8).
 
 use super::link::Budget;
+use super::open_tunnels::OpenTunnels;
 use super::records::{Kept, Recording};
-use super::send::{send_frame, send_packet};
 use super::Ended;
 use bytes::BytesMut;
 use citadel_io::time::Instant;
 use citadel_vpn::ip::addresses;
 use citadel_vpn::{
-    Counted, ExitTable, Frame, Meter, Packet, PacketSink, PacketSource, Reassembler, Serve,
-    ServerOffer,
+    ExitTable, Frame, Meter, Packet, PacketSink, PacketSource, Reassembler, Serve, ServerOffer,
+    Standing, Way,
 };
 use futures::stream::{self, BoxStream, SelectAll};
 use futures::{SinkExt, StreamExt};
 use std::collections::HashMap;
 use std::io;
 
-/// One client of the exit: its authenticated CID, whether the offer's audience includes it (the
-/// caller's check), and its connection's VPN ends.
+mod clients;
+use clients::{Client, Clients};
+
+/// One client of the exit: its authenticated CID, how it stands with the offer (the caller's
+/// check), and its connection's VPN ends.
 pub struct ClientStream<S, K> {
     pub cid: u64,
-    pub in_audience: bool,
+    pub standing: Standing,
     pub source: S,
     pub sink: K,
 }
 
-/// The exit's policy: what it offers, and whether internal destinations are refused (07 §7.6).
-/// Both explicit: nothing here has a default.
+/// The exit's policy: what it offers, whether internal destinations are refused (07 §7.6), and
+/// who is told which clients have a tunnel. All explicit: nothing here has a default.
 pub struct ExecPolicy {
     pub offer: ServerOffer,
     pub block_internal: bool,
-}
-
-struct Client<K> {
-    /// Which join this is: a client that joins again replaces its first stream, whose end and
-    /// late packets are then not its own.
-    joined: u64,
-    in_audience: bool,
-    sink: K,
-    reassembler: Reassembler,
-    next_id: u16,
+    pub open: OpenTunnels,
+    /// Whether the clients that follow the exit's setting are recorded, each time that changes.
+    pub records_by_default: BoxStream<'static, bool>,
 }
 
 type Arrival = (u64, u64, Option<io::Result<Packet>>);
@@ -51,7 +49,7 @@ type Arrival = (u64, u64, Option<io::Result<Packet>>);
 /// to it is lost, as a datagram may be: its path may not carry VPN now and may again, and its ends
 /// move to a newer channel. The clients stream ending only stops new clients.
 pub async fn exec<C, S, K, V>(
-    mut clients: C,
+    mut joined: C,
     serve: V,
     policy: ExecPolicy,
     recording: Recording,
@@ -66,63 +64,65 @@ where
     let now = || start.elapsed();
     let (mut requests, mut responses) = serve.split();
     let mut meter = Meter::new(policy.offer.limit, now());
-    let mut table = ExitTable::new(policy.offer, policy.block_internal);
-    let mut live: HashMap<u64, Client<K>> = HashMap::new();
+    let days = policy.offer.records.days;
+    let mut writing = citadel_io::time::interval(recording.every);
+    let mut recording_connections = citadel_io::time::interval(recording.connections.every);
+    let mut records_by_default = policy.records_by_default;
+    let mut clients = Clients {
+        table: ExitTable::new(policy.offer, policy.block_internal),
+        open: policy.open,
+        kept: Kept::new(recording, days),
+        live: HashMap::new(),
+    };
     let mut arrivals: SelectAll<BoxStream<'static, Arrival>> = SelectAll::new();
     let mut joining = true;
     let mut joins: u64 = 0;
-    let mut writing = citadel_io::time::interval(recording.every);
-    let mut kept = Kept::new(recording);
     loop {
         citadel_io::tokio::select! {
-            _ = writing.tick() => kept.write_finished(),
-            client = clients.next(), if joining => match client {
+            _ = writing.tick() => clients.kept.write_finished(),
+            _ = recording_connections.tick() => {
+                clients.kept.write_connections();
+                clients.end_unrecordable().await;
+            }
+            () = clients.kept.answered() => clients.end_unrecordable().await,
+            Some(on) = records_by_default.next() => clients.records_by_default(on).await,
+            client = joined.next(), if joining => match client {
                 None => joining = false,
                 Some(c) => {
                     let cid = c.cid;
                     joins += 1;
-                    let joined = joins;
-                    let ends = stream::once(async move { (cid, joined, None) });
-                    arrivals.push(c.source.map(move |p| (cid, joined, Some(p))).chain(ends).boxed());
-                    let client = Client { joined, in_audience: c.in_audience, sink: c.sink, reassembler: Reassembler::default(), next_id: 0 };
-                    let _ = live.insert(cid, client);
+                    let this = joins;
+                    let ends = stream::once(async move { (cid, this, None) });
+                    arrivals.push(c.source.map(move |p| (cid, this, Some(p))).chain(ends).boxed());
+                    let client = Client { joined: this, standing: c.standing, sink: c.sink, reassembler: Reassembler::default(), next_id: 0 };
+                    clients.join(cid, client);
                 }
             },
-            Some((cid, joined, arrival)) = arrivals.next() => {
-                let Some(client) = live.get_mut(&cid).filter(|c| c.joined == joined) else { continue };
+            Some((cid, this, arrival)) = arrivals.next() => {
+                let Some(client) = clients.live.get_mut(&cid).filter(|c| c.joined == this) else { continue };
                 let frame = match arrival {
                     Some(Ok(packet)) => Frame::decode(packet.0.freeze()),
                     None | Some(Err(_)) => {
-                        let _ = live.remove(&cid);
+                        let _ = clients.live.remove(&cid);
                         continue;
                     }
                 };
                 match frame {
-                    Ok(Frame::Ask(want)) => {
-                        // Half a packet of an earlier tunnel is not completed by this one's.
-                        if !table.is_open(cid) {
-                            client.reassembler = Reassembler::default();
-                        }
-                        let answer = table.answer(cid, want, client.in_audience, now());
-                        if let Err(why) = send_frame(&mut client.sink, &answer).await {
-                            log::debug!(target: "citadel", "vpn exit: {cid}'s ask is not answered now: {why:?}");
-                        }
-                    }
+                    Ok(Frame::Ask(ask)) => clients.answer(cid, ask, now()).await,
                     Ok(frame @ (Frame::Packet(_) | Frame::Fragment { .. })) => {
                         let Some(packet) = client.reassembler.inbound(frame, now()) else { continue };
-                        if let Err(refusal) = table.admit(cid, &packet) {
+                        if let Err(refusal) = clients.table.admit(cid, &packet) {
                             log::trace!(target: "citadel", "vpn exit: dropped a packet from {cid}: {refusal:?}");
                             continue;
                         }
-                        if meter.count(cid, packet.len(), now()) != Counted::Pass {
+                        if !clients.passes(&mut meter, cid, &packet, Way::FromMember, now()) {
                             continue;
                         }
-                        kept.count(cid, packet.len());
                         if let Err(err) = requests.send(Packet(BytesMut::from(&packet[..]))).await {
                             return Ended::Io(err);
                         }
                     }
-                    Ok(Frame::Close(_)) => table.close(cid),
+                    Ok(Frame::Close(_)) => clients.close(cid),
                     Ok(_) | Err(_) => {}
                 }
             },
@@ -132,20 +132,12 @@ where
                     Some(Err(err)) => return Ended::Io(err),
                     Some(Ok(packet)) => packet,
                 };
-                let owner = addresses(&packet.0).and_then(|(_, dst)| table.owner_of(dst));
-                let Some((cid, client)) = owner.and_then(|cid| Some((cid, live.get_mut(&cid)?))) else { continue };
-                if meter.count(cid, packet.0.len(), now()) != Counted::Pass {
+                let owner = addresses(&packet.0).and_then(|(_, dst)| clients.table.owner_of(dst));
+                let Some(cid) = owner.filter(|cid| clients.live.contains_key(cid)) else { continue };
+                if !clients.passes(&mut meter, cid, &packet.0, Way::ToMember, now()) {
                     continue;
                 }
-                kept.count(cid, packet.0.len());
-                match send_packet(&mut client.sink, packet, &mut client.next_id).await {
-                    Ok(()) => {}
-                    // The client was told, and may ask again on a wider path.
-                    Err(Ended::PathTooNarrow { .. }) => table.close(cid),
-                    Err(why) => {
-                        log::trace!(target: "citadel", "vpn exit: a response to {cid} is lost: {why:?}");
-                    }
-                }
+                clients.respond(cid, packet).await;
             },
         }
     }

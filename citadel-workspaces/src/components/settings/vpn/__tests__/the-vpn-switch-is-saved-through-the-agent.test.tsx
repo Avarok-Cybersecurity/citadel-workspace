@@ -68,7 +68,7 @@ describe('Settings → VPN', () => {
   });
 
   it('a VPN that ended by itself is Stopped, with the switch still on', async () => {
-    const on: VpnView = connectedView({ state: { Stopped: 'ExitUnreachable' }, blocking: false });
+    const on: VpnView = connectedView({ state: { Stopped: 'CouldNotStart' }, blocking: false });
     fakeVpnAgent({ holds: { ...on, settings: { ...on.settings, enabled: true } } });
     panel();
     await waitFor((): void => expect(screen.getByTestId('vpn-pill')).toHaveTextContent(/^Stopped$/));
@@ -117,12 +117,12 @@ describe('Settings → VPN', () => {
     const kept: HTMLElement = await screen.findByTestId('vpn-servers-kept');
     expect(within(kept).getAllByRole('listitem').map((li: HTMLElement): string | null => li.textContent)).toEqual([
       'Frankfurt · Germany · Keeps only how much data you use each day',
-      'Lisbon · Keeps connection records for 7 days · offline',
+      'Lisbon · Keeps a record of where you connect, for 7 days · offline',
       'Mira Okafor · Keeps only how much data you use each day',
     ]);
     const select: HTMLElement = screen.getByRole('combobox', { name: 'Handled by' });
     expect(within(select).getAllByRole('option').map((o: HTMLElement): string | null => o.textContent)).toEqual(['Automatic', 'Frankfurt · Germany', 'Lisbon · offline', 'Mira Okafor']);
-    expect(select).toHaveAccessibleDescription(/Lisbon · Keeps connection records for 7 days/);
+    expect(select).toHaveAccessibleDescription(/Lisbon · Keeps a record of where you connect, for 7 days/);
   });
 
   it('Performance is under Advanced, Balanced by default', async () => {

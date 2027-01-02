@@ -1,8 +1,7 @@
 //! VPN, as the page sees it (docs/plans/vpn/10-ui-ux.md): what this account chose, what the tunnel
 //! is doing, what this agent can do, and which servers are offered. Views for the UI only: none
 //! embeds a `Hello` body (this crate is always compiled; the VPN crate is not), and none holds a
-//! physical network's address, name or resolver. The granted resolvers are allowed: the DNS row
-//! shows them.
+//! physical network's address, name or resolver, but the granted resolvers.
 //!
 //! The requests are `InternalServiceRequest::{GetVpnSettings, SetVpnSettings, VpnAct}`; the answers
 //! `InternalServiceResponse::{VpnSettings, VpnSettingsFailure}`, and `VpnNotification` when the
@@ -17,6 +16,10 @@ use ts_rs::TS;
 
 pub use crate::vpn_act::{VpnAction, VpnFamilies};
 pub use crate::vpn_live::{VpnCarrier, VpnLive};
+pub use crate::vpn_own_traffic::{VpnAddressSeen, VpnOwnTraffic};
+pub use crate::vpn_records::{
+    VpnMyRecords, VpnRecords, VpnRecordsAgreed, VpnRecordsChoice, VpnRecordsStated,
+};
 pub use crate::vpn_status::{
     VpnFailureReason, VpnRetryReason, VpnState, VpnStatus, VpnStopReason, VpnTurnOffWait,
 };
@@ -142,11 +145,14 @@ pub struct VpnSettings {
     pub block_when_dropped: bool,
     pub path: VpnPath,
     pub profile: VpnProfile,
+    /// Send Citadel's own traffic through the VPN too, but for what the tunnel runs over. `None`
+    /// from a page that does not know of it: what is saved stays.
+    pub include_citadel: Option<bool>,
 }
 
 impl VpnSettings {
-    /// What an account that never chose has: off; when turned on, the automatic server for all
-    /// traffic, the kill switch on (decision 7), the automatic path, and Balanced (decision 12).
+    /// What an account that never chose has: off; when turned on, the automatic server for all but
+    /// Citadel's own traffic, the kill switch (decision 7), the automatic path, Balanced (12).
     pub fn unchosen() -> Self {
         Self {
             enabled: false,
@@ -156,6 +162,7 @@ impl VpnSettings {
             block_when_dropped: true,
             path: VpnPath::Automatic,
             profile: VpnProfile::Balanced,
+            include_citadel: Some(false),
         }
     }
 }
@@ -171,15 +178,6 @@ pub enum VpnServerSource {
     Person,
 }
 
-/// What an offered server keeps: the operator's own statement.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "typescript", derive(TS))]
-#[cfg_attr(feature = "typescript", ts(export))]
-pub enum VpnRecords {
-    Counts,
-    Connections { days: u16 },
-}
-
 /// One row of "Handled by".
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -190,7 +188,15 @@ pub struct VpnOfferedServer {
     pub label: String,
     pub region: Option<String>,
     pub source: VpnServerSource,
+    /// What it would keep of this account, by the account's own choice.
     pub records: VpnRecords,
+    pub states: VpnRecordsStated,
+    /// The days to agree to first (`VpnAction::AgreeRecords`); `None`: nothing to agree to.
+    pub records_due: Option<u16>,
+    /// A person's row: the identity their computer proved.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub identity: Option<String>,
     pub online: bool,
     /// A person's row: this account agreed to use this person's server. Always false for a
     /// workspace row, whose agreement is `VpnView::workspace_agreed`.
@@ -210,6 +216,7 @@ pub struct VpnView {
     pub cid: u64,
     pub request_id: Option<Uuid>,
     pub settings: VpnSettings,
+    pub records: VpnMyRecords,
     pub status: VpnStatus,
     pub support: VpnSupport,
     pub offered: Vec<VpnOfferedServer>,
@@ -218,9 +225,6 @@ pub struct VpnView {
     pub workspace_agreed: bool,
     /// Which address families the tunnel carries, once one is up; `None` when none is.
     pub families: Option<VpnFamilies>,
-    /// With the kill switch on, how long the internet stays blocked after Citadel itself stops,
-    /// before the helper restores it: what the agent sends with every tunnel.
-    pub kill_switch_hold_secs: u32,
     /// The command that turns the VPN off without this agent, where the system has one. An older
     /// agent says nothing of it.
     #[serde(default)]
@@ -228,6 +232,9 @@ pub struct VpnView {
     /// The VPN was turned off and that is on no disk: it may be on again once the agent restarts.
     #[serde(default)]
     pub may_come_back: bool,
+    /// What becomes of Citadel's own traffic. An older agent says nothing of it.
+    #[serde(default)]
+    pub own_traffic: Option<VpnOwnTraffic>,
 }
 
 /// The failure answer to any of the three requests.

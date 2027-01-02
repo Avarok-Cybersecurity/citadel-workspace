@@ -34,6 +34,7 @@ pub struct PunchBudget {
     ipv6_head_start: Duration,
     /// The one family that punches, when only one does ([`PunchBudget::only`]).
     only: Option<Family>,
+    stops_without_udp: bool,
 }
 
 impl PunchBudget {
@@ -47,6 +48,7 @@ impl PunchBudget {
             attempt,
             ipv6_head_start,
             only: None,
+            stops_without_udp: false,
         }
     }
 
@@ -57,6 +59,19 @@ impl PunchBudget {
             only: Some(family),
             ..self
         }
+    }
+
+    /// Whether a punch in which an end has no UDP is tried once only (`without_udp`): when `both`
+    /// ends stop there. A peer that does not would wait out its other attempts alone.
+    pub const fn stopping_without_udp(self, both: bool) -> Self {
+        Self {
+            stops_without_udp: both,
+            ..self
+        }
+    }
+
+    pub(crate) fn stops_without_udp(&self) -> bool {
+        self.stops_without_udp
     }
 
     /// Every attempt inside a stage of `stage`, which also has to hold what follows a punch (the

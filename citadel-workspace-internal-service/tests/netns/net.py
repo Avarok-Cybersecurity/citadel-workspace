@@ -4,6 +4,7 @@ Standard library only; addresses and ports come from the command line.
 
   net.py serve <log> [--dns PORT [--name NAME=ADDRESS[,ADDRESS]]...] [--stun PORT]... [--echo PORT] [--web PORT]
   net.py ask <address> <port> <count> <seconds between> [--device DEV]   exit 0: at least 80% answered
+  net.py fetch <address> <port> <seconds>                                reads what the web page's /flood sends; prints kbit/s
   net.py look <name>                                                     asks this machine's resolver
   net.py canary <address> <port> [--device DEV]                          sends three, expects nothing
 """
@@ -58,11 +59,23 @@ class Page(http.server.BaseHTTPRequestHandler):
     """Tells each visitor the address it came from: what an outside website sees."""
 
     def do_GET(self):
+        if self.path == "/flood":
+            return self.flood()
         body = f"saw {self.client_address[0]}\n".encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def flood(self):
+        """As much as the way to the visitor takes, until it leaves."""
+        self.send_response(200)
+        self.end_headers()
+        try:
+            while True:
+                self.wfile.write(bytes(65536))
+        except OSError:
+            pass
 
     def log_message(self, *_):
         pass
@@ -129,6 +142,38 @@ def ask(args):
     return 0 if good * 5 >= args.count * 4 else 1
 
 
+def mapped(args):
+    """One socket, asked about by a STUN server on each port: the address and port each of them saw."""
+    with client(args.address, None) as s:
+        s.settimeout(3)
+        for port in args.port:
+            s.sendto(struct.pack("!HHI", 0x0001, 0, MAGIC) + os.urandom(12), (args.address, port))
+            said = s.recvfrom(2048)[0]
+            at, = struct.unpack("!H", said[26:28])
+            print(f"{ipaddress.ip_address(struct.unpack('!I', said[28:32])[0] ^ MAGIC)}:{at ^ (MAGIC >> 16)}")
+    return 0
+
+
+def fetch(args):
+    """Counted from a second in, so that a full bucket at the start is not taken for the rate."""
+    got, began = 0, None
+    try:
+        with socket.create_connection((args.address, args.port), timeout=5) as s:
+            s.sendall(b"GET /flood HTTP/1.0\r\n\r\n")
+            until = time.monotonic() + 1 + args.seconds
+            while (now := time.monotonic()) < until:
+                n = len(s.recv(65536))
+                if n == 0:
+                    break
+                if now >= until - args.seconds:
+                    began = began or now
+                    got += n
+    except OSError as why:
+        print(f"{args.address}: {why}", file=sys.stderr)
+    print(round(got * 8 / 1000 / (time.monotonic() - began)) if began else 0)
+    return 0
+
+
 def look(args):
     """Asks this machine's resolver for a name, as any program does. No answer is not an error."""
     try:
@@ -169,12 +214,16 @@ def main():
     a.add_argument("address"), a.add_argument("port", type=int), a.add_argument("count", type=int), a.add_argument("every", type=float)
     c = verbs.add_parser("canary")
     c.add_argument("address"), c.add_argument("port", type=int)
+    f = verbs.add_parser("fetch")
+    f.add_argument("address"), f.add_argument("port", type=int), f.add_argument("seconds", type=float)
+    m = verbs.add_parser("mapped")
+    m.add_argument("address"), m.add_argument("port", type=int, nargs="+")
     k = verbs.add_parser("look")
     k.add_argument("name")
     for v in (a, c):
         v.add_argument("--device")
     args = top.parse_args()
-    return {"serve": serve, "ask": ask, "canary": canary, "look": look}[args.verb](args)
+    return {"serve": serve, "ask": ask, "canary": canary, "fetch": fetch, "look": look, "mapped": mapped}[args.verb](args)
 
 
 if __name__ == "__main__":

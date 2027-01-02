@@ -25,18 +25,24 @@ fn a_new_server_is_acknowledged_only_under_the_agreement() {
     assert_eq!(acknowledge(Consents::default(), OURS, 7), None);
 }
 
+fn terms() -> Terms {
+    Terms {
+        identity: "ab".into(),
+    }
+}
+
 #[test]
 fn people_are_agreed_and_withdrawn_one_by_one() {
-    let both = agree_person(agree_person(Consents::default(), 1), 2);
+    let both = agree_person(agree_person(Consents::default(), 1, terms()), 2, terms());
     let one = withdraw_person(both, 1);
-    assert_eq!(one.people.into_iter().collect::<Vec<_>>(), vec![2]);
+    assert_eq!(one.people.into_keys().collect::<Vec<_>>(), vec![2]);
 }
 
 #[tokio::test]
 async fn consents_round_trip_and_an_unreadable_record_is_an_error() {
     let store = MemoryKv::default();
     assert_eq!(load(&store).await.unwrap(), Consents::default());
-    let agreed = agree_person(agree_workspace(Consents::default(), OURS, &[5]), 9);
+    let agreed = agree_person(agree_workspace(Consents::default(), OURS, &[5]), 9, terms());
     save(&store, &agreed).await.unwrap();
     assert_eq!(load(&store).await.unwrap(), agreed);
     store.set(CONSENTS_KEY, b"not json".to_vec()).await.unwrap();

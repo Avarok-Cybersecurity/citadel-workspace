@@ -6,11 +6,17 @@
 
 #[cfg(target_os = "linux")]
 pub mod agent;
+#[cfg(target_os = "linux")]
+pub mod borrower;
 pub mod child;
 pub mod killing;
+#[cfg(target_os = "linux")]
+pub mod killing_share;
 pub mod lan;
 #[cfg(target_os = "linux")]
 pub mod lan_child;
+#[cfg(target_os = "linux")]
+pub mod lend;
 #[cfg(target_os = "linux")]
 pub mod service;
 pub mod split;
@@ -171,6 +177,8 @@ pub fn plan(gone: OnAgentGone) -> Apply {
         ],
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         mtu: citadel_vpn::VPN_MTU,
+        round: 0,
+        records: citadel_vpn::Records::Counts,
     };
     let choices = ClientChoices {
         send_through: SendThrough::All,
@@ -182,7 +190,6 @@ pub fn plan(gone: OnAgentGone) -> Apply {
     Apply {
         plan,
         carriers: vec![CARRIER.parse::<IpAddr>().unwrap()],
-        hold_limit_secs: 30,
         tunnel: 7,
     }
 }

@@ -6,6 +6,10 @@
 //! heals the path itself ([`super::reattach::heal`]). Either way the session, its ratchet and the
 //! packets queued behind the old stream carry on over the next stream. Only when no stream comes
 //! does the session end, as it always did when its stream ended.
+//!
+//! So do the packets it is still handling: the count a reattach reports covers them, so nothing
+//! sends them again, and they are handled to their end between the streams and over the next
+//! ([`Handling`]).
 
 use super::reattach::frame::Preface;
 use super::reattach::heal::client_heal;
@@ -18,11 +22,14 @@ use crate::proto::link::drain::DRAIN_DEADLINE;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::outbound_sender::OutboundPrimaryStreamReceiver;
 use crate::proto::session::{CitadelSession, SessionEnd};
+use crate::proto::session_inbound::{stream_error, Handling};
+use crate::proto::session_inbound_frame::{handle_frame, InboundContext};
 use crate::proto::traffic::meter::StreamMeter;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
 use citadel_io::NetworkError;
-pub(crate) use hold::{hold_for, Hold};
+pub(super) use hold::client_leaves;
+pub(crate) use hold::{heals_itself, hold_for, Hold};
 
 /// How one stream's run ended.
 pub(super) enum Ended<S> {
@@ -49,6 +56,9 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
     let mut incoming = session.link.take_incoming();
     let mut handoffs = session.link.take_handoffs();
     let mut next = (stream, preface);
+    let context = InboundContext::of_session(&session)
+        .ok_or_else(|| NetworkError::msg("the session has no outbound queue"))?;
+    let mut handling = Handling::new(|frame| handle_frame(&context, frame));
     loop {
         let (stream, preface) = next;
         session.link.path().ran_on(stream_peer::<T>(&stream));
@@ -56,8 +66,10 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
             incoming: &mut incoming,
             handoffs: &mut handoffs,
         };
+        session.link.reach.carried();
         let ended = run_one(
             &session,
+            &mut handling,
             stream,
             preface,
             &mut outbound,
@@ -77,24 +89,31 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
             Ended::Unresumable(err) => return Err(err),
             Ended::Stream(res) => res,
         };
-        let healed = match hold_for(&session) {
-            Some(Hold::Server { links, cid, token }) => {
-                super::reattach::serve::server_hold(
-                    &session,
-                    &links,
-                    cid,
-                    token,
-                    &mut incoming,
-                    &mut stopper,
-                )
-                .await
-            }
-            Some(Hold::Client { links, cid, token }) => {
-                client_heal(&session, &links, cid, token, &mut stopper)
+        session.link.reach.dropped();
+        let hold = async {
+            match hold_for(&session) {
+                Some(Hold::Server { links, cid, token }) => {
+                    super::reattach::serve::server_hold(
+                        &session,
+                        &links,
+                        cid,
+                        token,
+                        &mut incoming,
+                        &mut stopper,
+                    )
                     .await
-                    .map(|stream| (stream, None))
+                }
+                Some(Hold::Client { links, cid, token }) => {
+                    client_heal(&session, &links, cid, token, &mut stopper)
+                        .await
+                        .map(|stream| (stream, None))
+                }
+                None => None,
             }
-            None => None,
+        };
+        let healed = match handling.beside(hold).await {
+            Ok(healed) => healed,
+            Err(err) => return stream_error(&session, err, None).map(|_| SessionEnd::Stream),
         };
         match healed {
             Some(swapped) => next = swapped,

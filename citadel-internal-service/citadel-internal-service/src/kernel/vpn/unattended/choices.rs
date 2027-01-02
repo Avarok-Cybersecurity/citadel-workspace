@@ -8,9 +8,12 @@ use citadel_internal_service_types::vpn::{
 use citadel_internal_service_types::VolunteerSettings;
 use citadel_sdk::vpn::citadel_vpn::{OnAgentGone, SendThrough};
 
+use super::super::consents::Consents;
 use super::super::ended::turned_off;
-use super::super::startup::ClientRole;
+use super::super::own_choice::included;
+use super::super::startup::{ClientRole, Startup};
 use super::super::KeyDoubt;
+use citadel_sdk::types::user::username_to_cid;
 use citadel_vpn_helper_client::wire::Ended;
 use citadel_vpn_helper_client::{TURN_VPN_OFF, TURN_VPN_ON};
 
@@ -35,7 +38,26 @@ pub(super) fn client_settings(client: &ClientRole, exit: u64) -> VpnSettings {
         block_when_dropped: client.choices.on_agent_gone == OnAgentGone::Hold,
         path: client.path,
         profile: client.profile,
+        include_citadel: Some(client.include_citadel),
     }
+}
+
+/// `saved` as `client` says it: its choice, and the most days the exit may keep.
+pub(super) fn client_records(saved: Consents, client: &ClientRole, exit: u64) -> Consents {
+    let records = saved.records.choose(client.records);
+    Consents {
+        records: records.agree(exit, client.records_days_agreed),
+        ..saved
+    }
+}
+
+/// The account `startup` has a VPN on for, and whether Citadel's own traffic goes through it.
+pub(in crate::kernel::vpn) fn asks_for(startup: &Startup) -> Option<(u64, bool)> {
+    let client = startup.client.as_ref()?;
+    let cid = username_to_cid(&startup.account.username);
+    // The exit's number is not known yet, and says nothing of this.
+    let settings = client_settings(client, 0);
+    included(&settings).map(|include| (cid, include))
 }
 
 /// `stored` with VPN forwarding `on`. Forwarding needs Volunteer Mode, so turning it on turns
@@ -84,6 +106,28 @@ pub(super) fn after_key_change<E>(
     Asks { starts, line }
 }
 
+/// The line for a start whose file asks for the kill switch: with nobody at the machine it has no
+/// end that anyone here would bring about.
+pub(super) fn may_stay_blocked(client: Option<&ClientRole>) -> Option<String> {
+    let choices = &client?.choices;
+    let what = match choices.send_through {
+        SendThrough::All => "this machine's internet",
+        SendThrough::OnlyNetworks(_) => "traffic for the file's networks",
+    };
+    (choices.on_agent_gone == OnAgentGone::Hold).then(|| {
+        format!(
+            "[VPN] unattended: if the VPN drops, {what} stays blocked until the VPN is back or \
+             somebody runs `{TURN_VPN_OFF}` on this machine, however long that takes"
+        )
+    })
+}
+
+/// Whether an account's loop says that traffic goes out without the VPN. A tunnel says for itself
+/// what becomes of its block, and one an earlier run left holds with no tunnel here.
+pub(super) fn goes_unprotected(has_a_tunnel: bool, blocks: Result<bool, impl Sized>) -> bool {
+    !has_a_tunnel && !matches!(blocks, Ok(true))
+}
+
 /// The line for a start whose file asks for VPN that the person turned off, by what the helper says
 /// `ended` last: the turn-off wins, and only the command it names ends it.
 pub(super) fn stays_off(asks_for_vpn: bool, ended: Option<Ended>) -> Option<String> {
@@ -99,8 +143,8 @@ pub(super) fn stays_off(asks_for_vpn: bool, ended: Option<Ended>) -> Option<Stri
 mod tests {
     use super::*;
     use crate::kernel::vpn::tunnel::handle::{asked_of, chosen_server};
-    use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
-    use citadel_sdk::vpn::citadel_vpn::{ClientChoices, IpNet};
+    use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
+    use citadel_sdk::vpn::citadel_vpn::{ClientChoices, IpNet, RecordsOffer};
 
     fn client(send_through: SendThrough, on_agent_gone: OnAgentGone) -> ClientRole {
         ClientRole {
@@ -111,6 +155,9 @@ mod tests {
                 on_agent_gone,
                 accept_overlap: false,
             },
+            include_citadel: true,
+            records: VpnRecordsChoice::ServerSetting,
+            records_days_agreed: 7,
             profile: VpnProfile::Balanced,
             path: VpnPath::Automatic,
             helper_socket: "/run/helper.sock".into(),
@@ -133,7 +180,48 @@ mod tests {
             let asked = asked_of(&settings).unwrap();
             assert_eq!(asked.choices, client.choices);
             assert_eq!(asked.block_when_dropped, gone == OnAgentGone::Hold);
+            assert_eq!(settings.include_citadel, Some(true));
         }
+    }
+
+    #[test]
+    fn what_the_file_lets_the_exit_keep_is_what_the_account_lets_it() {
+        let mine = |days| {
+            let client = ClientRole {
+                records_days_agreed: days,
+                ..client(SendThrough::All, OnAgentGone::Hold)
+            };
+            client_records(Consents::default(), &client, 42).records
+        };
+        let states = |days| RecordsOffer { on: true, days };
+        assert_eq!(mine(7).due(42, states(7)), None);
+        assert_eq!(mine(7).due(42, states(8)), Some(8));
+        assert_eq!(mine(0).due(42, states(1)), Some(1));
+    }
+
+    #[test]
+    fn only_the_kill_switch_may_block_until_somebody_comes_and_the_line_says_how_to_end_it() {
+        let line = |gone| may_stay_blocked(Some(&client(SendThrough::All, gone)));
+        let said = line(OnAgentGone::Hold).unwrap();
+        assert!(said.contains("until the VPN is back") && said.contains(TURN_VPN_OFF));
+        assert!(said.contains("this machine's internet stays blocked"));
+        let net = IpNet::new("10.0.0.0".parse().unwrap(), 8).unwrap();
+        let some = client(SendThrough::OnlyNetworks(vec![net]), OnAgentGone::Hold);
+        let said = may_stay_blocked(Some(&some)).unwrap();
+        assert!(said.contains("traffic for the file's networks stays blocked"));
+        assert_eq!(line(OnAgentGone::Restore), None);
+        assert_eq!(may_stay_blocked(None), None);
+    }
+
+    #[test]
+    fn a_machine_an_earlier_runs_block_holds_is_not_said_to_go_unprotected() {
+        let blocks = |blocks| goes_unprotected(false, Ok::<_, ()>(blocks));
+        assert!(!blocks(true) && blocks(false));
+        assert!(
+            goes_unprotected(false, Err(())),
+            "nobody can say it is safe"
+        );
+        assert!(!goes_unprotected(true, Ok::<_, ()>(false)));
     }
 
     #[test]
@@ -179,7 +267,6 @@ mod tests {
         assert!(line.contains(TURN_VPN_OFF) && line.contains(TURN_VPN_ON));
         assert_eq!(stays_off(false, ended(Why::TurnedOff)), None);
         assert_eq!(stays_off(true, ended(Why::AgentSilent)), None);
-        assert_eq!(stays_off(true, ended(Why::WorkspaceAway)), None);
         assert_eq!(stays_off(true, None), None);
     }
 }

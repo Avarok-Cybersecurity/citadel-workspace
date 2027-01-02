@@ -5,7 +5,7 @@
 //! dialled at the front's loopback address.
 //!
 //! The grant question and answer are JSON this test defines (`{"q":[install,tag]}`,
-//! `{"grant":{…}}`): the shipped codec is the workspace protocol's, in the parent repository.
+//! `{"grant":{…}}`, `{"changed":true}`): the shipped codec is the workspace protocol's, in the parent repository.
 
 use citadel_identity::{canonical_domain, fingerprint, server_id, CanonicalDomain, ServerKey};
 use citadel_internal_service::kernel::identity::{
@@ -31,6 +31,8 @@ use authority::JsonAuthority;
 
 pub const APP_ID: &str = "work.synchronized.app";
 pub const ECHO: &[u8] = b"echo:";
+/// What a server says when it grants something else than before.
+pub const CHANGED: &[u8] = br#"{"changed":true}"#;
 
 /// One in-process server: the name it signs under, where it is dialled, and every CID it
 /// accepted, in order.
@@ -39,6 +41,11 @@ pub struct Node {
     pub dial: String,
     pub seed: [u8; 32],
     pub accepted: Arc<Mutex<Vec<u64>>>,
+    /// The servers it grants every install that asks. Sending new ones tells its members that
+    /// their installs changed.
+    pub grants: watch::Sender<Vec<String>>,
+    /// How many of the sessions it accepted are over.
+    pub ended: watch::Receiver<usize>,
 }
 
 impl Node {
@@ -97,18 +104,30 @@ pub fn spawn_node(
     let canonical = canonical_domain(&domain)?;
     let accepted = Arc::new(Mutex::new(Vec::new()));
     let seen = accepted.clone();
+    let (grants, granted) = watch::channel(grants);
+    let (over, ended) = watch::channel(0);
     let kernel = ClientConnectListenerKernel::new(
         move |conn: CitadelClientServerConnection<StackedRatchet>| {
-            let (canonical, grants, seen) = (canonical.clone(), grants.clone(), seen.clone());
+            let (canonical, seen) = (canonical.clone(), seen.clone());
+            let (mut granted, over) = (granted.clone(), over.clone());
             async move {
                 let cid = conn.cid;
                 seen.lock().push(cid);
                 let key = ServerKey::from_seed(&seed);
                 let (mut sink, mut stream) = conn.split();
-                while let Some(frame) = stream.next().await {
-                    sink.send(answer(frame.as_ref(), cid, &key, &canonical, &grants))
-                        .await?;
+                granted.mark_unchanged();
+                loop {
+                    let reply = tokio::select! {
+                        frame = stream.next() => {
+                            let Some(frame) = frame else { break };
+                            let grants = granted.borrow().clone();
+                            answer(frame.as_ref(), cid, &key, &canonical, &grants)
+                        }
+                        Ok(()) = granted.changed() => CHANGED.to_vec(),
+                    };
+                    sink.send(reply).await?;
                 }
+                over.send_modify(|n| *n += 1);
                 Ok(())
             }
         },
@@ -139,6 +158,8 @@ pub fn spawn_node(
         dial,
         seed,
         accepted,
+        grants,
+        ended,
     })
 }
 

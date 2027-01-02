@@ -21,6 +21,12 @@ pub struct Helper {
     _dirs: (tempfile::TempDir, tempfile::TempDir),
 }
 
+/// The helper opens its socket to callers once it listens: a file that is only there refuses them.
+fn listens(socket: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(socket).is_ok_and(|file| file.permissions().mode() & 0o777 == 0o666)
+}
+
 /// A helper serving in a directory of this user's alone, once it listens.
 pub fn helper() -> Helper {
     let (run, journal) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -36,12 +42,12 @@ pub fn helper() -> Helper {
         panic!("the member's helper stopped serving: {ended:?}");
     });
     for _ in 0..200 {
-        if socket.exists() {
+        if listens(&socket) {
             break;
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(socket.exists(), "the helper never listened");
+    assert!(listens(&socket), "the helper never listened");
     Helper {
         socket,
         machine,

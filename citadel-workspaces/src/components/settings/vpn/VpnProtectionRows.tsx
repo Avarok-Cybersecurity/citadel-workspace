@@ -7,7 +7,6 @@ import type { VpnFamilies, VpnSettings } from 'citadel-internal-service-wasm-cli
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { FAMILIES_COPY, VPN_COPY } from '@/lib/vpn/copy';
-import { holdWords } from '@/lib/vpn/duration';
 import { SETTING_GROUP_HEADING, SETTING_ROW } from '../setting-row';
 
 interface Props {
@@ -15,26 +14,27 @@ interface Props {
   resolvers: readonly string[];
   /** Null while no tunnel is up: nothing is said until it is known. */
   families: VpnFamilies | null;
-  /** How long blocking lasts once Citadel stops or the workspace is out of reach (VpnView.kill_switch_hold_secs). */
-  holdSecs: number;
   server: string;
   saving: boolean;
   onChange: (next: Partial<VpnSettings>) => void;
+  /** The row of connection records, under the kill switch. */
+  children: React.ReactNode;
 }
 
-export function VpnProtectionRows({ settings, resolvers, families, holdSecs, server, saving, onChange }: Props): JSX.Element {
+export function VpnProtectionRows({ settings, resolvers, families, server, saving, onChange, children }: Props): JSX.Element {
+  const onlyNetworks: boolean = settings.send_through !== 'All';
   return (
     <>
       <h2 className={SETTING_GROUP_HEADING}>{VPN_COPY.protection}</h2>
       <div className={SETTING_ROW} data-testid="vpn-kill-switch">
         <div className="min-w-0 space-y-[2px]">
-          <Label htmlFor="vpn-block" className="cursor-pointer font-medium">{VPN_COPY.killSwitch}</Label>
-          <p className="text-xs text-muted-foreground">{VPN_COPY.killSwitchWhy}</p>
-          <p className="text-xs text-muted-foreground" data-testid="vpn-kill-switch-hold">{VPN_COPY.killSwitchHold(holdWords(holdSecs))}</p>
+          <Label htmlFor="vpn-block" className="cursor-pointer font-medium">{VPN_COPY.killSwitch(onlyNetworks)}</Label>
+          <p className="text-xs text-muted-foreground">{VPN_COPY.killSwitchWhy(onlyNetworks)}</p>
         </div>
         <Switch id="vpn-block" checked={settings.block_when_dropped} disabled={saving}
           onCheckedChange={(block_when_dropped: boolean): void => onChange({ block_when_dropped })} />
       </div>
+      {children}
       <div className={SETTING_ROW} data-testid="vpn-dns">
         <p className="text-sm font-medium">{VPN_COPY.dns}</p>
         <p className="min-w-0 break-words text-right text-sm tabular-nums text-muted-foreground">

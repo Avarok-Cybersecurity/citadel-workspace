@@ -16,6 +16,7 @@ declare global {
   const __BUILD_SEQ__: number;
   /** Whether this build holds the VPN section (CITADEL_VPN; src/build/vpn-flag.mjs). */
   const __VPN__: boolean;
+  const __APP_VERSION__: string;
 
   interface Window {
     __p2pRegistrationService?: P2PRegistrationService;

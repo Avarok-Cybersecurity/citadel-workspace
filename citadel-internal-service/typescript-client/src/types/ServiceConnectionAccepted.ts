@@ -84,4 +84,9 @@ takes_account_proofs: boolean,
  * This agent's VPN support. Absent from an agent built without VPN, and from one that does
  * not say: a window shows no VPN section then.
  */
-vpn: VpnSupport | null, };
+vpn: VpnSupport | null, 
+/**
+ * This agent reads the computer it runs on (`MachineStats`). False from an agent that does
+ * not say, which would not answer, and from the page's own, which cannot.
+ */
+machine_stats: boolean, };

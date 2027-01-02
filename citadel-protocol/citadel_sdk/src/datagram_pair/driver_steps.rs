@@ -3,6 +3,7 @@
 
 use super::{coordinates, fresh_nonce, Ends, Seats};
 use crate::datagram_pair::PairGrant;
+use citadel_io::egress_use::{for_use, Use};
 use citadel_io::time::Instant;
 use citadel_negotiation::settings::DatagramPair;
 use citadel_negotiation::Input;
@@ -63,7 +64,11 @@ async fn ask<R: Ratchet>(ends: &Ends<R>, at: &PairCoordinates) -> Option<PairGra
 
 /// Opens and proves the seat, hands it to the connection, and says when to renew it.
 async fn sit<R: Ratchet>(ends: &Ends<R>, grant: &PairGrant) -> Option<(PairDatagrams, Instant)> {
-    let seat = match open_pair_seat(&grant.seat, &ends.client).await {
+    let pair = Use::Peer {
+        session_cid: ends.cids.0,
+        peer_cid: ends.cids.1,
+    };
+    let seat = match for_use(pair, open_pair_seat(&grant.seat, &ends.client)).await {
         Ok(seat) => seat,
         Err(why) => {
             log::info!(target: "citadel", "Datagram pair seat with peer {} not taken: {why:?}", ends.cids.1);

@@ -6,8 +6,8 @@ server = "proof.staging.example.net:12349"
 username = "vpnproof-turn1"
 password_file = "/run/credentials/citadel-vpn-proof.service/password"
 
-[peers.workspace]
-restate_every_secs = 300
+[peers]
+workspace = true
 
 [exit]
 label = "VPN proof exit (turn1)"
@@ -20,11 +20,15 @@ block_private_destinations = true
 block_outgoing_mail = true
 blocked_ports = []
 new_connections_per_second = 50
+new_connections_per_second_total = 500
 tracked_connections = 2000
+tracked_connections_total = 8000
 masquerade_ports = "10000-48999"
 bandwidth_kbps_total = 300000
 bandwidth_kbps_per_peer = "unlimited"
-records = "counts"
+records = "off"
+records_days = 30
+records_most_mb = 200
 profile = "balanced"
 offload = "off"
 nft = "/usr/sbin/nft"

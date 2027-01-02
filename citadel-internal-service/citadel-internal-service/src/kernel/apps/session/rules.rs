@@ -18,10 +18,14 @@ pub(crate) enum Refusal {
     Limit,
     Invalid,
     NoIdentity,
+    IdentityNotLinked,
     IdentityLocked,
     NotConfigured,
     Session,
     Authority,
+    /// A VPN is on that the session could not be held to.
+    #[cfg(feature = "vpn")]
+    VpnOn,
     /// Allowed, and the external server could not be reached; the detail is logged only.
     Unavailable(String),
 }
@@ -34,10 +38,13 @@ impl Refusal {
             Self::Limit => r::LIMIT,
             Self::Invalid => r::INVALID,
             Self::NoIdentity => r::NO_IDENTITY,
+            Self::IdentityNotLinked => r::IDENTITY_NOT_LINKED,
             Self::IdentityLocked => r::IDENTITY_LOCKED,
             Self::NotConfigured => r::NOT_CONFIGURED,
             Self::Session => r::SESSION,
             Self::Authority => r::AUTHORITY,
+            #[cfg(feature = "vpn")]
+            Self::VpnOn => r::VPN_ON,
             Self::Unavailable(_) => r::UNAVAILABLE,
         }
     }
@@ -64,14 +71,13 @@ pub(crate) enum OpenDecision {
     },
 }
 
-/// `grant` is the server's word on the install (`None`: it allows nothing); `held` are the
-/// install's sessions for this member and acting user.
-pub(crate) fn decide_open(
+/// Whether the server allows `app_id`'s install a session to `server`: its canonical name, and
+/// the limits it is allowed under. An open and a session already held are judged alike.
+pub(crate) fn granted(
     grant: Option<&KernelGrant>,
     app_id: &str,
     server: &str,
-    held: &[Held],
-) -> Result<OpenDecision, Refusal> {
+) -> Result<(String, SessionLimits), Refusal> {
     let grant = grant.ok_or(Refusal::Ungranted)?;
     if grant.app_id != app_id {
         return Err(Refusal::Ungranted);
@@ -80,13 +86,25 @@ pub(crate) fn decide_open(
     let server = canonical_domain(server.trim())
         .map_err(|_| Refusal::Invalid)?
         .to_string();
-    let granted = grant
+    let listed = grant
         .servers
         .iter()
         .any(|allowed| canonical_domain(allowed).is_ok_and(|allowed| allowed.as_str() == server));
-    if !granted {
+    if !listed {
         return Err(Refusal::Ungranted);
     }
+    Ok((server, limits))
+}
+
+/// `grant` is the server's word on the install (`None`: it allows nothing); `held` are the
+/// install's sessions for this member and acting user.
+pub(crate) fn decide_open(
+    grant: Option<&KernelGrant>,
+    app_id: &str,
+    server: &str,
+    held: &[Held],
+) -> Result<OpenDecision, Refusal> {
+    let (server, limits) = granted(grant, app_id, server)?;
     let same = held.iter().find(|h| h.server == server);
     match same {
         Some(h) if !matches!(h.status, SessionStatus::Closed { .. }) => {

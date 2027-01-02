@@ -10,12 +10,15 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use uuid::Uuid;
 
 use crate::kernel::requests::handle_request;
+use crate::kernel::session_subscribers::SessionSubscribers;
 use crate::kernel::CitadelWorkspaceService;
 
 pub(super) struct Route<T: IOInterface + Sync, R: Ratchet> {
     this: CitadelWorkspaceService<T, R>,
     id: Uuid,
     rx: UnboundedReceiver<InternalServiceResponse>,
+    /// The session it joined beside the route that signed in, which it leaves with itself.
+    beside: Option<SessionSubscribers>,
     /// What arrived while an answer was awaited, in order.
     held: VecDeque<InternalServiceResponse>,
 }
@@ -29,8 +32,25 @@ impl<T: IOInterface + Sync, R: Ratchet> Route<T, R> {
             this: this.clone(),
             id,
             rx,
+            beside: None,
             held: VecDeque::new(),
         }
+    }
+
+    /// A route of its own on session `me`, which the account signed in on another one: only a
+    /// connection attached to a session may ask for it.
+    pub(super) fn beside(this: &CitadelWorkspaceService<T, R>, me: u64) -> Result<Self, String> {
+        let mut route = Self::open(this);
+        let sessions = this.server_connection_map.read();
+        let session = sessions.get(&me).ok_or("the session ended")?;
+        let _new = session.subscribers.attach(route.id);
+        route.beside = Some(session.subscribers.clone());
+        Ok(route)
+    }
+
+    /// The agent it asks.
+    pub(super) fn agent(&self) -> CitadelWorkspaceService<T, R> {
+        self.this.clone()
     }
 
     /// Sends `request` and waits up to `within` for its answer: the first response carrying its
@@ -78,6 +98,9 @@ impl<T: IOInterface + Sync, R: Ratchet> Route<T, R> {
 
 impl<T: IOInterface + Sync, R: Ratchet> Drop for Route<T, R> {
     fn drop(&mut self) {
+        if let Some(session) = &self.beside {
+            let _left = session.detach(self.id);
+        }
         let _ = self.this.tx_to_localhost_clients.write().remove(&self.id);
     }
 }

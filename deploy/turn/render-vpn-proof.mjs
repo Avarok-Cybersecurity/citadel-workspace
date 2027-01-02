@@ -34,12 +34,8 @@ const list = (items) => `[${items.map((i) => JSON.stringify(i)).join(", ")}]`;
  * every field required, unknown keys refused. The one function that knows its field names.
  */
 export function startupToml(entry, workspaceServer, routes, audience) {
-  const { restateEverySecs } = VPN_PROOF.workspaceAudience;
-  const peers = audience === "workspace"
-    ? `[peers.workspace]
-restate_every_secs = ${restateEverySecs}`
-    : `[peers]
-accept = ${list(entry.peers)}`;
+  const peers = `[peers]
+${audience === "workspace" ? "workspace = true" : `accept = ${list(entry.peers)}`}`;
   const head = `# Rendered by deploy/turn/render-vpn-proof.mjs for ${entry.id}. Do not edit: the next setup replaces it.
 version = 1
 
@@ -56,6 +52,9 @@ ${peers}
 exit = ${JSON.stringify(entry.exitUsername)}
 send_through = ${list(routes)}
 local_network = false
+include_citadel = false
+records = "server_setting"
+records_days_agreed = 0
 on_agent_gone = "hold"
 profile = ${JSON.stringify(VPN_PROOF.profile)}
 path = ${JSON.stringify(VPN_PROOF.clientPath)}
@@ -74,11 +73,15 @@ block_private_destinations = true
 block_outgoing_mail = ${VPN_PROOF.exitRules.blockOutgoingMail}
 blocked_ports = [${VPN_PROOF.exitRules.blockedPorts.join(", ")}]
 new_connections_per_second = ${VPN_PROOF.exitRules.newConnectionsPerSecond}
+new_connections_per_second_total = ${VPN_PROOF.exitRules.newConnectionsPerSecondTotal}
 tracked_connections = ${VPN_PROOF.exitRules.trackedConnections}
+tracked_connections_total = ${VPN_PROOF.exitRules.trackedConnectionsTotal}
 masquerade_ports = "${VPN_PROOF.natMin}-${VPN_PROOF.natMax}"
 bandwidth_kbps_total = ${VPN_PROOF.exitKbps}
 bandwidth_kbps_per_peer = "unlimited"
-records = "counts"
+records = "off"
+records_days = 30
+records_most_mb = 200
 profile = ${JSON.stringify(VPN_PROOF.profile)}
 offload = ${JSON.stringify(VPN_PROOF.exitOffload)}
 nft = ${JSON.stringify(NFT)}

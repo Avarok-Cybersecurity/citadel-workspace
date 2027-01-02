@@ -28,8 +28,10 @@ mod tests {
     use citadel_sdk::remote_ext::results::PeerConnectSuccess;
     use citadel_sdk::test_common::{server_info, wait_for_peers};
     use citadel_sdk::types::proto::vpn::VpnPathRefusal;
-    use citadel_sdk::vpn::citadel_vpn::Want;
-    use citadel_sdk::vpn::{get_vpn_packets_healing, open, Budget, Ended, HealingEnds, Packet};
+    use citadel_sdk::vpn::citadel_vpn::{Ask, RecordsChoice, Want, Wish};
+    use citadel_sdk::vpn::{
+        get_vpn_packets_healing, open, Budget, Ended, HealingEnds, Packet, Wishes,
+    };
     use futures::{SinkExt, StreamExt};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
@@ -197,7 +199,13 @@ mod tests {
                     let _ = tokio::time::timeout(RESEND, ends.0.next()).await;
                 }
                 assert_eq!(ends.1.budget(), Err(CLOSED), "the budget never flipped");
-                match open(&mut ends, Want::Everything).await {
+                let ask = Ask {
+                    want: Want::Everything,
+                    records: RecordsChoice::ServerSetting,
+                    round: 0,
+                };
+                let wishes = Wishes::always(Wish { ask, agreed: None });
+                match open(&mut ends, wishes).await {
                     Err(Ended::PathRefused(refusal)) => assert_eq!(refusal, CLOSED),
                     other => panic!("the tunnel did not end as refused: {other:?}"),
                 }

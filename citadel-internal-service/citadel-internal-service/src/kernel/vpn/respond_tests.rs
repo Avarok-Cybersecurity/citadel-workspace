@@ -7,7 +7,6 @@ use citadel_vpn_helper_client::TURN_VPN_OFF;
 use super::test_support::{act, cx, get, on, refusal, set, view, ALICE, SERVER};
 use super::Context;
 use crate::kernel::conversations::kv::MemoryKv;
-use crate::kernel::vpn::KILL_SWITCH_HOLD_SECS;
 
 #[tokio::test]
 async fn a_saved_choice_is_answered_with_the_view_and_read_back() {
@@ -25,14 +24,6 @@ async fn a_saved_choice_is_answered_with_the_view_and_read_back() {
         view(cx(&store, VpnSupport::Ready), get()).await.settings,
         on()
     );
-}
-
-#[tokio::test]
-async fn the_page_is_told_the_agents_hold_of_ten_minutes() {
-    let store = MemoryKv::default();
-    let read = view(cx(&store, VpnSupport::Ready), get()).await;
-    assert_eq!(read.kill_switch_hold_secs, 600);
-    assert_eq!(KILL_SWITCH_HOLD_SECS, 600);
 }
 
 #[tokio::test]
@@ -110,12 +101,34 @@ async fn a_person_is_chosen_only_after_the_agent_recorded_the_agreement() {
         server: VpnServerChoice::Person { cid: 9 },
         ..VpnSettings::unchosen()
     };
-    let ready = || cx(&store, VpnSupport::Ready);
+    let sam = [crate::kernel::vpn::people::PersonOffer {
+        cid: 9,
+        name: "sam".into(),
+        terms: crate::kernel::vpn::people::Terms {
+            identity: "ab".into(),
+        },
+        states: citadel_sdk::vpn::citadel_vpn::RecordsOffer {
+            on: false,
+            days: 30,
+        },
+    }];
+    let ready = || Context {
+        people: &sam,
+        ..cx(&store, VpnSupport::Ready)
+    };
     assert_eq!(
         refusal(ready(), set(person.clone())).await,
         VpnFailureReason::NoConsent
     );
-    view(ready(), act(VpnAction::AgreePerson { cid: 9 })).await;
+    view(
+        ready(),
+        act(VpnAction::AgreePerson {
+            cid: 9,
+            identity: sam[0].terms.identity.clone(),
+            records: citadel_internal_service_types::vpn::VpnRecords::Counts,
+        }),
+    )
+    .await;
     assert_eq!(view(ready(), set(person.clone())).await.settings, person);
     view(ready(), act(VpnAction::WithdrawPerson { cid: 9 })).await;
     assert_eq!(

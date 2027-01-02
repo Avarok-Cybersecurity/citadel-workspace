@@ -8,6 +8,7 @@ use citadel_internal_service_types::{
 
 pub(super) struct Hop {
     pub(super) transport: EdgeTransport,
+    pub(super) transport_known: bool,
     pub(super) path_kind: EdgePathKind,
     pub(super) in_use_by: Vec<UsageClass>,
     pub(super) route: Option<RouteHop>,
@@ -29,6 +30,7 @@ pub(super) fn edge(
         weight,
         edge_attributes: EdgeMetadata {
             transport: hop.transport,
+            transport_known: Some(hop.transport_known),
             path_kind: hop.path_kind,
             state: EdgeState::Active,
             in_use_by: hop.in_use_by,

@@ -81,6 +81,7 @@ pub(super) fn report<R: Ratchet, T: PlatformOps>(
 ) {
     if matches!(step, HealStep::Reattached) {
         session.link.path().healed();
+        crate::proto::address_wish::client::on_healed(session);
     }
     let event = NodeResult::LinkHeal(LinkHealEvent {
         session_cid: cid,

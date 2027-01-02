@@ -31,9 +31,7 @@ pub(crate) fn told_by(status: &HelperStatus) -> Option<Ended> {
 pub(crate) fn reason(why: Why) -> Option<VpnStopReason> {
     match why {
         Why::TurnedOff => None,
-        Why::WorkspaceAway => Some(VpnStopReason::WorkspaceAway),
-        Why::AgentSilent | Why::AgentGone => Some(VpnStopReason::AgentSilent),
-        Why::Unread => Some(VpnStopReason::HelperRefused),
+        Why::AgentSilent => Some(VpnStopReason::AgentSilent),
     }
 }
 
@@ -172,7 +170,7 @@ async fn keep_untold<T: IOInterface + Sync, R: Ratchet>(this: &CitadelWorkspaceS
     };
     let kept = store::keep_untold(&HostKv::global(this.host_io()), &waiting).await;
     if let Err(why) = kept {
-        log::warn!(target: "citadel", "[VPN] that blocking ended may not be told after a restart: {why:?}");
+        log::warn!(target: "citadel", "[VPN] that the VPN stopped may not be told after a restart: {why:?}");
     }
 }
 

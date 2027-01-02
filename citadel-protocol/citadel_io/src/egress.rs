@@ -8,37 +8,64 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 #[cfg(unix)]
 use std::os::fd::{AsFd, BorrowedFd};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::egress_use::current;
+pub use crate::egress_use::Use;
 use crate::tokio::net::{TcpSocket, TcpStream, UdpSocket};
 use crate::Mutex;
+
+/// Where a connection goes while the program's tunnel is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// Past the tunnel, by the machine's own link.
+    Outside,
+    /// Where everything the program does not make goes.
+    Through,
+}
 
 /// How a program makes its own sockets.
 #[cfg(unix)]
 pub trait Egress: Send + Sync + 'static {
-    /// Runs `make`, which makes one socket and does not wait.
-    fn making(&self, make: &mut dyn FnMut()) -> io::Result<()>;
+    /// Where a connection for `what` goes; `None` when whoever makes it did not say.
+    fn side(&self, what: Option<Use>) -> Side;
 
-    /// The socket just made, before anything is sent on it. `near`: it is for this computer
-    /// alone. An error means it must not be used.
-    fn made(&self, socket: BorrowedFd<'_>, near: bool) -> io::Result<()>;
+    /// Runs `make`, which makes one socket for `side` and does not wait.
+    fn making(&self, side: Side, make: &mut dyn FnMut()) -> io::Result<()>;
+
+    /// The socket just made, before anything is sent on it. An error means it must not be used.
+    fn made(&self, socket: BorrowedFd<'_>, made: Made) -> io::Result<()>;
 
     /// Whether the machine's traffic is in the program's tunnel, or held back by it.
     fn restricted(&self) -> bool;
+
+    /// Whether the account `session_cid` hides this computer's address from other members.
+    fn hides_address_of(&self, session_cid: u64) -> bool;
+
+    /// Whether the other end of a connection for `what` may be told that this computer has
+    /// `address`: one of the machine's own is not for a connection through the tunnel.
+    fn offers(&self, what: Option<Use>, address: IpAddr) -> bool;
 }
 
-/// How long the system may take over a name when what it said earlier will do. Its question goes
-/// into the tunnel, which answers nobody while it is down. Short: a dial's four seconds
-/// (`TRANSPORT_CONNECT_TIMEOUT`) hold this wait and the connection after it.
-const SYSTEM_LOOKUP: Duration = Duration::from_secs(1);
-/// The names of a person's own servers, relays and peers' relays: tens.
-const NAMES_KEPT: usize = 256;
+/// A socket as it was made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Made {
+    pub what: Option<Use>,
+    pub side: Side,
+    /// It is for this computer alone.
+    pub near: bool,
+}
+
 /// How soon a question already asked ends once a tunnel or a block comes up.
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
+
+#[path = "egress_names.rs"]
+mod names;
+pub use names::{lookup_host, lookup_host_port, outside, remember};
 
 struct Door {
     #[cfg(unix)]
@@ -76,6 +103,37 @@ fn door() -> &'static Door {
 /// would learn about this computer's own network would be about another.
 pub fn restricted() -> bool {
     door().restricted()
+}
+
+/// Where a connection for `what` goes now.
+pub fn side_of(what: Use) -> Side {
+    door().side_of(Some(what))
+}
+
+/// Whether the other end of the connection being made may be told that this computer has
+/// `address`.
+pub fn offers(address: IpAddr) -> bool {
+    #[cfg(unix)]
+    if let Some(egress) = &door().egress {
+        return egress.offers(current(), address);
+    }
+    let _ = address;
+    true
+}
+
+/// Whether the account `session_cid` hides this computer's address from other members: its own
+/// connections to them go through the program's tunnel.
+pub fn hides_address_of(session_cid: u64) -> bool {
+    #[cfg(unix)]
+    return door()
+        .egress
+        .as_ref()
+        .is_some_and(|egress| egress.hides_address_of(session_cid));
+    #[cfg(not(unix))]
+    {
+        let _ = session_cid;
+        false
+    }
 }
 
 /// `asking`, which is about this computer's own network, for as long as nothing restricts it:
@@ -122,39 +180,6 @@ pub fn is_near(at: &SocketAddr) -> bool {
     at.ip().to_canonical().is_loopback()
 }
 
-/// What `host` resolved to in an earlier run, for when nobody answers for it in this one: behind
-/// a block, or with the resolver down. It says only where to connect. Whoever saves an address
-/// has a server that proves its name there.
-pub fn remember(host: &str, port: u16, found: Vec<SocketAddr>) {
-    door().remember(&name_of(host, port), found);
-}
-
-/// What `host` last resolved to in this run with nothing in the way: what is worth saving.
-pub fn outside(host: &str, port: u16) -> Option<Vec<SocketAddr>> {
-    door().outside(&name_of(host, port))
-}
-
-fn name_of(host: &str, port: u16) -> String {
-    format!("{host}:{port}")
-}
-
-/// The addresses of `name`, a `host:port`.
-pub async fn lookup_host(name: &str) -> io::Result<Vec<SocketAddr>> {
-    door()
-        .look_up(name.to_owned(), crate::tokio::net::lookup_host(name))
-        .await
-}
-
-/// The addresses of `host`, with `port`.
-pub async fn lookup_host_port(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
-    door()
-        .look_up(
-            name_of(host, port),
-            crate::tokio::net::lookup_host((host, port)),
-        )
-        .await
-}
-
 impl Door {
     fn new(#[cfg(unix)] egress: Option<Box<dyn Egress>>) -> Self {
         Self {
@@ -190,53 +215,22 @@ impl Door {
         let Some(egress) = &self.egress else {
             return make();
         };
+        let what = current();
+        let side = egress.side(what);
         let (mut make, mut made) = (Some(make), None);
-        egress.making(&mut || made = make.take().map(|make| make()))?;
+        egress.making(side, &mut || made = make.take().map(|make| make()))?;
         let socket = made.ok_or_else(|| io::Error::other("no socket was made"))??;
-        egress.made(socket.as_fd(), near)?;
+        egress.made(socket.as_fd(), Made { what, side, near })?;
         Ok(socket)
     }
 
-    fn remember(&self, name: &str, found: Vec<SocketAddr>) {
-        let _earlier = self.saved.lock().insert(name.to_owned(), found);
-    }
-
-    fn outside(&self, name: &str) -> Option<Vec<SocketAddr>> {
-        self.known.lock().get(name).cloned()
-    }
-
-    /// In the tunnel a name may mean an address only the tunnel reaches, so what it meant outside
-    /// comes first, and the tunnel's answer after it.
-    async fn look_up(
-        &self,
-        name: String,
-        system: impl Future<Output = io::Result<impl Iterator<Item = SocketAddr>>>,
-    ) -> io::Result<Vec<SocketAddr>> {
-        let saved = || self.saved.lock().get(&name).cloned();
-        if !self.restricted() {
-            let found: Vec<_> = match system.await {
-                Ok(found) => found.collect(),
-                Err(why) => return saved().ok_or(why),
-            };
-            // A tunnel that came up meanwhile may have given this answer.
-            let mut known = self.known.lock();
-            let room = known.len() < NAMES_KEPT || known.contains_key(&name);
-            if !found.is_empty() && room && !self.restricted() {
-                known.insert(name, found.clone());
-            }
-            return Ok(found);
+    fn side_of(&self, what: Option<Use>) -> Side {
+        #[cfg(unix)]
+        if let Some(egress) = &self.egress {
+            return egress.side(what);
         }
-        let Some(mut found) = self.outside(&name).or_else(saved) else {
-            return Ok(system.await?.collect());
-        };
-        if let Ok(Ok(now)) = crate::time::timeout(SYSTEM_LOOKUP, system).await {
-            for address in now {
-                if !found.contains(&address) {
-                    found.push(address);
-                }
-            }
-        }
-        Ok(found)
+        let _ = what;
+        Side::Outside
     }
 }
 

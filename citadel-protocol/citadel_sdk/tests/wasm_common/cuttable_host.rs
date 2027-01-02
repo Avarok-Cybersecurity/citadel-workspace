@@ -80,6 +80,9 @@ impl RtcPeer for CuttablePeer {
     fn route(&self) -> LocalBoxFuture<'_, std::io::Result<RtcRoute>> {
         self.inner.route()
     }
+    fn relay(&self) -> LocalBoxFuture<'_, std::io::Result<ReportedRelay>> {
+        self.inner.relay()
+    }
     fn open_channel(
         &self,
         kind: RtcChannelKind,
@@ -135,6 +138,12 @@ impl RtcChannelSender for CutSender {
     }
     fn poll_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
         self.inner.poll_ready(cx)
+    }
+    fn poll_paced_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
+        self.inner.poll_paced_ready(cx)
+    }
+    fn round_trip(&self) -> Option<std::time::Duration> {
+        self.inner.round_trip()
     }
     fn backlog(&self) -> Option<(usize, usize)> {
         self.inner.backlog()

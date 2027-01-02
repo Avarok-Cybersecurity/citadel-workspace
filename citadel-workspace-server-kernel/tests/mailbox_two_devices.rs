@@ -150,3 +150,21 @@ async fn a_revoked_device_loses_its_mailbox_and_the_other_keeps_receiving() {
         "the phone's box went with its message"
     );
 }
+
+#[tokio::test]
+async fn an_account_that_is_gone_leaves_no_device_and_no_mail() {
+    let (mailbox, alice) = setup();
+    drop(signed_in(&mailbox, bob(LAPTOP)).await);
+    drop(signed_in(&mailbox, bob(PHONE)).await);
+    fan_out(&alice, 1).await;
+
+    mailbox.forget_account(BOB).await.expect("forgotten");
+
+    for outcome in fan_out(&alice, 2).await {
+        assert!(outcome.is_err(), "no box is left to take it: {outcome:?}");
+    }
+    for device in [LAPTOP, PHONE] {
+        let back = mailbox.open("bob", bob(device));
+        assert_eq!(taken(&back).await, 0);
+    }
+}

@@ -1,14 +1,13 @@
 //! A blocked machine whose agent is of no help (06 §6.5): killed, stopped in its tracks, or
-//! connected and silent. A person can turn the block off, and it ends by itself with the helper
-//! alone. Root, in the namespaces of `common`; the CI job runs it.
+//! connected and silent. The block stays, with the helper alone and after that one started again,
+//! until a person turns it off. Root, in the namespaces of `common`; the CI job runs it.
 #![cfg(target_os = "linux")]
 
 mod common;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
-use citadel_vpn_helper_client::wire::{Workspace, ALIVE_EVERY_SECS, SILENT_AFTER_SECS};
 use citadel_vpn_helper_client::{agent_group, status, HelperClient, HelperStatus, Stuck};
 
 use common::agent::*;
@@ -16,12 +15,11 @@ use common::child::ChildProc;
 use common::service::*;
 use common::*;
 
-/// Between two looks of the helper at the clock, and what a loaded machine adds.
-const LOOK: Duration = Duration::from_secs(6);
+/// Several of the helper's looks at the clock, and longer than an agent takes to say that it is there.
+const A_WHILE: Duration = Duration::from_secs(20);
 
-/// The agent. `block <limit>` blocks and says nothing more; `alive <limit>` goes on saying it is
-/// there; `tunnel <limit>` leaves its tunnel up; `off` is the person's command;
-/// `status` asks how the helper is.
+/// The agent. `block` blocks and says nothing more; `tunnel` leaves its tunnel up; `off` is the
+/// person's command; `status` asks how the helper is.
 #[test]
 #[ignore]
 fn child() {
@@ -38,25 +36,20 @@ fn child() {
         println!("CVH {:?}", status(&socket(), WAIT));
         return;
     }
-    let (what, limit) = role.split_once(' ').unwrap();
-    let limit = Duration::from_secs(limit.parse().unwrap());
     let apply = plan(OnAgentGone::Hold);
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
-    let device = client.apply(7, &apply.plan, apply.carriers, limit).unwrap();
-    let _kept = match what {
+    let device = client.apply(7, &apply.plan, apply.carriers).unwrap();
+    let _kept = match role.as_str() {
         "tunnel" => Some(device),
         _ => {
             drop(device);
-            client.hold(Workspace::There).unwrap();
+            client.hold().unwrap();
             None
         }
     };
     println!("CVH ready");
     loop {
-        std::thread::sleep(Duration::from_secs(ALIVE_EVERY_SECS.into()));
-        if what == "alive" {
-            client.alive(Workspace::There).unwrap();
-        }
+        std::thread::park();
     }
 }
 
@@ -83,7 +76,7 @@ fn a_person_turns_it_off_when_the_agent_was_killed_or_does_not_answer() {
     let before = snapshot();
     // Both may use the VPN; only one of them turned it on.
     let helper = Helper::start(&format!("{}linux_user={OTHER_USER}\n", callers(USER)));
-    for role in ["block 300", "tunnel 300"] {
+    for role in ["block", "tunnel"] {
         for how in ["KILL", "STOP"] {
             let agent = agent(role);
             signal(&agent, how);
@@ -110,58 +103,35 @@ fn a_person_turns_it_off_when_the_agent_was_killed_or_does_not_answer() {
     teardown();
 }
 
+/// Killed, its connection closes; stopped, it stays open and nothing is said on it.
 #[test]
 #[ignore]
-fn the_block_of_a_killed_agent_ends_at_its_limit_with_the_helper_alone() {
+fn a_block_whose_agent_is_of_no_help_stays_until_a_person_turns_it_off() {
     install();
     setup();
     let before = snapshot();
-    let _helper = Helper::start(&callers(USER));
-    let limit = Duration::from_secs(12);
-    let agent = agent("block 12");
-    signal(&agent, "KILL");
-    let went = Instant::now();
-    drop(agent);
-    std::thread::sleep(limit / 2);
-    assert!(blocked(), "{:?} after it went", went.elapsed());
-    std::thread::sleep((limit + LOOK).saturating_sub(went.elapsed()));
-    assert!(!blocked());
-    assert_eq!(snapshot(), before);
-    // The agent is back: it hears that nothing blocks any more, and why.
-    let back = said(&words(USER, AGENT, "status")).join(" ");
-    for part in ["hold_left_secs: None", "tunnel: 7", "AgentGone"] {
-        assert!(back.contains(part), "{part}: {back}");
+    let mut helper = Helper::start(&callers(USER));
+    for role in ["block", "tunnel"] {
+        for how in ["KILL", "STOP"] {
+            let agent = agent(role);
+            signal(&agent, how);
+            std::thread::sleep(A_WHILE);
+            assert!(blocked(), "{role}, {how}");
+            drop((agent, helper));
+            assert!(blocked(), "{role}, {how}: the helper went");
+            helper = Helper::start(&callers(USER));
+            std::thread::sleep(A_WHILE);
+            assert!(blocked(), "{role}, {how}: the helper is back");
+            let back = said(&words(USER, AGENT, "status")).join(" ");
+            for part in ["blocking: true", "ended: None"] {
+                assert!(back.contains(part), "{role}, {how}: {part}: {back}");
+            }
+            assert_eq!(said(&words(USER, AGENT, "off")), ["off"], "{role}, {how}");
+            std::thread::sleep(Duration::from_millis(300));
+            assert_eq!(snapshot(), before, "{role}, {how}");
+        }
     }
-    teardown();
-}
-
-/// The limit is shorter than the silence that starts it, so it ends as soon as the agent counts as
-/// silent: seconds instead of the ten minutes.
-#[test]
-#[ignore]
-fn what_a_stopped_agent_left_ends_and_that_of_one_that_is_there_does_not() {
-    install();
-    setup();
-    let before = snapshot();
-    let _helper = Helper::start(&callers(USER));
-    let silent = Duration::from_secs(SILENT_AFTER_SECS.into());
-    for role in ["block 5", "tunnel 5"] {
-        let stopped = agent(role);
-        signal(&stopped, "STOP");
-        std::thread::sleep(silent - LOOK - LOOK);
-        assert!(blocked(), "{role}: not silent for long enough");
-        std::thread::sleep(LOOK * 3);
-        assert!(!blocked(), "{role}");
-        // The device goes with its last descriptor, which a stopped agent still has.
-        drop(stopped);
-        std::thread::sleep(Duration::from_millis(300));
-        assert_eq!(snapshot(), before, "{role}");
-    }
-
-    let there = agent("alive 5");
-    std::thread::sleep(silent + LOOK);
-    assert!(blocked(), "its agent is there");
-    drop(there);
+    drop(helper);
     teardown();
 }
 
@@ -182,7 +152,7 @@ fn a_block_whose_saved_state_cannot_be_read_stays_and_a_person_turns_it_off() {
         helper
     };
     let helper = Helper::start(&callers(USER));
-    let agent = agent("block 300");
+    let agent = agent("block");
     signal(&agent, "KILL");
     drop(agent);
     std::thread::sleep(Duration::from_millis(500));

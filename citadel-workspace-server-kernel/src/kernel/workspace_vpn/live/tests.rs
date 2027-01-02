@@ -90,23 +90,45 @@ fn an_unreadable_body_is_no_offer() {
     assert_eq!(offer("x").label, "x");
 }
 
-/// 07 §7.10: the accounts a node names are kept while its lane is open, and forgotten with it.
+/// An account signed in on a second device goes on offering from the first.
 #[test]
-fn the_accounts_a_node_names_are_kept_while_its_lane_is_open() {
+fn a_second_device_that_serves_nobody_takes_no_offer_away() {
     let mut live = LiveMembers::default();
-    let g = live.opened(7, "xavier");
-    let body = VpnHelloBody {
-        offer: Some(offer("Frankfurt")),
-        advertised: None,
-        asks: Some(vec![11, 12]),
-        verdicts: None,
-        server_key: None,
+    let computer = live.opened(7, "xavier");
+    live.heard(
+        7,
+        computer,
+        MemberSays::from_hello(&exit_hello(EXIT, "Frankfurt")),
+    );
+    let phone = live.opened(7, "xavier");
+    assert!(!live.heard(7, phone, MemberSays::default()));
+    assert!(live.offering(7).is_some());
+    assert!(!live.ended(7, phone));
+    assert!(live.candidates()[0].online);
+    assert!(live.ended(7, computer));
+    assert!(!live.candidates()[0].online);
+}
+
+/// 07 §7.10: whom an account asks to be confirmed to is read from an agent that can ask.
+#[test]
+fn only_an_agent_that_can_ask_is_read_as_asking() {
+    let account = AccountSays {
+        round: 1,
+        confirm_me_to: [7].into(),
+        offered_in: vec![],
     };
-    let hello = Hello::new(1, Vec::new())
-        .with_vpn_roles(EXIT)
-        .with_body(SettingId::VPN, body.encode());
-    live.heard(7, g, MemberSays::from_hello(&hello));
-    assert_eq!(live.asks(7), Some(&[11, 12][..]));
-    live.ended(7, g);
-    assert_eq!(live.asks(7), None);
+    let body = VpnHelloBody {
+        account: Some(account.clone()),
+        ..VpnHelloBody::default()
+    };
+    let own = *citadel_proto::constants::PROTOCOL_VERSION;
+    let earlier = own - 1;
+    assert!(!protocol_version_at_least(
+        Some(earlier),
+        MEMBER_CONFIRM_SINCE
+    ));
+    for (version, read) in [(own, Some(account)), (earlier, None)] {
+        let hello = Hello::new(version, Vec::new()).with_body(SettingId::VPN, body.encode());
+        assert_eq!(MemberSays::from_hello(&hello).account, read, "{version}");
+    }
 }

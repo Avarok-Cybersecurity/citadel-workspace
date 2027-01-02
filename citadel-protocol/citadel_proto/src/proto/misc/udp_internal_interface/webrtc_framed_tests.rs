@@ -20,7 +20,14 @@ struct FarSide {
 fn channel() -> (RtcChannel, FarSide) {
     let (sender, sent) = mpsc::channel(8);
     let (deliver, messages) = mpsc::channel(8);
-    (RtcChannel { sender, messages }, FarSide { sent, deliver })
+    (
+        RtcChannel {
+            paced: sender.clone(),
+            sender,
+            messages,
+        },
+        FarSide { sent, deliver },
+    )
 }
 
 fn tunnel_frame(tid: u32, payload: &[u8]) -> Vec<u8> {

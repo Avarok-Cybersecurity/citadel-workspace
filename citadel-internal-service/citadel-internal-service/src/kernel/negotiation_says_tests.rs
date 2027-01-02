@@ -1,6 +1,6 @@
 use super::*;
 use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
-use citadel_sdk::vpn::citadel_vpn::{Audience, IpNet, Records, Serves, VPN_MTU};
+use citadel_sdk::vpn::citadel_vpn::{Audience, IpNet, RecordsOffer, Serves, VPN_MTU};
 
 const ALICE: u64 = 0xA11CE;
 const BOB: u64 = 0xB0B;
@@ -14,7 +14,10 @@ fn offer() -> ServerOffer {
         v6_prefix: None,
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         mtu: VPN_MTU,
-        records: Records::Counts,
+        records: RecordsOffer {
+            on: false,
+            days: 30,
+        },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,
@@ -25,12 +28,14 @@ fn offer() -> ServerOffer {
 
 fn exit(users: &[u64]) -> Says {
     Says {
-        relay: false,
         exit: Some(ExitSays {
             offer: offer(),
             users: users.iter().copied().collect(),
-            asks: None,
+            rooms: vec!["finance".into()],
         }),
+        server_confirms: true,
+        server_known: true,
+        ..Says::default()
     }
 }
 
@@ -120,33 +125,95 @@ fn accepting_a_peer_is_said_again_to_that_peer_alone() {
     assert!(again.vpn_roles().server);
 }
 
-fn said_asks(hello: &Hello) -> Option<Vec<u64>> {
+fn said_account(hello: &Hello) -> Option<AccountSays> {
     hello
         .body(SettingId::VPN)
         .map(|body| VpnHelloBody::decode(body).unwrap())
-        .and_then(|body| body.asks)
+        .and_then(|body| body.account)
 }
 
-/// 07 §7.10: the accounts asked about are named to the workspace server and to nobody else, not
-/// even a peer who may use the exit.
+/// 07 §7.10: whom the account asks to be confirmed to, and the rooms its exit is offered to, are
+/// said to the workspace server and to nobody else, not even a peer who may use the exit.
 #[test]
-fn the_accounts_asked_about_are_named_to_the_workspace_server_alone() {
-    let mut says = exit(&[ALICE]);
-    if let Some(exit) = says.exit.as_mut() {
-        exit.asks = Some(vec![ALICE, BOB]);
-    }
-    let to_server = says.onto(base(), Lane::Server);
-    assert_eq!(said_asks(&to_server), Some(vec![ALICE, BOB]));
+fn what_is_asked_of_the_workspace_server_is_said_to_it_alone() {
+    let says = Says {
+        confirm_me_to: [BOB].into(),
+        round: 4,
+        ..exit(&[ALICE])
+    };
+    let asked = AccountSays {
+        round: 4,
+        confirm_me_to: [BOB].into(),
+        offered_in: vec!["finance".into()],
+    };
+    assert_eq!(said_account(&says.onto(base(), Lane::Server)), Some(asked));
     for peer in [ALICE, BOB] {
         let to_peer = says.onto(base(), Lane::Peer(peer));
-        assert_eq!(
-            said_asks(&to_peer),
-            None,
-            "peer {peer:x} heard who uses the exit"
-        );
+        assert_eq!(said_account(&to_peer), None, "{peer:x} heard it");
     }
-    assert_eq!(
-        said_offer(&says.onto(base(), Lane::Peer(ALICE))),
-        Some(offer())
-    );
+}
+
+/// A workspace server from before it can confirm anybody is asked nothing.
+#[test]
+fn an_older_workspace_server_is_asked_nothing() {
+    let says = Says {
+        confirm_me_to: [BOB].into(),
+        server_confirms: false,
+        server_known: true,
+        ..exit(&[ALICE])
+    };
+    let to_server = says.onto(base(), Lane::Server);
+    assert_eq!(said_account(&to_server), None);
+    assert_eq!(said_offer(&to_server), Some(offer()));
+}
+
+/// Wanting no computer any more is said again, as no ask at all.
+#[test]
+fn an_account_that_asks_no_more_says_so() {
+    let asks = Says {
+        confirm_me_to: [BOB].into(),
+        server_confirms: true,
+        server_known: true,
+        ..Says::default()
+    };
+    let said = asks.onto(base(), Lane::Server);
+    assert!(said_account(&said).is_some());
+    let quiet = Says {
+        server_confirms: true,
+        server_known: true,
+        ..Says::default()
+    };
+    let again = quiet.again(&said, Lane::Server).expect("said again");
+    assert_eq!(said_account(&again), None);
+}
+
+/// Signing out takes back both what was asked and what was offered, in a round of its own.
+#[test]
+fn a_goodbye_takes_back_all_the_workspace_server_was_told() {
+    let says = Says {
+        confirm_me_to: [BOB].into(),
+        round: 3,
+        ..exit(&[ALICE])
+    };
+    assert_eq!(says.goodbye(&base()), None, "it was told nothing");
+    let said = says.onto(base(), Lane::Server);
+    let (hello, round) = says.goodbye(&said).expect("it was told");
+    let account = said_account(&hello).expect("the round is said");
+    assert_eq!((account.round, round), (4, 4));
+    assert!(account.confirm_me_to.is_empty() && account.offered_in.is_empty());
+    assert_eq!(said_offer(&hello), None);
+    assert!(!hello.vpn_roles().server);
+}
+
+#[test]
+fn a_server_not_known_to_be_the_workspaces_hears_of_no_computer() {
+    let says = |server_known| Says {
+        confirm_me_to: [7].into(),
+        server_confirms: true,
+        server_known,
+        ..Says::default()
+    };
+    assert_eq!(says(false).account(), None);
+    let known = says(true).account().expect("asks");
+    assert_eq!(known.confirm_me_to, [7].into());
 }

@@ -8,7 +8,6 @@ use crate::kernel::vpn::tap_udp::{LentSource, TappedSource};
 use crate::kernel::vpn::tunnel::core::TurnedOnBy;
 use crate::kernel::vpn::tunnel::ports::{News, NotTaken};
 use citadel_sdk::vpn::citadel_vpn::{Frame, Plan};
-use citadel_vpn_helper_client::wire::Workspace;
 use futures::StreamExt;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -52,7 +51,7 @@ struct SlowHelper {
 }
 
 impl Helper for SlowHelper {
-    fn apply(&mut self, _: &Plan, _: Vec<IpAddr>, _: u32) -> Result<Device, HelperFailure> {
+    fn apply(&mut self, _: &Plan, _: Vec<IpAddr>) -> Result<Device, HelperFailure> {
         self.left.rules.store(1, Ordering::SeqCst);
         self.left.devices.fetch_add(1, Ordering::SeqCst);
         let ((source, sink), far) = pair();
@@ -63,14 +62,14 @@ impl Helper for SlowHelper {
             held: Box::new(OpenDevice(self.left.devices.clone())),
         })
     }
-    fn hold(&mut self, _: Workspace) -> Result<InPlace, HelperFailure> {
+    fn hold(&mut self) -> Result<InPlace, HelperFailure> {
         Ok(match self.left.rules.load(Ordering::SeqCst) {
             0 => InPlace::Nothing,
-            _ => InPlace::Rules { left: None },
+            _ => InPlace::Rules,
         })
     }
-    fn alive(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure> {
-        self.hold(workspace)
+    fn alive(&mut self) -> Result<InPlace, HelperFailure> {
+        self.hold()
     }
     fn stop(&mut self) -> Result<(), HelperFailure> {
         std::thread::sleep(Duration::from_millis(20));

@@ -15,7 +15,7 @@ describe('turning VPN on asks consent once per subject, from what the agent reco
 
   it("a person's connection needs that person's consent, named", () => {
     const view: VpnView = offView({ offered: [FRANKFURT, { ...MIRA, agreed: false }] });
-    expect(consentDue(view, on({ server: { Person: { cid: MIRA.cid } } }), WS)).toEqual({ kind: 'person', cid: MIRA.cid, name: 'Mira Okafor' });
+    expect(consentDue(view, on({ server: { Person: { cid: MIRA.cid } } }), WS)).toEqual({ kind: 'person', cid: MIRA.cid, name: 'Mira Okafor', identity: 'ab12', records: 'Counts' });
     expect(consentDue(offView(), on({ server: { Person: { cid: MIRA.cid } } }), WS)).toBeNull();
   });
 
@@ -26,7 +26,7 @@ describe('turning VPN on asks consent once per subject, from what the agent reco
 
   it('agreeing is the agent action for that subject', () => {
     expect(agreeAction({ kind: 'workspace', workspace: WS })).toBe('AgreeWorkspace');
-    expect(agreeAction({ kind: 'person', cid: MIRA.cid, name: 'Mira Okafor' })).toEqual({ AgreePerson: { cid: MIRA.cid } });
+    expect(agreeAction({ kind: 'person', cid: MIRA.cid, name: 'Mira Okafor', identity: 'ab12', records: 'Counts' })).toEqual({ AgreePerson: { cid: MIRA.cid, identity: 'ab12', records: 'Counts' } });
   });
 });
 

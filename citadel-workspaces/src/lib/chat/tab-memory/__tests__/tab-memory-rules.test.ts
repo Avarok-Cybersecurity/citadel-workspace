@@ -30,13 +30,13 @@ describe('a conversation\'s kept tabs', () => {
 
   it('closing the tab in front puts Messages in front; closing another keeps it', () => {
     const two: TabState = run([{ kind: 'open', tab: tab('a') }, { kind: 'open', tab: tab('b') }]);
-    expect(applyChange(two, { kind: 'close', id: 'b' })).toEqual({ tabs: [tab('a')], active: null });
-    expect(applyChange(two, { kind: 'close', id: 'a' })).toEqual({ tabs: [tab('b')], active: 'b' });
+    expect(applyChange(two, { kind: 'close', id: 'b' })).toEqual({ tabs: [tab('a')], active: null, hidden: [] });
+    expect(applyChange(two, { kind: 'close', id: 'a' })).toEqual({ tabs: [tab('b')], active: 'b', hidden: [] });
   });
 
   it('follows a rename without moving the tab or what is in front', () => {
     const two: TabState = run([{ kind: 'open', tab: tab('a') }, { kind: 'open', tab: tab('b') }]);
-    expect(applyChange(two, { kind: 'retitle', id: 'a', title: 'Budget' })).toEqual({ tabs: [{ id: 'a', title: 'Budget' }, tab('b')], active: 'b' });
+    expect(applyChange(two, { kind: 'retitle', id: 'a', title: 'Budget' })).toEqual({ tabs: [{ id: 'a', title: 'Budget' }, tab('b')], active: 'b', hidden: [] });
   });
 
   it('keeps at most MAX_TABS_PER_CHAT, dropping the leftmost, never the one just opened', () => {
@@ -64,7 +64,7 @@ describe('the account\'s memory', () => {
 
   it('keeps a pane\'s active tab, which is no document', () => {
     const memory: TabMemory = noteChange(EMPTY_MEMORY, { key: 'pane:n1', node: 'n1', pane: true }, { kind: 'activate', id: 'chat' }, 1);
-    expect(stateOf(memory, 'pane:n1')).toEqual({ tabs: [], active: 'chat' });
+    expect(stateOf(memory, 'pane:n1')).toEqual({ tabs: [], active: 'chat', hidden: [] });
   });
 
   it('keeps at most MAX_CHATS conversations, the least recently changed going first', () => {
@@ -85,7 +85,7 @@ describe('the account\'s memory', () => {
 describe('on return', () => {
   it('drops tabs that can no longer open, and puts Messages in front if the active one was among them', () => {
     const state: TabState = run([{ kind: 'open', tab: tab('keep') }, { kind: 'open', tab: tab('gone') }]);
-    expect(restoredState(state, (t: KeptTab): boolean => t.id !== 'gone')).toEqual({ tabs: [tab('keep')], active: null });
-    expect(restoredState({ ...state, active: 'keep' }, (t: KeptTab): boolean => t.id !== 'gone')).toEqual({ tabs: [tab('keep')], active: 'keep' });
+    expect(restoredState(state, (t: KeptTab): boolean => t.id !== 'gone')).toEqual({ tabs: [tab('keep')], active: null, hidden: [] });
+    expect(restoredState({ ...state, active: 'keep' }, (t: KeptTab): boolean => t.id !== 'gone')).toEqual({ tabs: [tab('keep')], active: 'keep', hidden: [] });
   });
 });

@@ -13,8 +13,7 @@ fn on_turn(relay: &TurnRelayIdentity) -> P2pPathCell {
     let quality = RouteQuality {
         relay: RelayChoice {
             relay: Some(relay.clone()),
-            samples: Vec::new(),
-            owner: None,
+            ..RelayChoice::default()
         },
         rtt: None,
     };

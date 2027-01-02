@@ -4339,6 +4339,1172 @@
      }
     }
    ]
+  },
+  {
+   "name": "a window of the desktop as the only surface",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "desktop_window"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a window of the desktop for one person's own install",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "self"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a window of the desktop for an app only chats install",
+   "expect": "Scopes",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "scopes"
+     ],
+     "value": [
+      "group_chat",
+      "peer_chat"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a note in a window",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates two products of one extension, one shown in a tab",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Meeting note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "node_tab"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a name of 32 characters and a file name of 64",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "éééééééééééééééééééééééééééééééé",
+       "extension": "note",
+       "file_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates 8 products",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note 0",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 1",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 2",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 3",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 4",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 5",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 6",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 7",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates an empty list of products",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": []
+    }
+   ]
+  },
+  {
+   "name": "creates 9 products",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note 0",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 1",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 2",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 3",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 4",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 5",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 6",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 7",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note 8",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates two products of one name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      },
+      {
+       "name": "Note",
+       "extension": "md",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with no name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a name of 33 characters",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a line break in its name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "No\nte",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a space before its name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": " Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a dot in its extension",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": ".note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with an upper-case extension",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "NOTE",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product the app does not open",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "txt",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product in an app that opens nothing",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with no file name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a file name of 65 characters",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a path for a file name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "../note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a backslash in its file name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "a\\b",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a hidden file name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": ".note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with a dot after its file name",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "note.",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product on a surface the app does not paint",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "side_panel"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product on a surface there is not",
+   "expect": "Json",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "wall"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product with an unknown field",
+   "expect": "Json",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window",
+       "icon": "note"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product without a file name",
+   "expect": "Json",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "surface": "desktop_window"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

@@ -5,7 +5,7 @@
 use citadel_vpn_helper_client::wire::{Ended, Why};
 use serde::{Deserialize, Serialize};
 
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
@@ -13,8 +13,6 @@ pub struct Record {
     /// The person (a user number) whose tunnel was applied last, and its number.
     pub owner: Option<u32>,
     pub tunnel: u64,
-    /// Since when the journal cannot be read, in Unix seconds.
-    pub unread_since: Option<u64>,
     /// The last end of each person's tunnel that they were not told of, the newest last.
     pub ends: Vec<End>,
 }
@@ -33,7 +31,6 @@ impl Default for Record {
             version: VERSION,
             owner: None,
             tunnel: 0,
-            unread_since: None,
             ends: Vec::new(),
         }
     }

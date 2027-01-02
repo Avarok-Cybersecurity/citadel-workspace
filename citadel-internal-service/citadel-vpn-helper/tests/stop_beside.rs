@@ -8,9 +8,8 @@ use std::time::Duration;
 
 use citadel_vpn::{ClientChoices, Grant, IpNet, OnAgentGone, SendThrough};
 use citadel_vpn_helper::server::fake_os::{serve, FakeMachine};
-use citadel_vpn_helper_client::wire::Workspace;
 use citadel_vpn_helper_client::{
-    allow_on, end_heard, keep_off, HelperClient, HelperError, Notice, Refusal, Why,
+    allow_on, connect_in_turn, end_heard, keep_off, HelperClient, HelperError, Notice, Refusal, Why,
 };
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -49,8 +48,8 @@ impl Helper {
     fn blocked(&self) -> HelperClient {
         let mut agent = connect(&self.socket());
         let carrier = "203.0.113.7".parse().unwrap();
-        drop(agent.apply(7, &plan(), vec![carrier], WAIT).unwrap());
-        assert_eq!(agent.hold(Workspace::There).unwrap(), None);
+        drop(agent.apply(7, &plan(), vec![carrier]).unwrap());
+        agent.hold().unwrap();
         assert!(self.machine.recorded().rules.is_some());
         agent
     }
@@ -75,6 +74,8 @@ fn plan() -> citadel_vpn::Plan {
         routes: vec![everything],
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         mtu: citadel_vpn::VPN_MTU,
+        round: 0,
+        records: citadel_vpn::Records::Counts,
     };
     let choices = ClientChoices {
         send_through: SendThrough::All,
@@ -99,7 +100,7 @@ fn a_person_turns_it_off_beside_an_agent_that_says_nothing_and_that_agent_hears_
     assert!(agent.next_notice().is_err(), "its connection is closed");
     // An agent that did not read it hears it when it is back, until it says so.
     let back = connect(&helper.socket());
-    assert!(back.hold_left().is_none());
+    assert!(!back.found_a_block());
     assert_eq!(back.ended().unwrap().why, Why::TurnedOff);
     drop(back);
     end_heard(&helper.socket(), WAIT, 7).unwrap();
@@ -132,7 +133,29 @@ fn anything_else_beside_an_agent_is_busy_and_changes_nothing() {
         "{second:?}"
     );
     assert_eq!(helper.machine.recorded(), before);
-    assert_eq!(agent.alive(Workspace::There).unwrap(), None);
+    agent.alive().unwrap();
+}
+
+/// Whoever asks the helper a question is its agent for a moment. A tunnel that starts just then
+/// waits for that to end; behind an agent that stays it is told so.
+#[test]
+fn a_tunnel_waits_for_a_question_to_end_and_not_for_an_agent_that_stays() {
+    let helper = helper("in-turn");
+    let question = connect(&helper.socket());
+    let ends = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(question);
+    });
+    let mut agent = connect_in_turn(&helper.socket(), WAIT, WAIT).unwrap();
+    ends.join().unwrap();
+    let carrier = "203.0.113.7".parse().unwrap();
+    drop(agent.apply(7, &plan(), vec![carrier]).unwrap());
+    let second = connect_in_turn(&helper.socket(), WAIT, Duration::from_millis(200));
+    assert!(
+        matches!(second, Err(HelperError::Refused(Refusal::Busy))),
+        "{second:?}"
+    );
+    agent.alive().unwrap();
 }
 
 /// One that connects and says nothing does not stand in the way of the one that asks.

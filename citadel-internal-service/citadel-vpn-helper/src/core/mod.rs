@@ -13,6 +13,8 @@ pub mod record;
 pub mod recovery;
 pub mod route;
 pub mod rules;
+pub mod share;
+pub mod share_record;
 
 #[cfg(test)]
 mod admit_tests;

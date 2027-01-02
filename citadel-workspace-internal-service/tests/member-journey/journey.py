@@ -12,6 +12,7 @@ from window import Failed
 ENV = os.environ
 SITE, CANARY, SERVER = ENV["SITE"], ENV["CANARY_PORT"], KINDS[ENV["KIND"]]
 MEMBER, EXIT, OUTSIDE = (ENV[k].split() for k in ("MEMBER_ADDRESSES", "EXIT_ADDRESSES", "OUTSIDE_ADDRESSES"))
+THROUGH = SERVER.seen_from(*EXIT)
 admin, member = Person(**ADMIN), Person("mia", 12345, None, "cvft-A")
 
 
@@ -90,7 +91,7 @@ def allow_by_hand():
 
 def is_offered():
     global exit_cid
-    exit_cid = SERVER.offer(admin)
+    exit_cid = SERVER.offer(admin, member)
     return f"offered: {SERVER.what}"
 
 
@@ -118,7 +119,7 @@ def turn_on(server):
 def turns_on():
     global untouched
     untouched = settings()
-    if not SERVER.agreed(member.vpn("VpnAct", action=SERVER.consent(exit_cid)), exit_cid):
+    if not SERVER.agreed(SERVER.consent(member, exit_cid), exit_cid):
         raise Failed("the member's agreement was not kept")
     turn_on(SERVER.choice(exit_cid))
     return "the page says Connected"
@@ -129,25 +130,25 @@ def turn_on_by_hand():
     nor the agent's own way to it is needed."""
     member.vpn("SetVpnSettings", settings={**member.vpn("GetVpnSettings")["settings"], "enabled": False})
     member.connect(exit_cid)
-    member.vpn("VpnAct", action={"AgreePerson": {"cid": exit_cid}})
+    member.agree_to(exit_cid)
     turn_on({"Person": {"cid": exit_cid}})
 
 
 def all_traffic():
-    return must_be_seen_as(EXIT)
+    return must_be_seen_as(THROUGH)
 
 
 def nothing_else_broke():
     """The tunnel carries, Citadel answers, and the page still says so."""
     broken = []
-    for what in (lambda: member.workspace_answers(90), lambda: must_be_seen_as(EXIT), lambda: member.vpn_until("connected", connected, 30)):
+    for what in (lambda: member.workspace_answers(90), lambda: must_be_seen_as(THROUGH), lambda: member.vpn_until("connected", connected, 30)):
         try:
             what()
         except Failed as why:
             broken.append(str(why))
     if broken:
         raise Failed("; ".join(broken))
-    return f"the workspace answered; an outside website saw {EXIT[0]} and {EXIT[1]}"
+    return f"the workspace answered; an outside website saw {THROUGH[0]} and {THROUGH[1]}"
 
 
 def after_a_minute():
@@ -191,7 +192,7 @@ def turns_off():
 
 def on_and_off_again():
     turn_on(chosen["server"])
-    must_be_seen_as(EXIT)
+    must_be_seen_as(THROUGH)
     return f"carried again; {turns_off()}"
 
 

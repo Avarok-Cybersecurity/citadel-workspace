@@ -1,9 +1,9 @@
-use super::mem::{framed, sink, source, unframe, v4};
+use super::mem::{framed, sink, source, unframe, v4, wishes, ASK};
 use super::{open, read, Ended};
 use citadel_io::tokio;
 use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_types::proto::PathKind;
-use citadel_vpn::{CloseReason, Frame, Grant, Want, VPN_MTU};
+use citadel_vpn::{CloseReason, Frame, Grant, Records, VPN_MTU};
 use futures::StreamExt;
 
 fn grant() -> Grant {
@@ -13,6 +13,8 @@ fn grant() -> Grant {
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         routes: vec![],
         mtu: VPN_MTU,
+        round: 0,
+        records: Records::Counts,
     }
 }
 
@@ -23,15 +25,11 @@ const SITE: [u8; 4] = [93, 184, 216, 34];
 async fn open_asks_until_the_exit_grants() {
     let (to_client, from_exit) = source();
     let (to_exit, mut asked) = sink(1200);
-    let opened =
-        tokio::spawn(async move { open(&mut (from_exit, to_exit), Want::Everything).await });
+    let opened = tokio::spawn(async move { open(&mut (from_exit, to_exit), wishes()).await });
+    assert_eq!(unframe(asked.next().await.unwrap()), Frame::Ask(ASK));
     assert_eq!(
         unframe(asked.next().await.unwrap()),
-        Frame::Ask(Want::Everything)
-    );
-    assert_eq!(
-        unframe(asked.next().await.unwrap()),
-        Frame::Ask(Want::Everything),
+        Frame::Ask(ASK),
         "asked again"
     );
     to_client
@@ -49,7 +47,7 @@ async fn read_carries_both_ways_splits_to_the_budget_and_drops_spoofing() {
     let run = tokio::spawn(read(
         (os_source, os_sink),
         (from_exit, to_exit),
-        Want::Everything,
+        wishes(),
         grant(),
     ));
 
@@ -97,7 +95,7 @@ async fn a_path_too_narrow_tells_the_exit_and_ends() {
     let run = tokio::spawn(read(
         (os_source, os_sink),
         (from_exit, to_exit),
-        Want::Everything,
+        wishes(),
         grant(),
     ));
     os_in.unbounded_send(Ok(v4(ME, SITE, 1280))).unwrap();
@@ -129,7 +127,7 @@ async fn a_path_that_refuses_vpn_ends_open_and_read_with_its_reason() {
     to_exit.budget = Err(refusal);
     // Bounded: a path nobody checked would keep asking; a refusal is decided before any send.
     let mut citadel = (from_exit, to_exit);
-    let opening = open(&mut citadel, Want::Everything);
+    let opening = open(&mut citadel, wishes());
     let opened = tokio::time::timeout(REFUSED_AT_ONCE, opening).await;
     let opened = opened.expect("refused at once");
     assert!(matches!(opened, Err(Ended::PathRefused(r)) if r == refusal));
@@ -145,7 +143,7 @@ async fn a_path_that_refuses_vpn_ends_open_and_read_with_its_reason() {
     let reading = read(
         (os_source, os_sink),
         (from_exit, to_exit),
-        Want::Everything,
+        wishes(),
         grant(),
     );
     let ended = tokio::time::timeout(REFUSED_AT_ONCE, reading).await;

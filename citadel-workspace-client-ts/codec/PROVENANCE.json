@@ -1,8 +1,32 @@
 {
   "source": "citadel-workspace-codec",
   "wasm_bindgen_version": "0.2.129",
-  "wasm_sha256": "f242c503d18c81266b0762ac183f85a8743513d312e59972e1183c665b189934",
-  "wasm_bytes": 2222796,
+  "wasm_sha256": "84b3ac66f15fb1f48f3a7acf8c3c09686de100fccf65e99e12da89f7cd69e5b8",
+  "wasm_bytes": 2617954,
   "glue_sha256": "3de66524222cb818ab48e593c759a70f7239ed32e82722607b7d20556871e305",
-  "dts_sha256": "afc4bc3a4d1baf43c06f79d675d415ec8dfb39e36780c6185fae1333d88d8a20"
+  "dts_sha256": "afc4bc3a4d1baf43c06f79d675d415ec8dfb39e36780c6185fae1333d88d8a20",
+  "source_trees": {
+    "citadel-workspace-codec/src": "fe698c62eba09c4680488821a87b9020ebd632ec",
+    "citadel-workspace-codec/Cargo.toml": "e3a3092ec3491b72a010456343502dd7f9c614df",
+    "citadel-workspace-codec/Cargo.lock": "72d3a2dc74aa661e307055e3aad56a4eed1abb4a",
+    "citadel-workspace-codec/rust-toolchain.toml": "96bd03aa707432ca34f2b948da0dcda5da4dab1b",
+    "citadel-workspace-types/src": "29de73f03a505bf5bd0d4b9a8a25cffa2970bca4",
+    "citadel-workspace-types/build.rs": "009eb475e86f98f44b3dfe3815ea0e8ff92163b7",
+    "citadel-workspace-types/Cargo.toml": "65fbd26bf46581f6e310efac37310e212630efa6",
+    "citadel-internal-service/citadel-app-id": "a153ac3a304a2dfc02ead82a4c6f4cce823f1934",
+    "citadel-internal-service/citadel-app-net-policy": "88fc7a5b38b3299757c290594baeaa8eb83fd1ab",
+    "citadel-internal-service/citadel-app-sdk-types": "71d7d09f81995f271aa9b4570a6e316e2b92cc2f",
+    "citadel-internal-service/citadel-app-signature": "1777bd70b5d219f4101f8e8ceb6a94e9ca4f9e9d",
+    "citadel-internal-service/citadel-identity": "c3fcddc5d93f6b6ee11468c46520c0a0edbb90c5",
+    "citadel-internal-service/citadel-ihttp-types": "b99b1dccbe72bdd5318cc72dbc047bd07b512bc7",
+    "citadel-internal-service/citadel-internal-service-macros": "bf355161c44764fde111f0976d61248ca43aca26",
+    "citadel-internal-service/citadel-internal-service-types": "a7bbb193f0020219364db55097f8bb99558cfca9",
+    "citadel-protocol/citadel_identity_digest": "75bf37c77e9976e6bcbf379ccb4834b25e90099a",
+    "citadel-protocol/citadel_io": "e8ac8d7bc8925ce20d3237e925f3ad266f9387c7",
+    "citadel-protocol/citadel_io_macros": "5685cb1341a0adf16d9a7d012ca64855065b3abd",
+    "citadel-protocol/citadel_types": "2ef56577f5020fb01039c4456f416bf99f987eb6",
+    "Cargo.toml": "affc4a26f574ad66bb790f0b0bfc5ef3934a6057",
+    "citadel-internal-service/Cargo.toml": "0a61f64710ebd69f597e4e078ccb616b561f95a5",
+    "citadel-protocol/Cargo.toml": "b41941fbe57ad16482ee1f88a0bec347d1ac9f23"
+  }
 }

@@ -20,6 +20,9 @@ test("the client's start-up file: the exit's account, host routes only, its rout
 exit = "vpnproof-turn1"
 send_through = ["9.9.9.9/32", "2620:fe::fe/128", "149.112.112.112/32", "2620:fe::9/128"]
 local_network = false
+include_citadel = false
+records = "server_setting"
+records_days_agreed = 0
 on_agent_gone = "hold"
 profile = "balanced"
 path = "automatic"

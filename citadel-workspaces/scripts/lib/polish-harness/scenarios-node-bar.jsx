@@ -28,6 +28,7 @@ import { roster } from './scenarios-avatar-group.jsx';
 import { DEEP, treeNode } from './scenarios-screens.jsx';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { domainNode, workspaceState } from './workspace-state';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 
 const NOTHING = () => {};
 const CALENDAR = 'net.avarok.calendar';
@@ -72,13 +73,13 @@ function NodeBar({ room, tab, beside, editing }) {
   const [active, setActive] = useState(TAB_KEYS[tab]);
   const { id, nodes } = ROOMS[room];
   const list = deriveTabList({ chatEnabled: true, node: { kind: 'list', appIds: [CALENDAR] }, workspace: { kind: 'absent' } });
-  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
+  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, desktop: { open: false, show: () => {}, close: () => {} }, change: async () => true, hidden: [], hide: () => undefined, show: () => undefined };
   const pane = (text) => { const body = <div className="p-[16px]" data-testid="node-bar-body">{text}</div>; return beside ? <Beside>{body}</Beside> : body; };
   return (
     <InApp nodeId={id} nodes={nodes}>
       <OfficeLayout title={nodes[id].name} nodeId={id} roster={roster(12)} isEditing={editing} onEditToggle={NOTHING} canEdit>
-        <NodeTabs model={model} contentView={pane('The page.')} chatChannelId="harness-channel" nodeId={id} roomName={nodes[id].name}
-          currentUserId="me" currentUserName="Me" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => pane('The calendar.')} />
+        <NodeTabs screen={pageScreen} model={model} contentView={pane('The page.')} chatChannelId="harness-channel" nodeId={id} roomName={nodes[id].name}
+          currentUserId="me" currentUserName="Me" currentUserCid={1n} rules={null} desktopPanel={<div data-testid="harness-desktop" />} appPanel={() => pane('The calendar.')} />
       </OfficeLayout>
     </InApp>
   );

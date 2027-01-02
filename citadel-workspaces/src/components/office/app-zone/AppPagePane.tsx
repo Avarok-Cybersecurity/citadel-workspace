@@ -7,9 +7,9 @@
  * stops, its boundary's error screen (boundary/AppBoundary.tsx), with the host's words and "Reload
  * app"; otherwise the placeholder, worded for a page.
  */
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { APP_PLACE_MIN_H } from '@/lib/citadel-apps/place-size';
+import { useCallback, useContext } from 'react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
-import { Skeleton } from '@/components/ui/skeleton';
 import { mountFor } from '@/lib/citadel-apps/first-party/registry';
 import type { NodeAppPage } from '@/lib/citadel-apps/node-app-metadata';
 import { PAGE_PLACEMENT_ID } from '@/lib/citadel-apps/runtime/placement';
@@ -19,6 +19,8 @@ import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZone
 import type { ZoneProps, ZoneView } from './zone-state';
 import { usePlacedApp, useRuntimeMount, type PlacedApp } from './use-placed-app';
 import { AppPlace } from './app-conversation/AppPlace';
+import { AppSkeleton } from './app-loading';
+import { AppWhoSees } from './AppWhoSees';
 import { TopicJoinNotice } from './TopicJoinNotice';
 import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
@@ -26,36 +28,6 @@ import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 const PLACEHOLDER_HEIGHT: number = 240;
 
 type Ready = Extract<ZoneView, { kind: 'ready' }>;
-type HostState = 'starting' | 'running' | 'stopped';
-
-/** What the mounted host shows (zone-surface.ts `data-app-state`); text without a state is the runtime that did not load. */
-function useHostState(host: React.RefObject<HTMLDivElement>): HostState {
-  const [state, setState] = useState<HostState>('starting');
-  useEffect(() => {
-    const el: HTMLDivElement | null = host.current;
-    if (el === null) return undefined;
-    const read = (): void => {
-      const s: string | undefined = el.dataset.appState;
-      setState(s === 'running' || s === 'stopped' ? s : s === undefined && el.textContent !== '' ? 'stopped' : 'starting');
-    };
-    const watch: MutationObserver = new MutationObserver(read);
-    watch.observe(el, { attributes: true, attributeFilter: ['data-app-state'], childList: true, subtree: true, characterData: true });
-    read();
-    return (): void => watch.disconnect();
-  }, [host]);
-  return state;
-}
-
-function PageSkeleton({ label }: { label: string }): JSX.Element {
-  return (
-    <div className="absolute inset-0 flex flex-col gap-[12px] bg-background p-[16px]" aria-hidden="true" data-testid="app-page-skeleton">
-      <Skeleton className="h-[24px] w-1/3 motion-reduce:animate-none" />
-      <Skeleton className="min-h-0 w-full flex-1 motion-reduce:animate-none" />
-      <span className="sr-only">{label}</span>
-    </div>
-  );
-}
-
 interface PageHostProps {
   runtime: AppZoneRuntime;
   view: Ready;
@@ -69,15 +41,13 @@ function PageRuntimeHost({ runtime, view, reasonFor, nodeId, me }: PageHostProps
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
     runtime.mountPage(slots, { install, manifest: app.manifest, nodeId, me }),
   [runtime, install, app.manifest, nodeId, me]);
-  const { host, toolbar, conversation } = useRuntimeMount(install, mount, reasonFor);
-  const state: HostState = useHostState(host);
+  const { host, toolbar, conversation, identity, shows } = useRuntimeMount(install, mount, reasonFor);
   return (
-    <div className="flex h-full min-h-0 w-full flex-col" data-testid="app-page-pane" data-app-id={app.manifest.id} data-page-state={state}>
+    <div className="flex h-full min-h-0 w-full flex-col" data-testid="app-page-pane" data-app-id={app.manifest.id} data-page-state={shows.state}>
+      <AppWhoSees install={install} manifest={app.manifest} />
       <div ref={toolbar} data-testid="app-page-toolbar-slot" className="flex-shrink-0 px-[8px]" />
       <div className="flex-shrink-0 px-[8px]"><TopicJoinNotice installId={install.id} appName={app.manifest.name} /></div>
-      <AppPlace host={host} testId="app-page-host" conversation={conversation} appName={app.manifest.name} className="min-h-0 w-full flex-1 overflow-hidden">
-        {state === 'starting' && <PageSkeleton label={`Starting ${app.manifest.name}…`} />}
-      </AppPlace>
+      <AppPlace host={host} testId="app-page-host" conversation={conversation} identity={identity} shows={shows} appName={app.manifest.name} className="min-h-0 w-full flex-1 overflow-hidden" />
     </div>
   );
 }
@@ -86,7 +56,7 @@ function PlacedPage({ page, env }: { page: NodeAppPage; env: AppZoneEnvironment 
   const props: ZoneProps = { app: page.app, zone: PAGE_PLACEMENT_ID, height: PLACEHOLDER_HEIGHT, floor: null };
   const { facts, view, waiting, reasonFor, actions }: PlacedApp = usePlacedApp(props, env, 'page', page.installId);
   if (view.kind === 'loading') {
-    return <div className="relative h-full min-h-[320px] w-full" role="status" aria-label="Loading this page’s app"><PageSkeleton label="Loading this page’s app…" /></div>;
+    return <div className="relative h-full w-full" style={{ minHeight: `${APP_PLACE_MIN_H}px` }}><AppSkeleton label="Loading this page’s app…" onRetry={actions.onRetry} /></div>;
   }
   if (view.kind === 'ready' && !waiting && env.me !== null && env.runtime !== null && mountFor(view.app.manifest.sdk.abi) === 'worker') {
     return (

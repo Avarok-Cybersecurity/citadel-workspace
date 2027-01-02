@@ -10,6 +10,7 @@ pub(crate) mod challenge;
 mod clock;
 pub(crate) mod discovery;
 mod lifecycle;
+pub(crate) mod link;
 pub(crate) mod pin;
 pub(crate) mod plan;
 pub(crate) mod record;

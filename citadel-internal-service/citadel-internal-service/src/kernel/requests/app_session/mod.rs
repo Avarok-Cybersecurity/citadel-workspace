@@ -2,8 +2,12 @@
 //! must be attached to the member session it names and act as its user; the workspace server's
 //! grant decides the rest, before the agent dials anything.
 
+mod account_route;
+mod own_traffic;
+mod recheck;
 mod transport;
 
+use crate::kernel::apps::net::grant_reader::InstallsWatch;
 use crate::kernel::apps::session::core;
 use crate::kernel::apps::session::rules::Refusal;
 use crate::kernel::apps::session::Owner;
@@ -76,13 +80,19 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 return answer(uuid, fail(Refusal::NotConfigured));
             };
             let link = ServerLinks::new(this.server_connection_map.clone());
+            let changes = sessions.rechecks.changes(cid);
             let grant = net.grants.resolve(cid, &install_id, &link).await;
             let owner = Owner {
                 member_cid: cid,
                 install_id: install_id.clone(),
                 acting_username,
             };
-            match core::open(sessions, &transport, grant, &app_id, owner, &server).await {
+            let opened = core::open(sessions, &transport, grant, &app_id, owner, &server).await;
+            // The grant it was opened on may be from before a change whose check did not see it.
+            if opened.is_ok() && sessions.rechecks.changes(cid) != changes {
+                this.installs_changed(cid);
+            }
+            match opened {
                 Ok((session, server_cid, state)) => {
                     state_of(cid, request_id, install_id, session, server_cid, state)
                 }
@@ -119,7 +129,7 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
                     failure(cid, request_id, install_id, &Refusal::Session),
                 );
             }
-            match core::close(sessions, &transport, cid, &install_id, session).await {
+            match core::close(sessions, cid, &install_id, session) {
                 Ok(()) => {
                     let closed = SessionStatus::Closed {
                         reason: CLOSED.to_string(),

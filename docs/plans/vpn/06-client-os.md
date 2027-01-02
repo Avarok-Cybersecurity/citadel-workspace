@@ -15,6 +15,7 @@ One Rust program for all three desktop systems. It is new, and it is the only pr
 | writes each change to a journal **before** making it | keep any key or account data |
 | watches the default route and reports changes | accept a connection from anything but the installed agent's own program, whether it runs as the agent or a person runs it by hand to turn a block off ([24](24-when-blocking-lifts.md), section 24.6) |
 | undoes everything when the agent's connection closes | |
+| sets up an exit, when this computer lends its line ([07](07-exit.md), section 7.13) | take rules, names or paths for it from the agent |
 
 **The `Plan` is computed by a pure function** in the agent (`plan`, section 2.3) from the exit's
 grant, the user's settings and the machine's current routes. The helper validates it again against
@@ -103,9 +104,24 @@ Otherwise the tunnel's carrier is routed into the tunnel and everything stops.
   only the tunnel's resolver for newer ones. While the tunnel is down it uses the kept ones.
   The physical network's resolver is asked in three cases only: before the VPN is turned on, in
   the moment until the DNS rule is in place, and while only chosen networks go through the VPN.
-- Consequence, stated in the UI's help: Citadel's own traffic does not go through the VPN. It is
-  already sealed end to end. The people you connect to directly, for chat, files or calls, still
-  see your real address, and no setting changes that today.
+- **Citadel's own traffic** stays outside unless the account turns on "Send Citadel's own traffic
+  through the VPN too" (`include_citadel`, off for an account that never chose). It is sealed end
+  to end either way. While it is off, the people you connect to directly, for chat, files or
+  calls, see your real address, and the page says so beside the VPN's switch.
+- **What always stays outside** is what the tunnel runs over: the account's connection to its own
+  workspace server, its connection to the VPN server, and the volunteer that carries that one.
+  Every other socket the SDK opens says what it is for, and `kernel/vpn/own_traffic.rs` answers
+  from that alone which side it goes. A socket nothing is known of goes through, and is logged.
+- **With it on**, a connection that is not the tunnel's own is held to the tunnel's device, and
+  refused while the tunnel is not up, so contacts are reached over the workspace server until it
+  is. The kill switch therefore holds this traffic too. A change makes every connection that goes
+  another way again. The workspace's server is asked first to keep the account's address from
+  other members; an older server cannot be asked, and the page keeps its sentence and says why.
+- **An app's session to another Citadel server** is the app's traffic: it goes through the VPN
+  whatever is chosen for Citadel.
+- **Per system.** Linux does all of this. On macOS the helper's rules let addresses out, not
+  programs, so a connection cannot be held to the tunnel: the switch is shown disabled with one
+  sentence, and an app's session to another server is refused (`vpn_on`) while the VPN is on.
 
 ## 6.5 No leaks while on; a kill switch when it drops
 
@@ -125,9 +141,9 @@ Two different things, and only the second is a setting.
 **When the tunnel stops carrying and the person did not turn it off (the kill switch, on by
 default):**
 
-- the same rules stay and traffic waits. Three things lift the block and nothing else does:
-  the person turns the VPN off, the person pauses it for five minutes, or the ten-minute limit
-  passes. Every other ending keeps it and says why. The whole rule is in
+- the same rules stay and traffic waits. Two things lift the block and nothing else does:
+  the person turns the VPN off, or pauses it for five minutes. No time ends it. Every other
+  ending keeps it and says why. The whole rule is in
   [24](24-when-blocking-lifts.md);
 - with the kill switch off, the rules and routes are removed and traffic flows normally;
 - a first start that fails blocks nothing: the block begins when a tunnel's rules are first in
@@ -147,8 +163,8 @@ addresses; on macOS by those addresses.
 
 | What dies | What happens |
 |---|---|
-| The agent | the helper sees the socket close. With the kill switch on it holds, for ten minutes at most; with it off it restores. Only an unattended machine can choose to restore with the kill switch on ([24](24-when-blocking-lifts.md), section 24.5) |
-| The helper | the OS restarts it; on start it reads its journal. A block is put back for the whole ten minutes, whatever was chosen, or for the time left of a clock that was running; anything else is restored |
+| The agent | the helper sees the socket close. With the kill switch on it goes on blocking; with it off it restores. Only an unattended machine can choose to restore with the kill switch on ([24](24-when-blocking-lifts.md), section 24.5) |
+| The helper | the OS restarts it; on start it reads its journal. A block is put back, whatever was chosen for an agent that stops; anything else is restored |
 | The machine | routes died with the device, and the firewall rules were never persistent; on start the helper does the same, by the journal, and DNS is put back before anything else |
 | A half-applied `Plan` | each step was journalled first, so restore undoes exactly the steps taken, newest first |
 

@@ -30,8 +30,8 @@ pub struct HelperClient {
     sock: UnixStream,
     /// Notices that arrived while an answer was awaited.
     queued: Vec<Notice>,
-    /// What the greeting said of a hold in force.
-    hold_left: Option<Duration>,
+    /// Whether the greeting said that the kill switch blocks with no tunnel.
+    found_a_block: bool,
     /// What it said of an end the person was not told of.
     ended: Option<Ended>,
 }
@@ -61,12 +61,9 @@ impl HelperClient {
             (answer, _) => answer?,
         };
         match judge(&reply) {
-            HelperStatus::Ready {
-                hold_left_secs,
-                ended,
-            } => {
+            HelperStatus::Ready { blocking, ended } => {
                 self.ended = ended;
-                self.hold_left = hold_left_secs.map(|s| Duration::from_secs(u64::from(s)));
+                self.found_a_block = blocking;
                 Ok(self)
             }
             HelperStatus::NeedsUpdate { helper, agent } => {
@@ -86,9 +83,9 @@ impl HelperClient {
         Self::open(socket, deadline)?.stop()
     }
 
-    /// A hold in force when this connection greeted, and what it had left.
-    pub fn hold_left(&self) -> Option<Duration> {
-        self.hold_left
+    /// Whether the kill switch blocked with no tunnel when this connection greeted.
+    pub fn found_a_block(&self) -> bool {
+        self.found_a_block
     }
 
     /// The end the greeting told of.
@@ -101,12 +98,16 @@ impl HelperClient {
         sock.set_read_timeout(Some(deadline))
             .and_then(|_| sock.set_write_timeout(Some(deadline)))
             .map_err(HelperError::Unreachable)?;
-        Ok(Self {
+        Ok(Self::over(sock))
+    }
+
+    pub(crate) fn over(sock: UnixStream) -> Self {
+        Self {
             sock,
             queued: Vec::new(),
-            hold_left: None,
+            found_a_block: false,
             ended: None,
-        })
+        }
     }
 
     /// Asks for `plan`. Applying the Plan in force again with other `carriers` changes only them,
@@ -116,13 +117,10 @@ impl HelperClient {
         tunnel: u64,
         plan: &Plan,
         carriers: Vec<IpAddr>,
-        hold_limit: Duration,
     ) -> Result<Applied, HelperError> {
-        let hold_limit_secs = u32::try_from(hold_limit.as_secs()).unwrap_or(u32::MAX);
         self.send(&Request::Apply(Apply {
             plan: plan.clone(),
             carriers,
-            hold_limit_secs,
             tunnel,
         }))?;
         match self.answer()? {
@@ -145,21 +143,25 @@ impl HelperClient {
     }
 
     /// Ends the tunnel and blocks: keep the client, and `apply` or `stop` with it. Dropping it is
-    /// the agent going away. Returns what the block's clock has left, if it has one.
-    pub fn hold(&mut self, workspace: Workspace) -> Result<Option<Duration>, HelperError> {
-        self.send(&Request::Hold { workspace })?;
+    /// the agent going away.
+    pub fn hold(&mut self) -> Result<(), HelperError> {
+        self.send(&Request::Hold)?;
         match self.answer()? {
-            (Response::Held { left_secs }, _) => Ok(time(left_secs)),
+            (Response::Held, _) => Ok(()),
             (other, _) => Err(unexpected(other)),
         }
     }
 
     /// Says the agent is there, every `wire::ALIVE_EVERY_SECS`. `NothingToHold`: nothing of a
     /// tunnel is in force any more.
-    pub fn alive(&mut self, workspace: Workspace) -> Result<Option<Duration>, HelperError> {
-        self.send(&Request::Alive { workspace })?;
+    pub fn alive(&mut self) -> Result<(), HelperError> {
+        self.send(&Request::Alive)?;
+        self.heard()
+    }
+
+    fn heard(&mut self) -> Result<(), HelperError> {
         match self.answer()? {
-            (Response::Heard { left_secs }, _) => Ok(time(left_secs)),
+            (Response::Heard, _) => Ok(()),
             (other, _) => Err(unexpected(other)),
         }
     }
@@ -177,10 +179,7 @@ impl HelperClient {
 
     pub fn end_heard(&mut self, tunnel: u64) -> Result<(), HelperError> {
         self.send(&Request::EndHeard { tunnel })?;
-        match self.answer()? {
-            (Response::Heard { .. }, _) => Ok(()),
-            (other, _) => Err(unexpected(other)),
-        }
+        self.heard()
     }
 
     /// A notice that has already come, without waiting for one. One the helper sent before it
@@ -196,6 +195,15 @@ impl HelperClient {
     /// that waits stays, and does not hide that the helper went after it.
     pub fn is_open(&self) -> bool {
         crate::socket_end::is_open(&self.sock)
+    }
+
+    /// Another handle on the same connection.
+    pub(crate) fn socket(&self) -> io::Result<UnixStream> {
+        self.sock.try_clone()
+    }
+
+    pub(crate) fn has_words(&self) -> bool {
+        crate::socket_end::has_words(&self.sock)
     }
 
     pub(crate) fn send(&self, request: &Request) -> Result<(), HelperError> {
@@ -222,8 +230,12 @@ impl HelperClient {
     }
 }
 
-fn time(left_secs: Option<u32>) -> Option<Duration> {
-    left_secs.map(|s| Duration::from_secs(s.into()))
+/// A close alone waits for every copy of the descriptor, and a program the agent is starting holds
+/// one until it runs. What was sent before is still read.
+impl Drop for HelperClient {
+    fn drop(&mut self) {
+        let _ = self.sock.shutdown(std::net::Shutdown::Both);
+    }
 }
 
 #[cfg(test)]

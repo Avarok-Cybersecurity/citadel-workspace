@@ -190,14 +190,13 @@ async fn start_native_server_on(
         toml::from_str(&server_config_toml(addr, tail, identity)).expect("config");
     tokio::spawn(async move {
         let result = match site_verify {
-            Some(site_verify) => {
-                citadel_workspace_server_kernel::run_server_with_site_verify(
-                    config,
-                    None,
-                    site_verify,
-                )
-                .await
-            }
+            Some(site_verify) => citadel_workspace_server_kernel::run_server_with_site_verify(
+                config,
+                None,
+                site_verify,
+                citadel_workspace_server_kernel::kernel::workspace_vpn::exit_config::this_machine(),
+            )
+            .await,
             None => citadel_workspace_server_kernel::run_server_with_base_path(config, None).await,
         };
         // As a test ends, its runtime cancels the server's own tasks, and the server can see that

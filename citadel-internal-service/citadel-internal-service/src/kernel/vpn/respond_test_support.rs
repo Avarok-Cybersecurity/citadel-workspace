@@ -8,9 +8,16 @@ use uuid::Uuid;
 
 use super::{respond, Context};
 use crate::kernel::conversations::kv::MemoryKv;
+use crate::kernel::vpn::address_seen::Wishes;
+use crate::kernel::vpn::workspace_servers::WorkspaceServers;
 
 pub(super) const ALICE: u64 = 42;
 pub(super) const SERVER: &str = "server-key-digest";
+
+const NOTHING: &WorkspaceServers = &WorkspaceServers {
+    own: None,
+    list: None,
+};
 
 pub(super) fn cx(store: &MemoryKv, support: VpnSupport) -> Context<'_> {
     Context {
@@ -21,9 +28,11 @@ pub(super) fn cx(store: &MemoryKv, support: VpnSupport) -> Context<'_> {
         elsewhere: None,
         server: Some(SERVER),
         workspace_servers: &[5],
+        people: &[],
         tunnel: None,
-        advertised: None,
+        advertised: NOTHING,
         unsaved: None,
+        own_traffic: Wishes::default().now(ALICE),
     }
 }
 

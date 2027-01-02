@@ -63,7 +63,7 @@ pub mod workspace_logo;
 pub(crate) mod workspace_record;
 
 /// "Members can see each other": SetMembersVisible, and the rule ListMembers reads.
-mod members_visibility;
+pub(crate) mod members_visibility;
 
 /// The app tabs every node without a list of its own shows.
 mod default_app_tabs;
@@ -102,6 +102,15 @@ mod secure_links_resolve;
 /// A secure link's owner listing, deleting, regenerating and extending it.
 mod secure_links_owner;
 
+/// `AppsRequest::AppPolicy`: the workspace's rules about apps.
+mod app_policy;
+mod app_policy_draft;
+mod app_policy_editor;
+mod app_policy_facts;
+mod app_policy_known;
+pub(crate) mod app_policy_people;
+mod app_policy_read;
+mod app_policy_save;
 /// Citadel Apps: the registry, installs, their artifacts and the audit log.
 mod apps;
 /// `Call`: a running app's host call, re-checked, served from storage or server egress.
@@ -137,7 +146,7 @@ mod apps_ihttp_target;
 /// `Install`.
 mod apps_install;
 /// `Uninstall` and `Rollback`.
-mod apps_lifecycle;
+pub(super) mod apps_lifecycle;
 /// The registry: listing, reading, publishing, uploading.
 mod apps_listing;
 /// What a member reads about the installs that concern them.

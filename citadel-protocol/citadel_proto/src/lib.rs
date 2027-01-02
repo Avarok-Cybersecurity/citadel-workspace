@@ -480,7 +480,7 @@ pub mod macros {
     macro_rules! spawn {
     ($future:expr) => {
         if citadel_io::tokio::runtime::Handle::try_current().is_ok() {
-            std::mem::drop(crate::proto::misc::panic_future::ExplicitPanicFuture::new(citadel_io::tokio::task::spawn($future)));
+            std::mem::drop(crate::proto::misc::panic_future::ExplicitPanicFuture::new(citadel_io::tokio::task::spawn(citadel_io::egress_use::carried($future))));
         } else {
             log::warn!(target: "citadel", "Unable to spawn future: {:?}", stringify!($future));
         }
@@ -490,7 +490,7 @@ pub mod macros {
     macro_rules! spawn_handle {
         ($future:expr) => {
             crate::proto::misc::panic_future::OwnedTask::new(citadel_io::tokio::task::spawn(
-                $future,
+                citadel_io::egress_use::carried($future),
             ))
         };
     }
@@ -627,6 +627,7 @@ pub mod prelude {
         AbortGuard, LinkManagerMode, ManagedLinks, ManagedLinksError, ResponderId, RuntimeClock,
         ServerId, PRODUCTION_FAMILY_POLICY, PRODUCTION_LINK_POLICY,
     };
+    pub use crate::proto::misc::datagram_backlog::DatagramLane;
     pub use crate::proto::misc::datagram_carriage::DatagramCarrier;
     #[cfg(not(target_family = "wasm"))]
     pub use crate::proto::misc::pair_seat::{
@@ -697,7 +698,7 @@ pub mod prelude {
     #[cfg(feature = "vpn")]
     pub use crate::proto::peer::vpn_datagrams::{VpnDatagrams, VpnSender};
     #[cfg(feature = "vpn")]
-    pub use crate::proto::peer::vpn_want::VpnWant;
+    pub use crate::proto::peer::vpn_want::{VpnWant, VpnWantMover};
     pub use crate::proto::remote::Ticket;
     pub use crate::proto::server_probe::{ServerProbeOutcome, ServerProbeResult};
     pub use crate::proto::session_ledger::SessionFootprint;

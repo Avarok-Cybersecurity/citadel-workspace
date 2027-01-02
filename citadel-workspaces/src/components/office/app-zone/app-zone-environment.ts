@@ -10,6 +10,8 @@ import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
 import type { AppLink } from '@/lib/citadel-apps/app-link';
 import type { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import type { GlueInstance } from '@/lib/citadel-apps/host/glue-instance';
+import type { IdentityGate } from '@/lib/citadel-apps/runtime/identity-gate';
+import type { PanePlacement } from '@/lib/citadel-apps/runtime/placement';
 import type { RosterRead } from '@/lib/citadel-apps/runtime/first-party-ports';
 import type { TreeRead } from '@/lib/citadel-apps/runtime/nodes-port';
 import type { CloseReason } from '@/lib/citadel-apps/sdk/generated/CloseReason';
@@ -29,12 +31,14 @@ export interface AppZoneMount {
   height: number;
 }
 
-/** One app tab the runtime is asked to run: it fills the tab's panel and is resized in both dimensions. */
+/** One app tab, or an app in a window of a desktop, the runtime is asked to run: it fills its panel and is resized in both dimensions. */
 export interface AppTabMount {
   install: AppInstall;
   manifest: AppManifest;
-  /** The tab's name among the node's tabs (`Surface::NodeTab.tab_id`). */
+  /** The tab's name among the node's tabs (`Surface::NodeTab.tab_id`), or the window's. */
   tabId: string;
+  /** Which of the two it is: what its manifest must declare to run there. */
+  placed: PanePlacement;
   nodeId: string;
   me: string;
 }
@@ -78,6 +82,8 @@ export interface ZoneHost {
   readonly toolbar: HTMLElement;
   /** Where the app's conversation is shown (`ui.conversation`), over the canvas. */
   readonly conversation: ConversationStore;
+  /** Where the app's session waits while this person's Citadel identity is locked; the place draws the way to unlock it. */
+  readonly identity: IdentityGate;
 }
 
 /**

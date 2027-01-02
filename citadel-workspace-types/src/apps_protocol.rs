@@ -217,6 +217,8 @@ pub enum AppsRequest {
         username: String,
         member: bool,
     },
+    /// The workspace's rules about apps (`app_policy_protocol`).
+    AppPolicy(crate::app_policy_protocol::AppPolicyRequest),
 }
 
 /// Where an internal-HTTP request goes.

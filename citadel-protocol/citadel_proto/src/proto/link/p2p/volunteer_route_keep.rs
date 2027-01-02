@@ -17,7 +17,7 @@ use super::standby::MEASURE_EVERY;
 use super::turn::RelayedPath;
 use super::volunteer_explore::explore;
 use super::volunteer_route::{agree_route, listens, HeldTunnel, RouteHello, TunnelEndpoint};
-use super::volunteer_vpn::{has_vpn_channel, VolunteerCarrier};
+use super::volunteer_vpn::{has_vpn_channel, outside_own_tunnel, VolunteerCarrier};
 use crate::proto::misc::native_connect::{p2p_connect_over_tunnel, p2p_listener_over_tunnel};
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -135,8 +135,9 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
     let exchange = topic.sync_exchange_payload(mine);
     let theirs: RouteHello = timeout(P2P_STAGE_TIMEOUT, exchange).await.ok()?.ok()?;
     let agreed = agree_route(&mine, &theirs)?;
-    let vpn_mtu = has_vpn_channel(ctx.peer_protocol_version, hub, agreed.forwarder)
-        .then_some(usize::from(agreed.mtu));
+    let vpn_channel = has_vpn_channel(ctx.peer_protocol_version, hub, agreed.forwarder)
+        && outside_own_tunnel(ctx.local_cid, agreed.forwarder);
+    let vpn_mtu = vpn_channel.then_some(usize::from(agreed.mtu));
     let mut end = hub.open_endpoint(agreed.forwarder, notice.tid, vpn_mtu)?;
     let volunteer = VolunteerCarrier::of(&mut end, hub.clone(), agreed.forwarder);
     let socket = end.socket;
@@ -174,6 +175,7 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
         path: RelayedPath {
             stream,
             addr: TargettedSocketAddr::new_invariant(PEER_RELAY_REMOTE_ADDR),
+            first_hop: None,
             from_listener,
             route: P2pRoute::PeerRelay,
             relay: Default::default(),

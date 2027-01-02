@@ -97,7 +97,7 @@ describe('a peer view', () => {
     const transcripts: ChatTranscripts = {
       all: async (peerCid: bigint): Promise<readonly NamingMessage[]> => (peerCid === BOB.cid ? [{ timestamp: Date.now(), message_type: 'live_document', document_id: 'cdoc-plan-1', document_title: 'Launch plan' }] : []),
     };
-    inFileManager(<SharedLiveDocuments transcripts={transcripts} peerCid={BOB.cid} peers={[BOB]} />);
+    inFileManager(<SharedLiveDocuments whenEmpty="say" transcripts={transcripts} peerCid={BOB.cid} peers={[BOB]} />);
     const row: HTMLElement = await screen.findByRole('button', { name: /Launch plan, in Bob Example/ });
     expect(row.textContent).toContain('Live');
     await act(async () => { fireEvent.click(row); });

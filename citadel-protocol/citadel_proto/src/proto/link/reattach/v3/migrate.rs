@@ -18,6 +18,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_resume::ResumeToken;
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::egress_use::for_use;
 use citadel_io::tokio::sync::oneshot;
 use citadel_io::NetworkError;
 use std::sync::atomic::Ordering;
@@ -106,7 +107,7 @@ async fn answered<R: Ratchet, T: PlatformOps>(
     );
     let (frame, ratchet) = made.map_err(|failure| failure.err)?;
     let b = frame.binding;
-    let mut stream = dialer.dial().await?;
+    let mut stream = for_use(session.use_of_server(), dialer.dial()).await?;
     // The dial can outlast a heal. A resume it superseded is not sent: the server may have moved
     // past the link it answers. A heal can still commit while this one is on its way.
     if answered_link(session, &b).is_none() {

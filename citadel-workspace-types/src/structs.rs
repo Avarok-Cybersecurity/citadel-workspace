@@ -236,6 +236,11 @@ pub enum Permission {
     ManageNetwork,
     /// Be shown the workspace's advertised VPN servers and use them (docs/plans/vpn/03 §3.4)
     UseVpn,
+    /// See and save the draft of a space's published page, the one people outside the workspace
+    /// read. Publishes nothing
+    EditPublishPage,
+    /// Publish a space's published page, put an earlier version back, and take it down
+    PublishPage,
 }
 
 impl Permission {
@@ -246,7 +251,7 @@ impl Permission {
     /// when reporting a user's effective permissions. `exhaustiveness_guard`
     /// below stops compiling when a variant is added to the enum, which is what
     /// keeps this list honest.
-    pub const ALL_VARIANTS: [Permission; 57] = [
+    pub const ALL_VARIANTS: [Permission; 59] = [
         Self::All,
         Self::CreateNode,
         Self::DeleteNode,
@@ -304,6 +309,8 @@ impl Permission {
         Self::UseExternalApps,
         Self::ManageNetwork,
         Self::UseVpn,
+        Self::EditPublishPage,
+        Self::PublishPage,
     ];
 
     /// Not called at runtime. Adding a variant to `Permission` fails to compile
@@ -368,6 +375,8 @@ impl Permission {
             Self::UseExternalApps => (),
             Self::ManageNetwork => (),
             Self::UseVpn => (),
+            Self::EditPublishPage => (),
+            Self::PublishPage => (),
         }
     }
 
@@ -707,6 +716,9 @@ impl DomainPermissions {
             Permission::ManageNetwork => false,
             // Workspace-wide: the advertised list is the workspace's, not one node's.
             Permission::UseVpn => false,
+            // What the outside world sees is granted by name, by role or on a node: a node's
+            // defaults never hand it to everyone in it.
+            Permission::EditPublishPage | Permission::PublishPage => false,
         }
     }
 }

@@ -109,6 +109,7 @@ mod tests {
             route_id: next_route_id(),
             revival: None,
             webrtc: false,
+            relay: Default::default(),
         };
         (remote, rx, stop_rx)
     }

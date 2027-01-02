@@ -1,5 +1,6 @@
 //! An account and the server its person chose, before the two ever met (docs/plans/vpn/03 §3.9):
-//! the agent registers the account with that server, then has its one dialer reach it. One way
+//! the agent asks the workspace server to confirm the account to that server, registers the
+//! account with it, then has its one dialer reach it. One way
 //! for every server, whatever node it is: an advertised exit or a member's own computer. Repeated
 //! at the tunnel's own pace, each time it finds no connection to take.
 
@@ -16,12 +17,13 @@ use uuid::Uuid;
 use crate::kernel::requests::peer::pair_heal::{pair, PairPlan};
 use crate::kernel::requests::peer::register;
 use crate::kernel::supervisor::Signal;
+use crate::kernel::vpn::other_end::OtherEnd;
 use crate::kernel::vpn::usable::may_reach;
 use crate::kernel::CitadelWorkspaceService;
 
 /// How long a tunnel's want of its server holds: renewed at every take that finds no ends, which
 /// the tunnel's own retries repeat.
-const REACH_FOR: Duration = Duration::from_secs(60);
+pub(crate) const REACH_FOR: Duration = Duration::from_secs(60);
 
 /// Session `cid`'s way to the server its tunnel wants: registered first where it must be, then
 /// wanted of the account's supervisor, which dials it. `listed_only`: the person chose among the
@@ -33,14 +35,19 @@ pub(crate) fn reach<T: IOInterface + Sync, R: Ratchet>(
 ) -> Box<dyn Fn(u64) + Send> {
     let asking = Arc::new(AtomicBool::new(false));
     Box::new(move |server| {
+        // The session is connected to the workspace's own server as it is.
+        if OtherEnd::of(server).peer().is_none() {
+            return;
+        }
         let named = {
             let sessions = this.server_connection_map.read();
-            let list = sessions.get(&cid).and_then(|conn| conn.vpn_list.as_ref());
-            may_reach(list, listed_only, server)
+            let conn = sessions.get(&cid);
+            conn.is_some_and(|conn| may_reach(&conn.vpn_servers, listed_only, server))
         };
         if !named {
             return;
         }
+        super::confirm_me::ask(&this, cid, Some(server));
         // An exit may take longer to answer than the tunnel waits between its tries.
         if asking.swap(true, Ordering::AcqRel) {
             return;
@@ -58,7 +65,7 @@ pub(crate) fn reach<T: IOInterface + Sync, R: Ratchet>(
     })
 }
 
-fn want<T: IOInterface + Sync, R: Ratchet>(
+pub(crate) fn want<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     server: u64,
@@ -69,7 +76,7 @@ fn want<T: IOInterface + Sync, R: Ratchet>(
 }
 
 /// The account registered with `server`, asked now if it is not.
-async fn introduce<T: IOInterface + Sync, R: Ratchet>(
+pub(crate) async fn introduce<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     server: u64,

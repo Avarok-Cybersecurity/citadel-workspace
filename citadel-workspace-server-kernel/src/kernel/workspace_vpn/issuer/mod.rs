@@ -7,22 +7,26 @@
 //! A self-hosted server that is itself an exit (07 §7.8, `super::exit`) also says `server` with
 //! its own offer, in the same body as the list and to `UseVpn` holders only; its exit refuses an
 //! ask from anyone else. Otherwise its role is off.
+//!
+//! The same lanes carry the confirmations of 07 §7.10: a member's `Hello` names the computers it
+//! asks to be confirmed to, and the server's `Hello` to each of those tells it (`tell`).
 
 use super::advertise::{build_list, listable, next_serial, sign, REISSUE_EVERY};
+use super::confirm::{Confirmations, LinkId, Whose};
 use super::live::{LiveMembers, MemberSays};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_identity::server_id;
 use citadel_logging::{debug, warn};
 use citadel_sdk::citadel_negotiation::Hello;
-use citadel_sdk::prelude::{NegotiationLane, NetworkError, PeerChannel, Ratchet, ServerVpnPolicy};
-use citadel_sdk::vpn::citadel_vpn::SignedAdvertisedList;
-use citadel_workspace_types::workspace_vpn::{VpnAdvertisePolicy, VpnServerCandidate};
+use citadel_sdk::prelude::{NegotiationLane, NetworkError, Ratchet, ServerVpnPolicy};
+use citadel_sdk::vpn::citadel_vpn::{ServerSays, SignedAdvertisedList};
+use citadel_workspace_types::workspace_vpn::VpnServerCandidate;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Where the server's `Hello` to one member is sent again.
-trait HelloLane: Send + Sync {
+pub trait HelloLane: Send + Sync {
     fn resend(&self, hello: Hello) -> Result<(), NetworkError>;
 }
 
@@ -32,16 +36,20 @@ impl<R: Ratchet> HelloLane for NegotiationLane<R> {
     }
 }
 
+#[derive(Clone)]
 struct Lane {
-    generation: u64,
-    user_id: String,
+    whose: Whose,
     lane: Arc<dyn HelloLane>,
+    /// What it was last told of the accounts that asked. Held while a `Hello` for this lane is
+    /// made and sent: of two, the later one's reads stand.
+    told: Arc<tokio::sync::Mutex<Option<ServerSays>>>,
 }
 
 #[derive(Default)]
 struct State {
     live: LiveMembers,
-    lanes: HashMap<u64, Lane>,
+    confirmations: Confirmations,
+    lanes: HashMap<LinkId, Lane>,
     list: Option<SignedAdvertisedList>,
     /// When `list` was issued.
     issued_ms: Option<u64>,
@@ -107,24 +115,16 @@ pub async fn issue<R: Ratchet + Send + Sync + 'static>(
     // Kept before any member sees it, so no restart can issue this serial again.
     store.save_workspace_vpn_list_serial(serial).await?;
     let workspace = server_id(identity.key().public_key());
-    let (signed, lanes) = {
+    let lanes: Vec<LinkId> = {
         let mut state = advertiser.state.lock();
         let list = build_list(&chosen, &state.live, &prints, workspace, serial, now_ms);
         let signed = sign(&list, identity.key());
-        state.list = Some(signed.clone());
+        state.list = Some(signed);
         state.issued_ms = Some(now_ms);
-        let lanes: Vec<(u64, String, Arc<dyn HelloLane>)> = state
-            .lanes
-            .iter()
-            .map(|(cid, l)| (*cid, l.user_id.clone(), l.lane.clone()))
-            .collect();
-        (signed, lanes)
+        state.lanes.keys().copied().collect()
     };
-    for (cid, user_id, lane) in lanes {
-        let hello = answer::hello_to(kernel, cid, &user_id, Some(&signed), &policy).await;
-        if let Err(err) = lane.resend(hello) {
-            debug!(target: "citadel", "[WorkspaceVpn] list not sent to {user_id}: {err}");
-        }
+    for link in lanes {
+        tell::say(kernel, link, tell::Why::News).await;
     }
     Ok(())
 }
@@ -135,111 +135,16 @@ async fn issue_logged<R: Ratchet + Send + Sync + 'static>(kernel: &AsyncWorkspac
     }
 }
 
-/// Opens `channel`'s lane for member `user_id` (account `cid`) before the channel is split, and
-/// watches the member's `Hello`s until the link ends. A channel with no lane (an agent from
-/// before it) is left alone: that member says no role.
-pub async fn open_lane<R: Ratchet + Send + Sync + 'static>(
-    kernel: &AsyncWorkspaceServerKernel<R>,
-    channel: &mut PeerChannel<R>,
-    cid: u64,
-    user_id: &str,
-) {
-    let advertiser = kernel.vpn_advertiser();
-    if advertiser.state.lock().list.is_none() {
-        issue_logged(kernel).await;
-    }
-    let list = advertiser.state.lock().list.clone();
-    let policy = match answer::policy(kernel).await {
-        Ok(policy) => policy,
-        Err(err) => {
-            warn!(target: "citadel", "[WorkspaceVpn] {user_id}: the VPN policy is unreadable: {err}");
-            VpnAdvertisePolicy::unchosen()
-        }
-    };
-    let hello = answer::hello_to(kernel, cid, user_id, list.as_ref(), &policy).await;
-    let lane = match channel.open_negotiation(hello) {
-        Ok(lane) => lane,
-        Err(why) => {
-            debug!(target: "citadel", "[WorkspaceVpn] {user_id}: no negotiation lane ({why})");
-            return;
-        }
-    };
-    let generation = {
-        let mut state = advertiser.state.lock();
-        let generation = state.live.opened(cid, user_id);
-        let lane: Arc<dyn HelloLane> = Arc::new(lane.clone());
-        let user_id = user_id.to_string();
-        state.lanes.insert(
-            cid,
-            Lane {
-                generation,
-                user_id,
-                lane,
-            },
-        );
-        generation
-    };
-    debug!(target: "citadel", "[WorkspaceVpn] {user_id}: negotiation lane open");
-    start_reissuing(kernel);
-    if refresh_due(kernel) {
-        issue_soon(kernel);
-    }
-    let kernel = kernel.clone();
-    drop(crate::platform::spawn(async move {
-        watch(&kernel, &lane, cid, generation).await;
-    }));
-}
-
-async fn watch<R: Ratchet + Send + Sync + 'static>(
-    kernel: &AsyncWorkspaceServerKernel<R>,
-    lane: &NegotiationLane<R>,
-    cid: u64,
-    generation: u64,
-) {
-    let advertiser = kernel.vpn_advertiser();
-    let mut seen = 0;
-    while let Ok((count, hello)) = lane.peer_hello_after(seen).await {
-        seen = count;
-        let says = MemberSays::from_hello(&hello);
-        debug!(target: "citadel", "[WorkspaceVpn] {cid} says {:?}, offer: {}", says.roles, says.offer.is_some());
-        let named = says.asks.is_some();
-        let (changed, unnamed) = {
-            let mut state = advertiser.state.lock();
-            let before = state.live.asks(cid).is_some();
-            (state.live.heard(cid, generation, says), before && !named)
-        };
-        if changed || refresh_due(kernel) {
-            issue_soon(kernel);
-        }
-        // Each time it names accounts, even the same ones again (07 §7.10: every five minutes),
-        // and once when it stops naming them.
-        if named || unnamed {
-            if let Err(err) = answer::answer_node(kernel, cid).await {
-                warn!(target: "citadel", "[WorkspaceVpn] {cid} was not answered: {err}");
-            }
-        }
-    }
-    let went_offline = {
-        let mut state = advertiser.state.lock();
-        if state
-            .lanes
-            .get(&cid)
-            .is_some_and(|l| l.generation == generation)
-        {
-            state.lanes.remove(&cid);
-        }
-        state.live.ended(cid, generation)
-    };
-    if went_offline {
-        issue_soon(kernel);
-    }
-}
-
 mod schedule;
 use schedule::{issue_soon, refresh_due, start_reissuing};
-pub use schedule::{may_change_use_vpn, reissue_soon};
+pub use schedule::{may_change_a_word, may_change_use_vpn, reissue_soon};
 
 mod answer;
+mod lane;
 mod reads;
+mod tell;
+mod words;
+pub use lane::{ended, heard, joined, open_lane};
 use reads::fingerprints;
 pub(crate) use reads::holds_use_vpn;
+pub use tell::{devices_revoked, tell_all_soon};

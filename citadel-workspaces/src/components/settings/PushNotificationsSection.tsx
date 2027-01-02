@@ -3,7 +3,7 @@
  * it is told when a message or an invitation to a group is waiting while the app is closed. The
  * notification never shows who it is from or what it is; opening it brings the app up to fetch it.
  */
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
@@ -30,11 +30,12 @@ const BLOCKED: Record<Exclude<PushSupport, { kind: 'supported' }>['kind'], strin
 /**
  * A press here replaces the control pressed, which leaves the keyboard on nothing: it goes to what
  * is said instead, or to the first control where nothing is. Never away from where the person went.
+ * In the commit that says it: any later, a quick press would be taken for one already answered.
  */
 function useFocusAfterAPress(view: PushControls['view']): { ref: React.RefObject<HTMLDivElement>; onClickCapture: () => void } {
   const ref: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const pressed: React.MutableRefObject<boolean> = useRef<boolean>(false);
-  useEffect((): void => {
+  useLayoutEffect((): void => {
     if (!pressed.current || view.status === 'busy' || view.status === 'checking') return;
     pressed.current = false;
     if (document.activeElement !== null && document.activeElement !== document.body) return;

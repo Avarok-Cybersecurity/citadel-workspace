@@ -83,7 +83,7 @@ fn the_pf_anchor_has_the_same_order() {
     );
     assert!(at("pass out quick to <citadel_carriers>") < at("block return out quick inet6 all"));
     assert!(at("block return out quick inet6 all") < at("pass out quick on utun7 all"));
-    assert!(t.trim_end().ends_with("block return out quick all"));
+    assert!(at("pass out quick on utun7 all") < at("block return out quick all"));
 }
 
 #[test]
@@ -128,4 +128,28 @@ fn removing_the_table_never_depends_on_it_being_there() {
         nft::replace_script(&t).ends_with(&t),
         "the new table after the delete"
     );
+}
+
+/// Whoever runs the VPN server is at the other end of the tunnel: what this computer did not ask
+/// for never reaches a program on it, nor another computer behind it.
+#[test]
+fn only_answers_come_in_from_the_tunnel() {
+    for all in [true, false] {
+        let t = nft::render(&rules(Some("citvpn0"), all), AGENT)
+            .unwrap()
+            .unwrap();
+        for hook in ["input", "forward"] {
+            let chain = t.split(&format!("chain {hook} {{")).nth(1).unwrap_or("");
+            let chain = chain.split("\n  }").next().unwrap();
+            let answers = chain.find("iifname \"citvpn0\" ct state established,related accept");
+            let rest = chain.find("iifname \"citvpn0\" drop");
+            assert!(answers.is_some() && answers < rest, "{hook} in\n{t}");
+        }
+        let p = pf::render(&rules(Some("utun7"), all)).unwrap().unwrap();
+        let asked = p.find("pass out quick on utun7 all keep state (if-bound)");
+        assert!(asked.is_some(), "a state for the answers in\n{p}");
+        assert!(p.contains("block drop in quick on utun7 all"), "{p}");
+    }
+    let t = nft::render(&rules(None, true), AGENT).unwrap().unwrap();
+    assert!(!t.contains("iifname"), "no tunnel, nothing comes from it");
 }

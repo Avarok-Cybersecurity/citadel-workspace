@@ -73,6 +73,7 @@ export const CID_ROUTED_NOTIFICATIONS: Set<ResponseType> = new Set<ResponseType>
   'MediaGapNotification',             // cid = recipient
   // cid = the session whose frames its own link did not take; it answers no request.
   'MediaFramesDroppedNotification',
+  'MediaRateNotification',
   // A peer-group message, same shape as MessageNotification: `cid` is the
   // recipient and `request_id` belongs to whoever sent it. Routed by
   // request_id, a group message would be delivered to whichever tab issued
@@ -147,6 +148,9 @@ export const CID_ROUTED_NOTIFICATIONS: Set<ResponseType> = new Set<ResponseType>
   // without cid routing no tab would show the tunnel drop, or another session's would. The server
   // and relay cids inside `status` must never be read as the route.
   'VpnNotification',
+  // cid = the session that lends its connection (agent types vpn_offer.rs). Unsolicited: without cid
+  // routing no tab would show that it ended, or who uses it. `used_by` names other accounts.
+  'VpnOfferNotification',
 ]);
 
 /**

@@ -33,6 +33,15 @@ pub(crate) fn on_sign_in<T: IOInterface + Sync, R: Ratchet>(
     let this = this.clone();
     drop(crate::rt::spawn(async move {
         let doubt = doubt_noted(&this, cid, standing(&this, cid, server).await).await;
+        if doubt.is_none() {
+            let mut sessions = this.server_connection_map.write();
+            let same = sessions
+                .get_mut(&cid)
+                .filter(|conn| conn.instance == instance);
+            if let Some(conn) = same.filter(|conn| conn.link == LinkState::Up) {
+                conn.hellos.server_is_known();
+            }
+        }
         {
             // The session it was asked about, and up: a later one asks for itself.
             let tunnels = this.vpn_tunnels.lock();
@@ -46,9 +55,14 @@ pub(crate) fn on_sign_in<T: IOInterface + Sync, R: Ratchet>(
                 tunnel.ask(doubt.map_or(Ask::SessionBack, |doubt| Ask::ServerKey { doubt }));
             }
         }
-        if doubt.is_none() {
-            turn_on_again(&this, cid);
+        match doubt {
+            None => {
+                turn_on_again(&this, cid);
+                super::lend::again(&this, cid).await;
+            }
+            Some(_) => super::lend::server_doubted(&this, cid).await,
         }
+        super::own_choice::signed_in(&this, cid).await;
     }));
 }
 
@@ -123,11 +137,11 @@ pub(crate) fn turn_on_again<T: IOInterface + Sync, R: Ratchet>(
     drop(crate::rt::spawn(async move {
         let reading = crate::kernel::requests::vpn_reading_now(&this, cid).await;
         if ended::settle(&this, cid, reading.ended).await {
-            return;
+            return super::own_choice::chose(&this, cid, None);
         }
         match saved(&this, cid).await {
             Ok(Some((settings, server))) => start_again(&this, cid, settings, server).await,
-            Ok(None) => {}
+            Ok(None) => super::own_choice::none_starts(&this, cid).await,
             Err(why) => {
                 log::warn!(target: "citadel", "[VPN] {cid}'s saved settings are unreadable, so its tunnel stays off: {why:?}")
             }
@@ -151,8 +165,7 @@ async fn saved<T: IOInterface + Sync, R: Ratchet>(
             let sessions = this.server_connection_map.read();
             sessions.get(&cid).and_then(|conn| {
                 let key = drive::server_key(conn)?;
-                let list = conn.vpn_list.as_ref()?;
-                let offered = super::advertised::offered(list, &agreed, Some(&key));
+                let offered = conn.vpn_servers.rows(&agreed, Some(&key));
                 automatic_server(agreed.workspace_for(&key).is_some(), &offered)
             })
         }

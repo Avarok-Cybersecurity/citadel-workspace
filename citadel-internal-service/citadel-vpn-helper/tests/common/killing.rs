@@ -3,10 +3,10 @@
 //! runner's crash collector spent seconds on each of the many deaths. Test code around the real
 //! ports, not a stand-in for them.
 
-use std::cell::Cell;
 use std::io;
 use std::net::IpAddr;
-use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use citadel_vpn_helper::core::journal::{DnsBefore, Journal};
 use citadel_vpn_helper::core::record::Record;
@@ -14,16 +14,16 @@ use citadel_vpn_helper::core::route::{Gateways, Route, Row};
 use citadel_vpn_helper::core::rules::Rules;
 use citadel_vpn_helper::ports::{JournalStore, Opened, Os};
 
-pub type Budget = Rc<Cell<usize>>;
+pub type Budget = Arc<AtomicUsize>;
 
 pub fn budget(k: usize) -> Budget {
-    Rc::new(Cell::new(k))
+    Arc::new(AtomicUsize::new(k))
 }
 
-fn spend(b: &Budget) {
-    match b.get() {
+pub fn spend(b: &Budget) {
+    match b.load(Ordering::SeqCst) {
         0 => die(),
-        n => b.set(n - 1),
+        n => b.store(n - 1, Ordering::SeqCst),
     }
 }
 

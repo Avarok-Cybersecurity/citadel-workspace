@@ -44,8 +44,8 @@ phone's descriptor, the Windows pipe) must pass it.
 | The unlimited limit value | old stored limits still load; the bucket is skipped, not set to a large number |
 | What an exit records | a packet the limit passed is counted once, with the limit's own length; a refused one and one over the limit are not; a day with traffic followed by a silent day still gets its lines; a clean stop writes the unfinished day; each day is written once; the line holds a day, an account and a total, and nothing else |
 | Connection records | every row of [20](20-connection-records-in-use.md), section 20.5, with its controls |
-| Whom an exit serves | a holder is granted and a non-holder refused; a permission removed ends the stream at once, on the server and on a member's exit whose link to the server is up; a server that holds the link and leaves two namings unanswered ends the stream with the reason that says so, and a new ask is refused the same way; a node that is not advertised is told so, learns nothing about any account, and serves nobody; the accounts an exit names are in its `Hello` to the server and in no `Hello` to a peer; a list over the cap is refused whole; a `Workspace` exit accepts a peer on the server's yes and no other; a `Named` offer lists nobody, and its digest is the same before and after a person is added |
-| A tunnel after its workspace server is lost | the server killed and started again within the limit: the agent's reconnect restores the session, the tunnel through a member's exit is opened again with no action, and with the kill switch on nothing leaves outside it meanwhile. Left down: ten minutes after the block began the tunnel goes off, the rules are gone, the internet returns and the state says why; the same while the agent's reconnect is still going on. The first minute, while the link is healed, is not counted, and the tunnel carries through it. A session that really returns clears the deadline, and a second loss gets a full limit of its own. An agent that gives up on the session first leaves the block in place until the limit. A deadline that passed while the timer stood still is honoured when the session returns. With the kill switch off the tunnel is opened again however long the server was away. A block that began earlier for another reason gets its full ten minutes from the workspace's loss. Once the session is back and the exit is not, the deadline no longer ends the block, an attended tunnel stops after ten minutes with its reason, and one left blocked tries again by itself when its connection to the exit returns. An unattended client opens its tunnel again after the limit and its log says so at both moments, and it goes on trying for an exit it cannot reach; an attended one stays off ([21](21-without-the-workspace-server.md)) |
+| Whom an exit serves | a holder is granted and a non-holder refused; a permission removed ends the stream at once, on the server and on a member's exit whose link to the server is up; the server tells a computer of an account only after that account asked, and the same way whether the computer is advertised or not; a computer that names accounts hears nothing of them; a member reads the same reply for a computer that is unknown, away, offering nothing or over a limit; a room left ends it at once, and the computer is never told which room; a member's dropped session keeps it ten minutes, still told of changes; signing out ends it at once; ten minutes after the server's last answer nobody is served, however often the link came back; no log line and no admin's answer names who uses whose computer; an older server or computer is refused with a reason that says which; a `Workspace` exit accepts a peer on the server's yes and no other; a `Named` offer lists nobody, and its digest is the same before and after a person is added |
+| A tunnel after its workspace server is lost | the server killed and started again: the agent's reconnect restores the session, the tunnel through a member's exit is opened again with no action, and with the kill switch on nothing leaves outside it meanwhile. Left down: the block is there after any time, while the reconnect goes on and after the agent gave up on the session. The tunnel carries through the first minute, while the link is healed. With the kill switch off the tunnel is opened again however long the server was away. Once the session is back and the exit is not, an attended tunnel stops after ten minutes with its reason and stays blocked, and tries again by itself when its connection to the exit returns. An unattended client goes on trying for an exit it cannot reach ([21](21-without-the-workspace-server.md)) |
 | A listed server is checked before use | a node whose proven identity is not the entry's, whose own `Hello` does not say `server`, or whose offer differs from the entry's digest is refused, each for its own reason; a node that matches is used |
 | A role is per connection | an exit says `server`, with its offer, to its workspace server and to a peer that may use it, and `off` to every other peer; a peer whose own `Hello` says `server` with an offer is listed under people, and no other is |
 | `read` waits for room | with the link not draining, `read` takes no further packet from the device, and takes again when room returns; `exec` never waits on one client |
@@ -90,7 +90,7 @@ network when that option is on. **Anything else fails the test**, in each of the
 10. fail-over to another exit;
 11. a new `Plan` over a running tunnel, after a setting changed;
 12. the agent returns to a helper that is holding;
-13. the workspace server is lost and returns within the limit, with a tunnel through a member's
+13. the workspace server is lost and returns, with a tunnel through a member's
     exit.
 
 Moments 10 to 13 run with the kill switch on: the rules must never be off between two tunnels.
@@ -110,11 +110,9 @@ The kill switch has a proof of its own over every ending of a tunnel
 - Make the removal of the rules fail, then start the helper afresh over the same journal with
   nothing in the kernel, as after a restart: it holds nothing, and the journal clears. The same
   for a first start that failed under the kill switch and could not be undone: it is not held.
-- Greet a holding helper a hundred times, and once in another version: the end of the hold does
-  not move, and a stop from that other version lifts it. Ask it for the block again: the end
-  does not move either. Report the session back: the clock ends. Restart it with the machine
-  set to restore: it blocks for the whole limit; restart it during a hold: the time left
-  stands.
+- Greet a holding helper a hundred times, and once in another version: it goes on blocking, and a
+  stop from that other version lifts it. Let a day pass, set the clock back, restart it, with the
+  machine set to hold and to restore: it still blocks.
 - Stop the agent with its connection open; kill it; bring each back after the helper lifted;
   turn the block off with the agent stopped; try that as a second user. These are the five
   proofs of [24](24-when-blocking-lifts.md), section 24.7, and they run in the namespace job.
@@ -143,9 +141,7 @@ writes one naming its own build. No test path exists in the helper.
 - Unit tests of the section against a fake agent, the way Volunteer has one.
 - Every state of [10](10-ui-ux.md) section 10.4 rendered, with its sentence and its action.
 - Disabled reasons: each one, with the control really disabled.
-- The line under the kill switch takes its number from the view. The helper's hold and the limit
-  on blocking without the workspace both read the reconnect's give-up time: a test fails if
-  either is given a number of its own.
+- The line under the kill switch and the first screen's notice name no time.
 - The path card: text equivalent present; no motion at Lite, Off and reduced motion; labels not
   clipped at 320 px, asserted by geometry, not by "is visible".
 - The settings harness's lists extended; mobile and accessibility gates green.
@@ -160,10 +156,10 @@ guards, and the removal is then verified reverted.
 | DNS leak | remove the DNS block rule |
 | IPv6 leak | stop capturing IPv6 |
 | Kill-switch leak | turn the hold into a restore |
-| Only three things lift a block | add a catch-all that lifts for an ending nobody placed |
+| Only the person lifts a block | add a catch-all that lifts for an ending nobody placed |
 | No gap between two tunnels | restore before a new `Plan` instead of holding |
-| The hold's bound | restart its clock whenever a connection closes |
-| A silent agent ends the block | give the helper no clock for an agent that stops reporting; and count from the end of the silence instead of the last report |
+| A block has no end | end it after a time: for an agent that is gone, for one that is silent, and for a workspace that is away |
+| A silent agent with the kill switch off | never put anything back: the machine stays on a tunnel that carries nothing |
 | A returning agent says what is true | let it show its last state without asking the helper |
 | Turning off without the agent | answer "busy" while an agent holds the connection; and take the command from any user |
 | Off is never a block | install the hold form when an undo fails |
@@ -182,17 +178,17 @@ guards, and the removal is then verified reverted.
 | Selection does not undo the heal | let the selector take a held route that would refuse VPN |
 | A pin holds | let the heal loop ask while the path is pinned |
 | A tunnel comes back after its server | stop trying when the tries run out: it stays blocked for ever; and restore during the gap: a canary leaks |
-| Blocking without the workspace ends | let the block last as long as the reconnect: the canary is still blocked after the limit; keep the first deadline across a real return: the second absence is cut short; lift when the agent gives up on the session: the canary leaves before the limit; and trust the timer alone: after a sleep the tunnel opens past its deadline |
-| An unattended client comes back after the limit | leave it off, as an attended one is |
-| With the kill switch off, the tunnel comes back after any wait | give it up at the limit |
-| A block with another cause gets its full ten minutes | count from the tunnel's stop alone: a tunnel blocked for an hour goes off the moment the workspace is lost |
+| Blocking without the workspace stays | lift when the agent gives up on the session: the canary leaves |
+| With the kill switch off, the tunnel comes back after any wait | give it up after a time |
 | A blocked tunnel comes back with its exit | leave it blocked when the connection to the exit returns |
 | A burst waits for a volunteer's leg | report the sink ready always: frames are lost |
 | `read` waits for room | remove the wait: it keeps taking from the device |
 | The word and the advertised bit agree | take the `Hello` bit from a second reading of the record |
 | Only carried bytes are counted | count before the limit |
 | A silent day's counts are written | write a day only when the next packet arrives |
-| A revocation reaches a member's exit | have the server say nothing when a role changes; and skip the five-minute naming |
+| A revocation reaches a member's exit | have the server tell nobody when a role or a room changes |
+| A yes runs out ten minutes after the server's last answer | date it by when it arrived, or let any answer renew it |
+| Nobody can be asked about | tell a computer of the accounts it names itself |
 | A listed server is checked before use | skip the check: a node with another identity is used |
 | An exit's accounts go to the server alone | put them in the `Hello` to a peer |
 | A role is per connection | say one set of roles on every lane |

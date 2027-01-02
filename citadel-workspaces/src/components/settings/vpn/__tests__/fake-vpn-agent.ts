@@ -1,7 +1,7 @@
 /**
  * The agent's side of GetVpnSettings, SetVpnSettings and VpnAct, for the section's tests: every
  * request is recorded and answered as the agent would, with the generated VpnView shape. An act
- * records what the agent records: consent to the workspace or a person, a new server allowed. The real request,
+ * records what the agent records: consent to the workspace, a person or a server's records, the choice of records, a new server allowed. The real request,
  * response and notification code runs; only the socket is replaced (registerConversationSender is
  * the seam the app itself installs).
  */
@@ -30,7 +30,16 @@ function recorded(action: VpnAction, held: VpnView): VpnView {
   if (action === 'AgreeWorkspace') return { ...held, workspace_agreed: true };
   if (action === 'WithdrawWorkspace') return { ...held, workspace_agreed: false };
   if (typeof action !== 'object') return held;
-  if ('AgreePerson' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.AgreePerson.cid ? { ...s, agreed: true } : s));
+  if ('AgreePerson' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.AgreePerson.cid ? { ...s, agreed: true, records_due: null } : s));
+  if ('AgreeRecords' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.AgreeRecords.cid ? { ...s, records_due: null } : s));
+  if ('ChooseRecords' in action) {
+    const { choice, agree_to } = action.ChooseRecords;
+    const chosen: VpnView = each((s: VpnOfferedServer): VpnOfferedServer => {
+      const kept: boolean = choice === 'On' || (choice === 'ServerSetting' && s.states.on);
+      return { ...s, records: kept ? { Connections: { days: s.states.days } } : 'Counts', records_due: kept && s.cid !== agree_to?.cid ? s.states.days : null };
+    });
+    return { ...chosen, records: { ...held.records, choice } };
+  }
   if ('WithdrawPerson' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.WithdrawPerson.cid ? { ...s, agreed: false } : s));
   if ('AcknowledgeNewServer' in action) return each((s: VpnOfferedServer): VpnOfferedServer => (s.cid === action.AcknowledgeNewServer.cid ? { ...s, new_since_agreed: false } : s));
   return held;

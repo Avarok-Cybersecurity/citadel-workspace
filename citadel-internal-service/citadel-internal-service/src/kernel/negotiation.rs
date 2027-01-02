@@ -77,6 +77,9 @@ pub(crate) struct Sent<R: Ratchet> {
     /// The other end's latest Hello, once one arrived (negotiation_hear.rs).
     #[cfg(feature = "vpn")]
     heard: Option<Hello>,
+    /// The other end is a workspace server that confirms members (docs/plans/vpn/07 §7.10).
+    #[cfg(feature = "vpn")]
+    confirms: bool,
     /// The channel's datagram pair, ended with the lane's entry (kernel/datagram_pair_io).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) pair: Option<citadel_sdk::datagram_pair::PairHandle>,
@@ -90,6 +93,13 @@ pub(crate) fn open<R: Ratchet>(
     lane: Lane,
 ) -> Option<Sent<R>> {
     let kind = lane.kind();
+    #[cfg(feature = "vpn")]
+    let confirms = lane == Lane::Server && confirms_members(channel.peer_protocol_version());
+    #[cfg(feature = "vpn")]
+    let says = &Says {
+        server_confirms: confirms,
+        ..says.clone()
+    };
     let hello = hello_for(says, lane);
     #[cfg(feature = "vpn")]
     let proved = crate::kernel::p2p_kex::proved_identity(channel.peer_kex_identity());
@@ -101,6 +111,8 @@ pub(crate) fn open<R: Ratchet>(
             proved,
             #[cfg(feature = "vpn")]
             heard: None,
+            #[cfg(feature = "vpn")]
+            confirms,
             #[cfg(not(target_arch = "wasm32"))]
             pair: None,
         }),
@@ -115,16 +127,23 @@ pub(crate) fn open<R: Ratchet>(
 pub(crate) struct Hellos<R: Ratchet> {
     says: Says,
     server: Option<Sent<R>>,
-    peers: HashMap<u64, Sent<R>>,
+    peer_lanes: HashMap<u64, Sent<R>>,
+    /// The connected peers whose channel has no lane: their agents are older than it.
+    #[cfg(feature = "vpn")]
+    laneless: std::collections::BTreeSet<u64>,
 }
 
 impl<R: Ratchet> Hellos<R> {
     pub(crate) fn new(says: Says, server: Option<Sent<R>>) -> Self {
-        Self {
+        let mut hellos = Self {
             says,
-            server,
-            peers: HashMap::new(),
-        }
+            server: None,
+            peer_lanes: HashMap::new(),
+            #[cfg(feature = "vpn")]
+            laneless: std::collections::BTreeSet::new(),
+        };
+        hellos.server_link(server);
+        hellos
     }
 
     pub(crate) fn says(&self) -> &Says {
@@ -133,54 +152,38 @@ impl<R: Ratchet> Hellos<R> {
 
     /// The new client-server link's lane, replacing the dropped link's.
     pub(crate) fn server_link(&mut self, sent: Option<Sent<R>>) {
+        #[cfg(feature = "vpn")]
+        {
+            self.says.server_confirms = sent.as_ref().is_some_and(|sent| sent.confirms);
+            self.says.server_known = false;
+        }
         self.server = sent;
     }
 
     /// The lane of a peer channel, replacing any earlier channel's with that peer.
     pub(crate) fn peer(&mut self, peer_cid: u64, sent: Option<Sent<R>>) {
-        match sent {
-            Some(sent) => self.peers.insert(peer_cid, sent),
-            None => self.peers.remove(&peer_cid),
+        #[cfg(feature = "vpn")]
+        let _ = match sent {
+            Some(_) => self.laneless.remove(&peer_cid),
+            None => self.laneless.insert(peer_cid),
         };
-    }
-
-    /// `peer`'s latest Hello on the channel `connection`: kept while that channel's lane is the
-    /// peer's.
-    #[cfg(feature = "vpn")]
-    pub(crate) fn heard(
-        &mut self,
-        peer: u64,
-        connection: citadel_sdk::citadel_negotiation::ConnectionId,
-        hello: Hello,
-    ) {
-        if let Some(sent) = self.peers.get_mut(&peer) {
-            if sent.lane.connection() == connection {
-                sent.heard = Some(hello);
-            }
-        }
-    }
-
-    /// What `peer` proved and said on this session's channel with it.
-    #[cfg(feature = "vpn")]
-    pub(crate) fn heard_from(&self, peer: u64) -> crate::kernel::vpn::usable::Heard<'_> {
-        let sent = self.peers.get(&peer);
-        crate::kernel::vpn::usable::Heard {
-            proved: sent.and_then(|sent| sent.proved),
-            hello: sent.and_then(|sent| sent.heard.as_ref()),
-        }
+        match sent {
+            Some(sent) => self.peer_lanes.insert(peer_cid, sent),
+            None => self.peer_lanes.remove(&peer_cid),
+        };
     }
 
     /// The lane of the channel with `peer_cid`, if it has one.
     #[cfg_attr(not(any(feature = "test-seams", feature = "vpn")), allow(dead_code))]
     pub(crate) fn peer_lane(&self, peer_cid: u64) -> Option<&NegotiationLane<R>> {
-        self.peers.get(&peer_cid).map(|sent| &sent.lane)
+        self.peer_lanes.get(&peer_cid).map(|sent| &sent.lane)
     }
 
     /// Whether the channel with `peer_cid` holds an up datagram pair through our relay.
     pub(crate) fn pair_up(&self, peer_cid: u64) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         let up = self
-            .peers
+            .peer_lanes
             .get(&peer_cid)
             .and_then(|sent| sent.pair.as_ref())
             .is_some_and(|pair| pair.is_up());
@@ -204,29 +207,11 @@ impl<R: Ratchet> Hellos<R> {
         self.say_again();
     }
 
-    /// The exit this session runs, or none, said again on each lane whose Hello it changes.
-    #[cfg(feature = "vpn")]
-    pub(crate) fn set_exit(&mut self, exit: Option<ExitSays>) {
-        self.says.exit = exit;
-        self.say_again();
-    }
-
-    /// Says the server's lane's `Hello` again even unchanged: the workspace server answers the
-    /// accounts named in it each time it hears them (07 §7.10).
-    #[cfg(feature = "vpn")]
-    pub(crate) fn restate_to_server(&mut self) {
-        if let Some(sent) = &self.server {
-            if let Err(why) = sent.lane.resend_hello(sent.hello.clone()) {
-                debug!(target: "citadel", "[Negotiation] the server's lane: not restated: {why}");
-            }
-        }
-    }
-
     fn say_again(&mut self) {
         let says = &self.says;
         let server = self.server.iter_mut().map(|sent| (Lane::Server, sent));
         let peers = self
-            .peers
+            .peer_lanes
             .iter_mut()
             .map(|(cid, sent)| (Lane::Peer(*cid), sent));
         for (lane, sent) in server.chain(peers) {
@@ -242,6 +227,12 @@ impl<R: Ratchet> Hellos<R> {
         }
     }
 }
+
+#[cfg(feature = "vpn")]
+#[path = "negotiation_vpn.rs"]
+mod vpn;
+#[cfg(feature = "vpn")]
+pub(crate) use vpn::confirms_members;
 
 #[cfg(test)]
 #[path = "negotiation_tests.rs"]

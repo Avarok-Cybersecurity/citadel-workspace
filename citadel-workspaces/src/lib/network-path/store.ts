@@ -101,6 +101,11 @@ export class NetworkPathStore {
   /** GetNetworkTopology's answer: its snapshot as any other, and its selections as the whole current set. */
   ingestAnswer(cid: bigint, topology: WireTopology, selections: readonly WireSelection[]): void {
     this.ingestTopology(cid, topology);
+    this.ingestSelections(cid, selections);
+  }
+
+  /** Every current selection of the session, in place of what was held. */
+  ingestSelections(cid: bigint, selections: readonly WireSelection[]): void {
     const s: SessionState = this.state(cid);
     s.selections = new Map();
     for (const selection of selections) {
@@ -119,6 +124,16 @@ export class NetworkPathStore {
   get(cid: bigint | null): SessionNetwork {
     if (cid === null) return EMPTY;
     return this.sessions.get(cid)?.snapshot ?? EMPTY;
+  }
+
+  /** The latest selection for one peer and class, whether or not a graph names the peer's node. */
+  selection(cid: bigint | null, peerCid: bigint, cls: TrafficClass): WireSelection | null {
+    const held: SessionState | undefined = cid === null ? undefined : this.sessions.get(cid);
+    for (const byClass of held?.selections.values() ?? []) {
+      const selection: WireSelection | undefined = byClass.get(cls);
+      if (selection?.peer_cid === peerCid) return selection;
+    }
+    return null;
   }
 
   subscribe(listener: () => void): () => void {

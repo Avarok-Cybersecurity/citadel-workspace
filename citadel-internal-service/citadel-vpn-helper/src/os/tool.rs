@@ -42,6 +42,10 @@ impl Tool {
         Ok(Tool(path))
     }
 
+    pub fn path(&self) -> &'static Path {
+        Path::new(self.0)
+    }
+
     pub fn run(&self, args: &[&str], stdin: Option<&str>) -> io::Result<Output> {
         let mut child = Command::new(self.0)
             .args(args)

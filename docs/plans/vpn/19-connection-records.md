@@ -92,7 +92,8 @@ an exit keeps the same records, and nothing privileged is added.
   grant repeats it. An exit answers an `ask` older than the last it took with the grant it
   holds, so a datagram that arrives late cannot undo a change. The client takes a grant as its
   answer only when the number is its own. The agent keeps the number with the choice, so it
-  never goes back for a new tunnel or a new start, and the exit drops it with the tunnel.
+  never goes back for a new tunnel or a new start. The exit drops it with the tunnel, and with
+  the connection, for whoever comes on a new one may be another computer of the member's.
 - **The grant states the outcome for this tunnel:** byte counts only, or connection records and
   the days. The exit takes the member's choice where one was made, and its default otherwise.
 - **The exit records by the grant.** An account's packets are recorded exactly while the grant
@@ -151,9 +152,9 @@ that section is.
 
 | Key | Value |
 |---|---|
-| The default | `workspace`: follow the workspace's setting. Or `on` or `off`: this exit's own |
-| The days | 1 to 365 |
-| The most on disk | a size |
+| `records` | `workspace`: follow the workspace's setting. Or `on` or `off`: this exit's own |
+| `records_days` | 1 to 365 |
+| `records_most_mb` | the most on disk, in megabytes |
 
 - **The workspace's setting** is one switch on the admin's card, for an admin holding
   `ManageNetwork`: the owner's "default rule for the workspace". It is off until an admin turns
@@ -162,7 +163,7 @@ that section is.
   so an admin's window holding an older copy cannot turn records back on.
 - **Who follows it:** every exit of the workspace whose file says `workspace`: the workspace
   server's own, and a member's node, advertised or not. The server tells each node that says
-  `server` to it, in the `Hello` body that carries its verdicts, and again when the setting
+  `server` to it, in the `Hello` body that carries its words on the members who asked, and again when the setting
   changes. Until a node is told, its default is off. Each node says beside its offer whether it
   follows, so the card can show which servers do.
 - **The file wins where it speaks.** `on` or `off` fixes that exit's default, whatever the
@@ -192,7 +193,8 @@ that section is.
 ## 19.7 Where they are, who reads them, how they leave
 
 - **On the exit's own disk**, in a folder of its own inside the exit's data folder, readable by
-  the exit's user and nobody else. Not in the workspace's store, not in a log, not in anything
+  the exit's user and nobody else: `vpn-connection-records` in a server's data directory, and
+  `vpn-connection-records/<account>` in an agent's. Not in the workspace's store, not in a log, not in anything
   sent anywhere.
 - **Never by Avarok.** Avarok runs no exit, the hosted server refuses to be one, and a relay or
   our edge never sees a destination. So no record can exist on anything Avarok runs.
@@ -214,8 +216,20 @@ A write fails, or the records reach the size the operator allowed.
   recorded is served as before: nothing of theirs was to be written.
 - **Nothing is dropped quietly.** Records not yet written wait in memory, bounded by the
   connections that were open, and are written when the file takes writes again. The exit tries
-  each minute, and at each ask that would be recorded. If it stops first they are lost, and its
-  log says how many.
+  each minute, and at each ask that would be recorded, at most once a second. If it stops first
+  they are lost, and its log says how many.
+- **No packet waits for the disk.** The files are written on a thread of their own. A disk that
+  has not taken its records for a minute, or leaves more than 65,536 of them waiting, counts as
+  one that cannot be written.
+- **One member cannot take the others' room.** A member may take as much of the size as is still
+  free, so one never takes more than about half, two about two thirds, and there is room for one
+  more. Whoever has their share is stopped alone, until enough of their files age out.
+- **The size is where recording stops, not a hard limit.** What the ended tunnels had open is
+  still written after it: about a hundred bytes a connection, up to `tracked_connections` for
+  each member who was recorded.
+- **An exit that keeps nothing on a disk records nobody:** it refuses each ask that would be
+  recorded, and its log says why. That is an agent started with another store than the file
+  system, or a server with no data directory.
 - **The member is told.** The tunnel ends with a reason of its own: a state in the page and a
   notification ([20](20-connection-records-in-use.md), section 20.3). Under *Automatic* the
   agent moves to the next server it may use. A chosen server stays stopped until it can write

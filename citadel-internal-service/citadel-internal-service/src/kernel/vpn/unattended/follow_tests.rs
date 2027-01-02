@@ -1,19 +1,16 @@
-//! The loop's decisions on a workspace audience, against the server's verdicts as they arrive.
+//! The loop's decisions, against the workspace server's words as they arrive.
 
 use super::*;
-use crate::kernel::vpn::startup::WorkspaceChecks;
-use crate::kernel::vpn::unattended::audience::serves_arrival;
-use crate::kernel::vpn::unattended::held::Held;
+use crate::kernel::vpn::standings::OfferedTo;
+use crate::kernel::vpn::unattended::answer::Acceptance;
 use citadel_internal_service_types::PeerRegisterNotification;
 use citadel_sdk::prelude::default_session_security_settings;
-use citadel_sdk::vpn::citadel_vpn::{CloseReason, Verdicts};
+use citadel_sdk::vpn::citadel_vpn::{ServerSays, Standing, Word};
+use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 const ME: u64 = 1;
 const PEER: u64 = 7;
-const CHECKS: WorkspaceChecks = WorkspaceChecks {
-    restate_every: Duration::from_secs(300),
-};
 
 fn register_from(peer: u64) -> InternalServiceResponse {
     InternalServiceResponse::PeerRegisterNotification(PeerRegisterNotification {
@@ -24,117 +21,111 @@ fn register_from(peer: u64) -> InternalServiceResponse {
     })
 }
 
-type Decisions = (
-    UnboundedSender<InternalServiceRequest>,
-    UnboundedReceiver<InternalServiceRequest>,
-);
-
-fn workspace() -> (Arc<Mutex<Who>>, Served, Decisions) {
-    let who = Arc::new(Mutex::new(Who::Workspace(Held::new(CHECKS))));
-    let (served, _rejoined) = Served::new();
-    (who, served, unbounded_channel())
+struct Loop {
+    who: Who,
+    standings: Standings,
+    offering: Offering,
+    tx: UnboundedSender<InternalServiceRequest>,
+    rx: UnboundedReceiver<InternalServiceRequest>,
+    /// The last question the server heard.
+    round: u64,
 }
 
-fn hear(who: &Mutex<Who>, verdicts: Verdicts) {
-    if let Who::Workspace(held) = &mut *who.lock() {
-        held.heard(&verdicts, now_ms());
+impl Loop {
+    fn of(who: Who) -> Self {
+        let standings = Standings::default();
+        standings.offer_to(who.offered(), Default::default());
+        let round = standings.asking();
+        let (tx, rx) = unbounded_channel();
+        Self {
+            who,
+            standings,
+            offering: Offering::default(),
+            tx,
+            rx,
+            round,
+        }
+    }
+
+    fn hears(&mut self, note: &InternalServiceResponse) -> Option<InternalServiceRequest> {
+        let me = (ME, default_session_security_settings());
+        let on = (&self.standings, &self.offering);
+        on_note(note, me, &mut self.who, on, &self.tx)
+    }
+
+    fn server_says(&self, word: Word) {
+        self.standings.heard(&ServerSays {
+            entitled: Default::default(),
+            heard: self.round,
+            confirmed: [(PEER, word)].into(),
+        });
+    }
+
+    async fn decided(&mut self) -> InternalServiceRequest {
+        tokio::time::timeout(Duration::from_secs(10), self.rx.recv())
+            .await
+            .expect("decided in time")
+            .expect("open")
     }
 }
 
-async fn decided(rx: &mut UnboundedReceiver<InternalServiceRequest>) -> InternalServiceRequest {
-    tokio::time::timeout(Duration::from_secs(10), rx.recv())
-        .await
-        .expect("decided in time")
-        .expect("open")
-}
-
-/// 07 §7.10: a peer is accepted on the server's yes, with nobody clicking; it is named to the
-/// server the moment it asks.
+/// 07 §7.10: a peer is accepted on the server's yes, with nobody clicking.
 #[tokio::test]
 async fn a_peer_is_accepted_on_the_servers_yes() {
-    let (who, served, (tx, mut rx)) = workspace();
-    let settings = default_session_security_settings();
-    assert!(on_note(&register_from(PEER), (ME, settings), &who, &served, &tx).is_none());
-    assert_eq!(who.lock().asks(), Some(vec![PEER]), "named to the server");
-    hear(&who, Verdicts::Each([(PEER, true)].into()));
+    let mut on = Loop::of(Who::Workspace);
+    assert!(on.hears(&register_from(PEER)).is_none());
+    on.server_says(Word::Yes { in_rooms: false });
     assert!(matches!(
-        decided(&mut rx).await,
+        on.decided().await,
         InternalServiceRequest::PeerRegister { peer_cid: PEER, .. }
     ));
 }
 
 #[tokio::test]
 async fn a_peer_the_server_says_no_to_is_declined() {
-    let (who, served, (tx, mut rx)) = workspace();
-    let settings = default_session_security_settings();
-    let _ = on_note(&register_from(PEER), (ME, settings), &who, &served, &tx);
-    hear(&who, Verdicts::Each([(PEER, false)].into()));
+    let mut on = Loop::of(Who::Workspace);
+    let _ = on.hears(&register_from(PEER));
+    on.server_says(Word::No);
     assert!(matches!(
-        decided(&mut rx).await,
+        on.decided().await,
         InternalServiceRequest::PeerRegisterRespond { accept: false, .. }
     ));
 }
 
-/// No answer within the first wait is a refusal.
+/// One the server says nothing of never asked to be confirmed: declined once the wait is over.
 #[tokio::test]
-async fn a_first_ask_the_server_never_answers_is_declined() {
-    let (who, served, (tx, mut rx)) = workspace();
-    let settings = default_session_security_settings();
-    let _ = on_note(&register_from(PEER), (ME, settings), &who, &served, &tx);
+async fn a_peer_the_server_never_names_is_declined() {
+    let mut on = Loop::of(Who::Workspace);
+    let _ = on.hears(&register_from(PEER));
     assert!(matches!(
-        decided(&mut rx).await,
+        on.decided().await,
         InternalServiceRequest::PeerRegisterRespond { accept: false, .. }
     ));
 }
 
+/// A peer the file names is a peer at once; the exit serves it on the server's yes alone.
 #[tokio::test]
-async fn a_peer_whose_channel_ends_is_no_longer_named() {
-    let (who, served, (tx, _rx)) = workspace();
-    let settings = default_session_security_settings();
-    let _ = on_note(&register_from(PEER), (ME, settings), &who, &served, &tx);
-    let gone = InternalServiceResponse::DisconnectNotification(DisconnectNotification {
-        cid: ME,
-        peer_cid: Some(PEER),
-        request_id: None,
-        ended_locally: None,
-    });
-    assert!(on_note(&gone, (ME, settings), &who, &served, &tx).is_none());
-    assert_eq!(who.lock().asks(), Some(vec![]));
-}
-
-/// A connection this agent dialled again brings no ask: its arrival names the peer, wakes the
-/// loop that tells the server, and the peer is served on the yes that follows.
-#[tokio::test]
-async fn an_arrived_peer_nobody_asked_for_is_named_and_served_on_the_servers_yes() {
-    let (who, _served, _) = workspace();
-    let named = Arc::new(Notify::new());
-    let (w, n) = (who.clone(), named.clone());
-    let serves = tokio::spawn(async move { serves_arrival(&w, &n, PEER).await });
-    tokio::time::timeout(Duration::from_secs(1), named.notified())
-        .await
-        .expect("the loop is woken");
-    assert_eq!(who.lock().asks(), Some(vec![PEER]), "named to the server");
-    hear(&who, Verdicts::Each([(PEER, true)].into()));
-    assert_eq!(serves.await.unwrap(), Ok(()));
-}
-
-#[tokio::test]
-async fn an_arrived_peer_the_server_says_no_to_is_not_served() {
-    let (who, _served, _) = workspace();
-    let named = Notify::new();
-    let no = async {
-        named.notified().await;
-        hear(&who, Verdicts::Each([(PEER, false)].into()));
-    };
-    let (serves, ()) = tokio::join!(serves_arrival(&who, &named, PEER), no);
-    assert_eq!(serves, Err(CloseReason::NotForYou));
+async fn a_named_peer_is_registered_at_once_and_served_on_the_servers_yes() {
+    let name = format!("user{PEER}");
+    let mut on = Loop::of(Who::Named(Acceptance::new(&[name])));
+    let reply = on.hears(&register_from(PEER));
+    assert!(matches!(
+        reply,
+        Some(InternalServiceRequest::PeerRegister { peer_cid: PEER, .. })
+    ));
+    assert_eq!(on.who.offered(), OfferedTo::Chosen([PEER].into()));
+    assert_eq!(on.standings.standing(PEER), Some(Standing::CouldNotCheck));
+    on.server_says(Word::Yes { in_rooms: false });
+    assert_eq!(on.standings.standing(PEER), Some(Standing::Served));
+    on.server_says(Word::No);
+    assert_eq!(on.standings.standing(PEER), Some(Standing::NotForYou));
 }
 
 /// The server is only late: the peer is told so, which its tunnel tries again after, never that
 /// the exit is not for it, which would end its tunnel for good.
 #[tokio::test]
 async fn an_arrived_peer_the_server_is_late_about_is_told_it_could_not_be_checked() {
-    let (who, _served, _) = workspace();
-    let serves = serves_arrival(&who, &Notify::new(), PEER).await;
-    assert_eq!(serves, Err(CloseReason::CouldNotCheck));
+    let on = Loop::of(Who::Workspace);
+    let stands = on.standings.on_arrival(PEER).await;
+    assert_eq!(stands, Standing::CouldNotCheck);
 }

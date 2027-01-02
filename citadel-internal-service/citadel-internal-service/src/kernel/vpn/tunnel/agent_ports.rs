@@ -2,13 +2,15 @@
 
 use citadel_sdk::prelude::{Ratchet, VpnWant};
 use citadel_sdk::vpn::{
-    healing, HealingSink, HealingSource, VpnPacketSink, VpnPacketSource, Wants,
+    healing, no_loop, HealingSink, HealingSource, NoLoopSink, NoLoopSource, VpnPacketSink,
+    VpnPacketSource, Wants,
 };
 use std::net::IpAddr;
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::ports::{CitadelEnds, NotTaken};
+use crate::kernel::vpn::other_end::OtherEnd;
 use crate::kernel::vpn::tap_udp::{LentSource, VpnPair, VpnTaps};
 
 /// A session's taps: a server's connection's pair, then each pair a recovery restores.
@@ -20,7 +22,11 @@ impl CitadelEnds for TapEnds {
     type Want = VpnWant;
 
     fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
-        let (pair, newer) = self.0.lock().follow(server).ok_or(NotTaken::NotYet)?;
+        let (pair, newer) = self
+            .0
+            .lock()
+            .follow(OtherEnd::of(server))
+            .ok_or(NotTaken::NotYet)?;
         let (source, sink) = pair;
         Ok(following((source.lend()?, sink), newer))
     }
@@ -51,14 +57,16 @@ impl<R: Ratchet> SessionTaps<R> {
     }
 }
 
+/// A server's ends, its own asks to go through this account refused (07 §7.12).
 impl<R: Ratchet> CitadelEnds for SessionTaps<R> {
-    type Source = Followed;
-    type Sink = HealingSink<VpnPacketSink>;
+    type Source = NoLoopSource<Followed, HealingSink<VpnPacketSink>>;
+    type Sink = NoLoopSink<HealingSink<VpnPacketSink>>;
     type Want = VpnWant;
 
     fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
         let taps = self.taps().ok_or(NotTaken::NotYet)?;
-        TunnelTaps(taps).take(server)
+        let ends = TunnelTaps(taps).take(server)?;
+        Ok(no_loop((self.cid, server), ends))
     }
 
     fn want(sink: &Self::Sink) -> VpnWant {
@@ -75,7 +83,11 @@ impl CitadelEnds for TunnelTaps {
     type Want = VpnWant;
 
     fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
-        let ((source, sink), newer) = self.0.lock().again(server).ok_or(NotTaken::NotYet)?;
+        let ((source, sink), newer) = self
+            .0
+            .lock()
+            .again(OtherEnd::of(server))
+            .ok_or(NotTaken::NotYet)?;
         Ok(following((source.lend_emptied()?, sink), newer))
     }
 
@@ -125,6 +137,8 @@ impl<E: CitadelEnds> CitadelEnds for Vetted<E> {
 pub(crate) struct Reaching<E> {
     pub(crate) ends: E,
     pub(crate) reach: Box<dyn Fn(u64) + Send>,
+    /// Whether the connection to it found no way but the workspace's server.
+    pub(crate) no_path: Box<dyn Fn(u64) -> bool + Send>,
 }
 
 impl<E: CitadelEnds> CitadelEnds for Reaching<E> {
@@ -136,6 +150,9 @@ impl<E: CitadelEnds> CitadelEnds for Reaching<E> {
         let taken = self.ends.take(server);
         if matches!(taken, Err(NotTaken::NotYet)) {
             (self.reach)(server);
+            if (self.no_path)(server) {
+                return Err(NotTaken::NoPath);
+            }
         }
         taken
     }
@@ -151,10 +168,12 @@ pub(crate) fn toward<E>(
     ends: E,
     vet: Box<dyn Fn(u64) -> Result<(), NotTaken> + Send>,
     reach: Box<dyn Fn(u64) + Send>,
+    no_path: Box<dyn Fn(u64) -> bool + Send>,
 ) -> Reaching<Vetted<E>> {
     Reaching {
         ends: Vetted { ends, vet },
         reach,
+        no_path,
     }
 }
 
@@ -187,8 +206,23 @@ mod tests {
         let taps = TunnelTaps(VpnTaps::default());
         let vet = Box::new(|_| Err(NotTaken::NotYet));
         let reach = Box::new(move |server| reached.send(server).expect("the test listens"));
-        let mut ends = toward(taps, vet, reach);
+        let mut ends = toward(taps, vet, reach, Box::new(|_| false));
         assert_eq!(ends.take(9).err(), Some(NotTaken::NotYet));
+        assert_eq!(asked.try_recv(), Ok(9));
+    }
+
+    #[test]
+    fn one_reached_through_the_workspaces_server_alone_is_said_to_have_no_path_and_still_reached() {
+        let (reached, asked) = std::sync::mpsc::channel();
+        let reach = Box::new(move |server| reached.send(server).expect("the test listens"));
+        let taps = TunnelTaps(VpnTaps::default());
+        let mut ends = toward(
+            taps,
+            Box::new(|_| Ok(())),
+            reach,
+            Box::new(|peer| peer == 9),
+        );
+        assert_eq!(ends.take(9).err(), Some(NotTaken::NoPath));
         assert_eq!(asked.try_recv(), Ok(9));
     }
 }

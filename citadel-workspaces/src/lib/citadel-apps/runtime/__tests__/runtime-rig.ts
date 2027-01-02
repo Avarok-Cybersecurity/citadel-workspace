@@ -25,7 +25,9 @@ import type { PortWorld } from '../host-ports';
 import type { ZoneAudit } from '../zone-close';
 import { createAppZoneRuntime } from '../zone-runtime';
 import type { ZoneRuntimeDeps } from '../mount-steps';
+import { IdentityGate } from '../identity-gate';
 import { ConversationStore } from '../../conversation/conversation-store';
+import { InputHold } from '../input-hold';
 import { OpenedFiles } from '../opened-files';
 import { fakeWatchers, type FakeWatchers } from './fake-watchers';
 import type { AppPageMount, AppTabMount, AppZoneMount, AppZoneRuntime, ZoneHost } from '@/components/office/app-zone/app-zone-environment';
@@ -172,7 +174,7 @@ export function rig(kernel: FakeRuntimeKernel, over: Partial<ZoneRuntimeDeps> = 
     // The in-process worker draws nothing (its surfaceOf answers null), so any clonable stands in for the bitmap.
     offscreen: (): OffscreenCanvas => ({}) as OffscreenCanvas,
     portWorld: async () => rigWorld(kernel, listeners, reports, notices),
-    pageUrl: (): string => 'https://work.example/workspace', locale: (): string => 'en', dpr: (): number => 2, theme: () => ({}), opened,
+    pageUrl: (): string => 'https://work.example/workspace', locale: (): string => 'en', dpr: (): number => 2, theme: () => ({}), opened, inputHold: new InputHold(),
     ...over,
   });
   const push = (answer: unknown): void => [...listeners].forEach((l: (answer: unknown) => void) => l(answer));
@@ -188,7 +190,7 @@ export function zoneOf(r: Release): AppZoneMount {
 /** The release as an app tab: the tab its node names it by, on node n-1, for alice. */
 export function tabOf(r: Release): AppTabMount {
   const { install, manifest, nodeId, me } = zoneOf(r);
-  return { install, manifest, tabId: 'calendar', nodeId, me };
+  return { install, manifest, tabId: 'calendar', placed: 'tab', nodeId, me };
 }
 
 /** The release as node n-1's page, for alice. */
@@ -212,5 +214,5 @@ export function hostOf(width: number, height: number = 240): HTMLDivElement {
 export function slotsOf(host: HTMLDivElement): ZoneHost {
   const toolbar: HTMLDivElement = document.createElement('div');
   host.before(toolbar);
-  return { canvas: host, toolbar, conversation: new ConversationStore() };
+  return { canvas: host, toolbar, conversation: new ConversationStore(), identity: new IdentityGate() };
 }

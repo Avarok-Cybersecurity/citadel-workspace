@@ -8,6 +8,7 @@
 //! sealed by the peers, and the edge holds none of their keys.
 
 use super::DatagramCitadelSocket;
+use crate::proto::misc::udp_internal_interface::UdpSink;
 use crate::proto::peer::datagram_pair::lifetime::SeatEnded;
 use crate::proto::peer::datagram_pair::probe::{
     answer, ask, classify, PairProbe, PAIR_DATAGRAM_BUDGET, PAIR_PROOF_DEADLINE,
@@ -198,6 +199,9 @@ impl Sink<Bytes> for PairDatagramSink {
         Poll::Ready(Ok(()))
     }
 }
+
+/// The seat's buffer never waits, so nothing has to overtake in it.
+impl UdpSink for PairDatagramSink {}
 
 impl Stream for PairDatagramStream {
     type Item = Result<(BytesMut, SocketAddr), std::io::Error>;

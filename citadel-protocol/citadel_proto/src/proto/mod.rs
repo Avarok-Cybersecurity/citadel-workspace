@@ -39,6 +39,7 @@ use crate::proto::state_container::StateContainerInner;
 use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
 
+pub(crate) mod address_wish;
 pub(crate) mod client_resume_store;
 pub(crate) mod connect_credentials;
 #[cfg(test)]
@@ -95,6 +96,7 @@ pub mod server_probe;
 pub(crate) mod session;
 mod session_abandon;
 pub(crate) mod session_end_devices;
+pub(crate) mod session_inbound;
 mod session_inbound_frame;
 pub(crate) mod session_ledger;
 pub(crate) mod session_manager;
@@ -110,6 +112,7 @@ pub(crate) mod session_resume_store;
 mod session_send;
 mod session_unsent;
 mod session_unsent_tests;
+mod session_uses;
 /// For keeping track of the stages of different processes
 pub(crate) mod state_container;
 /// For organizing the stage containers

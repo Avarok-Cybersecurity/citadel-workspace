@@ -119,3 +119,38 @@ fn a_pin_moves_the_call_both_ways_and_unpinning_stays() {
         );
     }
 }
+
+/// Found by reading: a sideways move that fails left the pinned path reading "Working", so a pin
+/// that cannot be reached never counted as failing.
+#[test]
+fn a_pin_the_last_move_could_not_reach_reads_as_failed_and_only_the_pin() {
+    let offered = || reachable(OwnedRelay, TrafficClass::Reliable, BOTH, None, true);
+    let direct_unreached = |leg| leg == P2pPath::Direct;
+    let pinned = with_unreached_pin(offered(), Some(Direct), direct_unreached);
+    assert_eq!(
+        paths(&pinned),
+        [
+            (Direct, PathHealth::Failed),
+            (ServerRelay, PathHealth::Working)
+        ]
+    );
+    for (pin, reached) in [
+        (None, false),
+        (Some(ServerRelay), false),
+        (Some(Direct), true),
+    ] {
+        let views = with_unreached_pin(offered(), pin, |leg| direct_unreached(leg) && !reached);
+        assert_eq!(paths(&views), paths(&offered()), "{pin:?}");
+    }
+}
+
+#[test]
+fn a_move_that_ended_short_of_its_path_is_remembered_until_one_is_made() {
+    let cell = P2pPathCell::server_relayed();
+    let slot = cell.move_slot();
+    assert!(!slot.could_not_reach(P2pPath::Direct));
+    slot.move_ended(P2pPath::Direct, false);
+    assert!(slot.could_not_reach(P2pPath::Direct) && !slot.could_not_reach(P2pPath::Turn));
+    slot.move_ended(P2pPath::Direct, true);
+    assert!(!slot.could_not_reach(P2pPath::Direct));
+}

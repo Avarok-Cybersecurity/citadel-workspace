@@ -1,4 +1,5 @@
 use super::*;
+use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::vpn_route_fixtures::{attach_turn, gates, on_turn, want_on};
 use citadel_io::tokio;
 use citadel_types::proto::vpn::VpnPathRefusal;
@@ -78,4 +79,35 @@ fn a_want_read_through_newer_ends_keeps_wanting() {
 fn a_want_on_a_connection_without_a_path_reads_only() {
     let want = VpnWant::new(None, Arc::new(|| None));
     assert_eq!(want.refusal(), None);
+}
+
+/// Control: keep the first connection's changes in `carried` and the wait is never woken.
+#[tokio::test]
+async fn a_moved_want_counts_and_waits_on_the_newer_connection() {
+    let (first, second) = (
+        on_turn(Some(RelayClass::Ours), gates(true)),
+        P2pPathCell::server_relayed(),
+    );
+    second.set_gates(gates(true));
+    let wants = |cell: &P2pPathCell| cell.move_slot().vpn_wants().wanted();
+    let read = second.clone();
+    let mut want = want_on(&first).reading(Arc::new(move || read.vpn_refusal()));
+    let mover = want.mover();
+    let waited = tokio::spawn(async move {
+        want.carried().await;
+        want
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(mover.move_to(want_on(&second)));
+    assert_eq!((wants(&first), wants(&second)), (false, true));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    attach_turn(&second, Some(RelayClass::Ours));
+    let within = tokio::time::timeout(Duration::from_secs(2), waited).await;
+    let want = within.expect("woken by the newer connection").unwrap();
+    assert!(mover.is_held());
+    drop(want);
+    assert!(!mover.is_held());
+    assert!(!wants(&second));
+    assert!(!mover.move_to(want_on(&second)), "nobody holds it");
+    assert!(!wants(&second));
 }

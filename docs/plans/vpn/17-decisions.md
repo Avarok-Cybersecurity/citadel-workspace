@@ -19,10 +19,9 @@ one integration pull request, 564. The questions are kept as they were asked.
 | The I/O profile is a detail of `get_from_os()` | the owner |
 | IPv6 is an upgrade to IPv4 for the whole stack: start on what works, then move up, and keep trying ([18](18-ipv6.md)) | the owner |
 | The order a client-server connection tries for datagrams is kept: its own QUIC link, then its own WebTransport link, then a hole punch ([15](15-webtransport-datagrams.md), section 15.5) | the owner |
-| With Citadel itself stopped, the kill switch holds for ten minutes and then the internet returns; one line under the switch says so ([12](12-robustness.md), section 12.3) | the owner |
+| The kill switch blocks until the VPN is back or the person turns it off: with Citadel stopped, the workspace out of reach and a server that is not confirmed alike. No time ends it ([24](24-when-blocking-lifts.md)) | the owner |
 | Connection records are in this release: the exit operator's on/off setting, off unless turned on, shown to members before use, held by the operator only for a stated time, never by Avarok ([19](19-connection-records.md)) | the owner |
 | The operator's setting is the exit's default, and each member can override it for their own connections, either way. When a record cannot be written that connection stops, and the member and the operator are both told. The default is a switch on the admin's card, which an exit's own file may fix instead; the member's is in Settings → VPN. The port a destination saw is not recorded ([19](19-connection-records.md)) | the owner |
-| The line under the kill switch: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." ([10](10-ui-ux.md), section 10.2) | the owner |
 | WebTransport stays post-quantum only: Chromium gets no WebTransport, and so none of its datagrams, until it offers a post-quantum hybrid there; it uses the WebSocket paths, and the bridge at the agent's old address stays. Safari and Firefox are admitted and keep it ([15](15-webtransport-datagrams.md), section 15.7) | the owner |
 | VPN through relays reaches hosted workspaces in this release, on relays known to be ours only: closed for Cloudflare's and for any relay nobody spoke for; a route that fell to Cloudflare's is made again on ours ([08](08-relay-and-paths.md), section 8.3) | the owner |
 | During a call the address family changes only when the link must be replaced anyway, lost or past the quality floor. A call starts on IPv6 if it establishes; a move only because IPv6 appeared, and the measured move back, wait for the call to end ([18](18-ipv6.md), sections 18.1 and 18.4) | the owner |
@@ -103,11 +102,9 @@ when the tunnel drops without being asked to.
   **Recommended:** a VPN that quietly stops protecting is the failure people do not forgive.
 - B. Off. Traffic continues unprotected, with a notice.
 
-**Further, 2026-12-25: what lifts a block.** With the kill switch on, three things only: the
-person turns the VPN off, the person pauses it for five minutes, or the ten-minute limit
-passes. Every other ending keeps blocking and says why ([24](24-when-blocking-lifts.md)).
-Decided by the owner the same day: while the workspace can be reached and only the VPN server
-cannot, blocking has no time limit. Still open, with the owner: what signing out or removing
+**Further, 2026-12-27: what lifts a block.** With the kill switch on, two things only: the person
+turns the VPN off, or pauses it for five minutes. Every other ending keeps blocking and says why,
+with no time limit ([24](24-when-blocking-lifts.md)). Still open, with the owner: what signing out or removing
 the account does with the VPN on.
 
 ## 8. May VPN traffic use our TURN relays when nothing else connects?
@@ -223,9 +220,7 @@ the tunnel needs, and DNS, always win over it ([22](22-bypass-list.md)).
 - A phone gets no tunnel until there is a native app.
 - A tunnel through a member's server lasts only as long as both ends' sessions with the
   workspace server: about a minute without it. It is then opened again by itself once the
-  session is back. With the kill switch on, the block in between lasts ten minutes at most;
-  then the VPN turns off and that machine sends unprotected, as the line under the switch
-  says. Two ways to outlast the server are sized in [16](16-phasing.md), section 16.5, and are
+  session is back. With the kill switch on, the machine is blocked in between. Two ways to outlast the server are sized in [16](16-phasing.md), section 16.5, and are
   still to be chosen ([21](21-without-the-workspace-server.md)).
 - An operator cannot decline to hold a member's records: the owner's ruling. A member who turns
   records on is recorded at any exit, for the days that exit states and within the size it
@@ -233,8 +228,11 @@ the tunnel needs, and DNS, always win over it ([22](22-bypass-list.md)).
 - A member's node does not start as an exit until the account its file names can be told. If
   that account removes it as a contact later, the exit keeps running, and nobody who runs it is
   told of a failed write.
-- Citadel's own connections stay outside the tunnel, so the people you connect to directly, for
-  chat, files or calls, still see your real address. No setting changes that today.
+- Citadel's own connections stay outside the tunnel unless the account sends them through it too
+  ([06](06-client-os.md), section 6.4). While they are outside, the people you connect to
+  directly, for chat, files or calls, see your real address.
+- With them sent through, a contact is reached over the workspace server while no tunnel is up,
+  and a volunteer can carry the VPN only if it was already carrying it.
 - With *Local network* on, a private address that is not on the network a machine joined goes
   to that network's router. The page says so, and turning the entry off is one step.
 - No exit forwards to a cloud's metadata address, whatever its operator opened

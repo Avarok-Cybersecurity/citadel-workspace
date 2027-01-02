@@ -9,6 +9,7 @@ use super::virtual_connections::resealer;
 use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::peer::route_move::{self, MoveRefused};
 use crate::proto::state_container::live_standby::StandbyDatagrams;
+use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 
 /// A proven direct route held unused beside the relayed one, with its parked datagram channel,
 /// until both ends of the pair agree to move onto it.
@@ -16,6 +17,16 @@ pub(crate) struct ReturnCandidate {
     remote: DirectP2PRemote,
     on: P2pRoute,
     datagrams: Option<StandbyDatagrams>,
+}
+
+impl ReturnCandidate {
+    /// Its route, when it is `route_id`, is on `on` now, through `relay`.
+    pub(super) fn moved_under(&mut self, route_id: u64, on: P2pRoute, relay: RelayChoice) {
+        if self.remote.route_id == route_id {
+            self.remote.relay = relay;
+            self.on = on;
+        }
+    }
 }
 
 /// Why [`StateContainerInner::swap_route`] did not move a connection. The route offered was stopped.

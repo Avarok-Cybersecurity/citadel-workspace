@@ -55,6 +55,14 @@ pub(crate) const WEBRTC_STANDBY: Topic = Topic::new(0x5032_0013);
 /// The end of a WebRTC pair that leads it asks whether both are on the relayed route that
 /// replaced a lost direct one, and each says whether it moved back (`peer::p2p_return`).
 pub(crate) const WEBRTC_RETURN: Topic = Topic::new(0x5032_0014);
+/// Both ends of a WebRTC pair wait for either to ask for new addresses
+/// (`webrtc_path::restart`).
+pub(crate) const WEBRTC_RESTART: Topic = Topic::new(0x5032_0015);
+/// The steps of starting ICE again: the offers, then the answers.
+pub(crate) const WEBRTC_RESTART_STEP: Topic = Topic::new(0x5032_0016);
+/// Both ends of a sideways move wait for either's route to end under it (`link::p2p::moves`).
+#[cfg(not(target_family = "wasm"))]
+pub(crate) const PATH_MOVE_LEFT: Topic = Topic::new(0x5032_0017);
 /// [`LINK_MODE`] as a node before protocol 0.12.12 sends it: on [`PATH_LOST`]'s id, which it
 /// shared by mistake. Kept only to meet such a node.
 const LINK_MODE_SHARED_WITH_PATH_LOST: Topic = Topic::new(0x5032_0005);

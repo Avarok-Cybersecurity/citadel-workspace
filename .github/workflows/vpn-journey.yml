@@ -12,10 +12,6 @@ on:
     branches: ['vpn-journey/**']
   workflow_call:
     inputs:
-      server:
-        description: Which kind of VPN server the member uses
-        type: string
-        required: true
       built_by:
         description: The run whose programs are tested
         type: string
@@ -36,11 +32,16 @@ jobs:
         include:
           - name: A member turns the VPN on
             by: requests
+            server: advertised
           - name: A person turns it on in the page
             by: page
+            server: advertised
+          - name: A member uses another member's computer
+            by: requests
+            server: member
     env:
       JOURNEY: citadel-workspace-internal-service/tests/member-journey
-      SERVER_KIND: ${{ inputs.server || 'advertised' }}
+      SERVER_KIND: ${{ matrix.server }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
@@ -138,7 +139,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: vpn-member-journey-${{ matrix.by }}-${{ inputs.server || 'advertised' }}
+          name: vpn-member-journey-${{ matrix.by }}-${{ matrix.server }}
           path: |
             ${{ runner.temp }}/set-up
             ${{ runner.temp }}/journey

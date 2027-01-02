@@ -69,7 +69,10 @@ fn a_person_is_chosen_only_with_consent_to_them() {
     };
     let none = Consents::default();
     assert_eq!(check(&settings, &none), Err(VpnFailureReason::NoConsent));
-    assert_eq!(check(&settings, &agree_person(none, 9)), Ok(()));
+    let terms = crate::kernel::vpn::people::Terms {
+        identity: "ab".into(),
+    };
+    assert_eq!(check(&settings, &agree_person(none, 9, terms)), Ok(()));
 }
 
 #[tokio::test]

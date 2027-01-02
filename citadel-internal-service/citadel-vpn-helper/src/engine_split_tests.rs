@@ -3,7 +3,6 @@
 //! table in force is asked about real packets, so nothing here depends on how it is written.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::time::Duration;
 
 use citadel_vpn::{ClientChoices, IpNet, OnAgentGone, Plan, SendThrough};
 
@@ -78,14 +77,14 @@ fn chosen_networks_leave_only_by_the_tunnel_up_and_while_held() {
     for to in CHOSEN {
         assert!(leaves(&world, "citvpn0", to, 443), "{to} in the tunnel");
     }
-    assert_eq!(e.agent_gone(1000).unwrap(), Some(Duration::from_secs(300)));
+    e.agent_gone().unwrap();
     assert_only_the_chosen_wait(&world, "the agent is gone");
 
     let mut e = engine(&world);
-    assert_eq!(e.recover(1100).unwrap(), Some(Duration::from_secs(200)));
+    e.recover().unwrap();
     assert_only_the_chosen_wait(&world, "the helper restarted");
-    assert_eq!(e.tick(1300).unwrap(), None);
-    assert!(world.machine.borrow().rules.is_none(), "the hold ended");
+    e.stop().unwrap();
+    assert!(world.machine.borrow().rules.is_none(), "turned off");
 }
 
 #[test]
@@ -94,7 +93,7 @@ fn with_the_kill_switch_off_the_chosen_networks_are_let_go_with_the_agent() {
     let mut e = engine(&world);
     let _up = e.apply(apply(chosen(OnAgentGone::Restore))).unwrap();
     assert_only_the_chosen_wait(&world, "up");
-    assert_eq!(e.agent_gone(1000).unwrap(), None);
+    e.agent_gone().unwrap();
     assert!(world.machine.borrow().rules.is_none());
 }
 
@@ -119,7 +118,7 @@ fn a_new_plan_over_a_held_split_never_opens_a_gap() {
             let world = World::new();
             let mut e = engine(&world);
             let _up = e.apply(apply(chosen(OnAgentGone::Hold))).unwrap();
-            e.agent_gone(1000).unwrap();
+            e.agent_gone().unwrap();
             world.events.borrow_mut().clear();
             world.budget.set(Some(k));
             let done = catch_unwind(AssertUnwindSafe(|| {
@@ -135,7 +134,7 @@ fn a_new_plan_over_a_held_split_never_opens_a_gap() {
             if done {
                 break;
             }
-            engine(&world).recover(1100).unwrap();
+            engine(&world).recover().unwrap();
             for to in CHOSEN {
                 assert!(
                     !leaves(&world, "eth0", to, 443),

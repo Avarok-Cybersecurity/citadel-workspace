@@ -46,7 +46,12 @@ pub(crate) struct Seams {
     #[cfg(feature = "vpn")]
     vpn_helper: Option<std::path::PathBuf>,
     #[cfg(feature = "vpn")]
+    vpn_line:
+        Option<std::sync::Arc<dyn Fn() -> Box<dyn citadel_sdk::vpn::ExitEgress> + Send + Sync>>,
+    #[cfg(feature = "vpn")]
     recorded_machine: bool,
+    #[cfg(feature = "vpn")]
+    vpn_slept: std::sync::Arc<parking_lot::Mutex<std::time::Duration>>,
     plays_the_browser: bool,
 }
 

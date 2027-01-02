@@ -1,17 +1,15 @@
 //! The unattended start-up file (`--vpn-startup`): an account the agent signs in to by itself,
-//! the peers it accepts, and the one role it takes, a client of an exit or an exit. Parsing and
+//! the peers it accepts, and what it does: use an exit, be one, or both at once. Parsing and
 //! checking are pure; reading the file and the password is the binary's.
 
 mod check;
 mod password;
 mod raw;
 
-pub use super::unattended::{
-    Ended, ExitClient, ExitEgress, MachineExit, ReadyExit, Then, UnattendedVpn,
-};
+pub use super::unattended::{Ended, Then, UnattendedVpn};
 pub use password::{password, password_file_is_private, PasswordError};
 
-use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
 use citadel_sdk::vpn::citadel_vpn::ClientChoices;
 pub use citadel_sdk::vpn::exit_config::{ExitConfigError, ExitRole};
 use std::path::PathBuf;
@@ -24,7 +22,10 @@ pub struct Startup {
     pub account: Account,
     /// Whose peer requests are accepted.
     pub peers: Peers,
-    pub role: Role,
+    /// The exit its own traffic goes through, over connections of its own.
+    pub client: Option<ClientRole>,
+    /// The exit it is for its peers.
+    pub exit: Option<ExitRole>,
     /// Whether this node forwards other members' VPN; absent leaves its volunteer choice alone.
     pub vpn_relay: Option<bool>,
 }
@@ -32,25 +33,11 @@ pub struct Startup {
 /// Whose peer requests are accepted, and so whom an exit serves (07 §7.10).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Peers {
-    /// These usernames: the operator's own list, never checked with the server.
+    /// These usernames: the operator's own list. Its exit serves those of them the workspace
+    /// server says hold Use VPN.
     Named(Vec<String>),
     /// Every member the workspace server says holds Use VPN now. Only an exit's audience.
-    Workspace(WorkspaceChecks),
-}
-
-/// A workspace audience's one time, required in the file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorkspaceChecks {
-    /// How often the accounts are named to the server again, bounding a change the exit missed.
-    pub restate_every: std::time::Duration,
-}
-
-impl WorkspaceChecks {
-    /// How long a verdict stays good without the server answering: until two namings have gone
-    /// unanswered (07 §7.10). Derived, never a field.
-    pub fn good_for(&self) -> std::time::Duration {
-        self.restate_every * 2
-    }
+    Workspace,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -62,19 +49,15 @@ pub struct Account {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
-pub enum Role {
-    Client(ClientRole),
-    Exit(ExitRole),
-    /// Only `[relay]`: it forwards, and has no tunnel of its own.
-    RelayOnly,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct ClientRole {
     /// The exit's username: a peer this account is registered to.
     pub exit: String,
     pub choices: ClientChoices,
+    /// Citadel's own traffic goes through the tunnel too, but for what the tunnel runs over.
+    pub include_citadel: bool,
+    /// What the exit may keep of this account, and the most days it may keep it; 0: nothing.
+    pub records: VpnRecordsChoice,
+    pub records_days_agreed: u16,
     pub profile: VpnProfile,
     pub path: VpnPath,
     pub helper_socket: PathBuf,
@@ -98,8 +81,8 @@ pub enum StartupError {
     /// A value of `[exit]` that cannot be used (the SDK's exit section, shared with the
     /// workspace server).
     Exit(ExitConfigError),
-    /// No `[client]`, `[exit]` or `[relay]`; or both `[client]` and `[exit]`.
-    Roles(&'static str),
+    /// No `[client]`, `[exit]` or `[relay]`.
+    NoRole,
 }
 
 impl std::fmt::Display for StartupError {
@@ -113,7 +96,10 @@ impl std::fmt::Display for StartupError {
             Self::Retired { key, why } => write!(f, "`{key}` is no longer read: {why}"),
             Self::Invalid { key, why } => write!(f, "`{key}` in the VPN start-up file: {why}"),
             Self::Exit(e) => write!(f, "`exit.{}` in the VPN start-up file: {}", e.key, e.why),
-            Self::Roles(why) => write!(f, "the VPN start-up file {why}"),
+            Self::NoRole => write!(
+                f,
+                "the VPN start-up file names no [client], [exit] or [relay]"
+            ),
         }
     }
 }
@@ -134,3 +120,6 @@ pub fn parse(text: &str) -> Result<Startup, StartupError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod records_tests;

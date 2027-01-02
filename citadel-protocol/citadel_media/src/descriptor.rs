@@ -15,6 +15,8 @@ const TAG_ANNOUNCE: u8 = 1;
 const TAG_ACCEPT: u8 = 2;
 const TAG_END_OF_STREAM: u8 = 3;
 const TAG_TRANSPORT_OFFER: u8 = 4;
+/// [`ArrivalReport`](crate::report::ArrivalReport), which no [`ControlMessage`] is.
+pub(crate) const TAG_ARRIVAL_REPORT: u8 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaTrackDescriptor {

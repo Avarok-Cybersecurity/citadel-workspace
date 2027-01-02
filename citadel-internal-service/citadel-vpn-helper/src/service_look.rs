@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use crate::core::journal::State;
+use crate::core::share::{plan_nets, ClientHas};
 use crate::ports::{JournalStore, Os};
 use crate::service::Service;
 
@@ -14,11 +15,24 @@ const UP: Duration = Duration::from_secs(2);
 const BLOCKED: Duration = Duration::from_secs(30);
 
 impl<O: Os, J: JournalStore> Service<O, J> {
+    /// What of the machine is the tunnel's, or the block's, as an exit beside it needs to know.
+    pub fn has(&mut self) -> ClientHas {
+        let another_persons = !self.engine.is_the_callers_to_change();
+        let journal = self.engine.journal.as_ref();
+        ClientHas {
+            nets: journal
+                .map(|j| plan_nets(&j.apply.plan))
+                .unwrap_or_default(),
+            device: journal.and_then(|j| j.device.clone()),
+            another_persons,
+        }
+    }
+
     /// The longest time between two looks, or none while nothing needs one.
     pub fn look_every(&self, greeted: bool) -> Option<Duration> {
         match self.engine.state() {
             Some(State::Up) => Some(UP),
-            Some(State::Blocked | State::Holding { .. }) if greeted => Some(BLOCKED),
+            Some(State::Blocked | State::Holding) if greeted => Some(BLOCKED),
             _ => None,
         }
     }

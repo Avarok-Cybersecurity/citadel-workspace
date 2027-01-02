@@ -30,8 +30,8 @@ fn a_tunnel_that_ended_by_itself_does_not_count_as_running_and_its_block_holds_t
             server,
             resolvers: Vec::new(),
             live: None,
-            block_ends_utc_ms: None,
             blocking,
+            kept: None,
         });
         TunnelHandle::new(settings.clone(), asks, status, Carriers::default())
     };
@@ -103,6 +103,12 @@ fn row(cid: u64, new_since_agreed: bool) -> VpnOfferedServer {
         region: None,
         source: VpnServerSource::Workspace,
         records: VpnRecords::Counts,
+        states: citadel_internal_service_types::vpn::VpnRecordsStated {
+            on: false,
+            days: 30,
+        },
+        records_due: None,
+        identity: None,
         online: true,
         agreed: false,
         new_since_agreed,
@@ -120,4 +126,17 @@ fn automatic_takes_the_admins_first_agreed_row_and_never_a_new_one() {
 #[test]
 fn automatic_picks_nothing_before_the_workspace_was_agreed_to() {
     assert_eq!(automatic_server(false, &[row(5, false)]), None);
+}
+
+#[test]
+fn automatic_never_picks_a_server_whose_records_were_not_agreed_to() {
+    let due = VpnOfferedServer {
+        records_due: Some(30),
+        ..row(5, false)
+    };
+    assert_eq!(
+        automatic_server(true, &[due.clone(), row(6, false)]),
+        Some(6)
+    );
+    assert_eq!(automatic_server(true, &[due]), None);
 }

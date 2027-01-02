@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Turn on Citadel VPN
+Comment=With the server you used last
+Exec=/usr/bin/citadel-agent-launch --connect-vpn
+Icon=citadel-agent
+Terminal=false
+Categories=Network;
+Keywords=VPN;private;internet;

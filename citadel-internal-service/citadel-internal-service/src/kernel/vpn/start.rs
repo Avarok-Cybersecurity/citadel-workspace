@@ -1,10 +1,11 @@
-//! Starting a session's tunnel with the agent's own ports, and telling the session's windows of
-//! each change it goes through.
+//! Starting a session's tunnel with the agent's own ports.
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::vpn::{VpnServerChoice, VpnSettings};
 use citadel_sdk::prelude::Ratchet;
 
+#[cfg(unix)]
+use super::other_end::OtherEnd;
 use super::tunnel::ask::Ask;
 use super::tunnel::handle::TunnelHandle;
 use crate::kernel::CitadelWorkspaceService;
@@ -67,7 +68,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         }
     };
     let unattended = this.vpn_startup.as_deref();
-    let by = turned_on_by(unattended.map(|unattended| &unattended.startup.role));
+    let by = turned_on_by(unattended.and_then(|u| u.startup.client.as_ref()));
     let helper = HelperSocket::new(
         socket,
         HELPER_CALL_DEADLINE,
@@ -89,8 +90,9 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
     let listed_only = listed_only(&settings);
     let ends = toward(
         SessionTaps::new(this.server_connection_map.clone(), cid),
-        vet(this.server_connection_map.clone(), cid, listed_only),
+        vet(this.clone(), cid, listed_only),
         super::meet::reach(this.clone(), cid, listed_only),
+        no_path(this.peer_paths.clone(), cid),
     );
     let paths = Box::new(AccountPaths {
         paths: this.peer_paths.clone(),
@@ -103,9 +105,16 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         paths,
         tell,
         save_end,
+        records: this.vpn_block.people.records(cid),
     };
     let (asks, status) = super::tunnel::shell::start(core, helper, ends, around);
-    crate::rt::spawn(tell_windows(this.clone(), cid, status.clone()));
+    crate::rt::spawn(super::windows::tell_changes(
+        this.clone(),
+        cid,
+        status.clone(),
+    ));
+    crate::rt::spawn(super::own_choice::follow(this.clone(), cid, status.clone()));
+    crate::rt::spawn(super::confirm_me::follow(this.clone(), cid, status.clone()));
     crate::rt::spawn(super::block::follow(this.vpn_block.clone(), status.clone()));
     let handle = TunnelHandle::new(settings, asks, status, carriers);
     first.into_iter().for_each(|ask| handle.ask(ask));
@@ -126,11 +135,13 @@ pub(crate) fn own_connections<T, R: Ratchet>(
 
 /// What turns this agent's tunnels on: its start-up file, when that makes it a client.
 #[cfg(unix)]
-pub(crate) fn turned_on_by(role: Option<&super::startup::Role>) -> super::tunnel::core::TurnedOnBy {
-    use super::{startup::Role, tunnel::core::TurnedOnBy};
-    match role {
-        Some(Role::Client(_)) => TurnedOnBy::StartUpFile,
-        Some(Role::Exit(_) | Role::RelayOnly) | None => TurnedOnBy::Person,
+pub(crate) fn turned_on_by(
+    client: Option<&super::startup::ClientRole>,
+) -> super::tunnel::core::TurnedOnBy {
+    use super::tunnel::core::TurnedOnBy;
+    match client {
+        Some(_) => TurnedOnBy::StartUpFile,
+        None => TurnedOnBy::Person,
     }
 }
 
@@ -143,45 +154,72 @@ fn listed_only(settings: &VpnSettings) -> bool {
     }
 }
 
-/// The check session `cid` makes before it uses a server: the list and what the node said and
-/// proved, as the session holds them when the tunnel opens toward it.
+/// By what account `cid` uses person `server`'s computer.
 #[cfg(unix)]
-fn vet<R: Ratchet>(
-    sessions: std::sync::Arc<
-        parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
-    >,
+pub(super) fn agreed_to<T: IOInterface, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+    server: u64,
+) -> super::people::Agreed {
+    let file = this.vpn_startup.as_deref();
+    match file.and_then(|file| file.startup.client.as_ref()) {
+        Some(_) => super::people::Agreed::InFile,
+        None => this.vpn_block.people.agreed(cid, server),
+    }
+}
+
+/// The check session `cid` makes before it uses a server: the list and what the node said and
+/// proved, as the session holds them when the tunnel opens toward it. One the account's own exit
+/// serves is not used.
+#[cfg(unix)]
+fn vet<T: IOInterface + Sync, R: Ratchet>(
+    this: CitadelWorkspaceService<T, R>,
     cid: u64,
     listed_only: bool,
 ) -> Box<dyn Fn(u64) -> Result<(), super::tunnel::ports::NotTaken> + Send> {
     use super::tunnel::ports::NotTaken;
     Box::new(move |server| {
-        let sessions = sessions.read();
-        let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
-        super::usable::vet(
-            conn.vpn_list.as_ref(),
-            listed_only,
-            server,
-            conn.hellos.heard_from(server),
-        )
+        {
+            let sessions = this.server_connection_map.read();
+            let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
+            let heard = conn.hellos.heard_from(server);
+            let confirms = conn.hellos.says().server_confirms;
+            let person = (!listed_only).then(|| agreed_to(&this, cid, server));
+            let mine = this.vpn_block.people.records(cid).borrow().clone();
+            let agreed = (person.as_ref(), &mine);
+            super::usable::vet(&conn.vpn_servers, agreed, server, heard, confirms)?;
+            conn.vpn_offering.yield_to_tunnel(OtherEnd::of(server))?;
+        }
+        match super::own_choice::toward(&this, cid, server) {
+            true => Ok(()),
+            false => Err(NotTaken::NotYet),
+        }
     })
+}
+
+/// Whether session `cid`'s connection to a peer goes through the workspace's server, with no try
+/// for another way under way.
+#[cfg(unix)]
+fn no_path(
+    paths: std::sync::Arc<crate::kernel::peer_paths::PeerPaths>,
+    cid: u64,
+) -> Box<dyn Fn(u64) -> bool + Send> {
+    let parked = move |peer| paths.path_parked(cid, peer);
+    Box::new(move |server| OtherEnd::of(server).peer().is_some_and(&parked))
 }
 
 /// The helper's socket: the start-up file's, for an unattended client, else the system's.
 pub(crate) fn helper_socket<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) -> Option<std::path::PathBuf> {
-    use super::startup::Role;
     #[cfg(feature = "test-seams")]
     if let Some(socket) = this.seams.vpn_helper() {
         return Some(socket);
     }
-    match this
-        .vpn_startup
-        .as_deref()
-        .map(|unattended| &unattended.startup.role)
-    {
-        Some(Role::Client(client)) => Some(client.helper_socket.clone()),
-        _ => citadel_vpn_helper_client::socket_path().map(std::path::Path::to_path_buf),
+    let file = this.vpn_startup.as_deref();
+    match file.and_then(|u| u.startup.client.as_ref()) {
+        Some(client) => Some(client.helper_socket.clone()),
+        None => citadel_vpn_helper_client::socket_path().map(std::path::Path::to_path_buf),
     }
 }
 
@@ -194,55 +232,6 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
     _carriers: super::tunnel::machine::Carriers,
 ) -> Option<TunnelHandle> {
     None
-}
-
-/// Sends each change of the tunnel to every window of account `cid`, whichever session it has
-/// then, until the tunnel ends.
-#[cfg(unix)]
-async fn tell_windows<T: IOInterface + Sync, R: Ratchet>(
-    this: CitadelWorkspaceService<T, R>,
-    cid: u64,
-    mut status: tokio::sync::watch::Receiver<super::tunnel::ask::TunnelStatus>,
-) {
-    use super::respond::{current, Context};
-    use crate::kernel::conversations::kv::HostKv;
-    use crate::kernel::session_route::SessionRoute;
-    use citadel_internal_service_types::{InternalServiceResponse, VpnSupport};
-    while status.changed().await.is_ok() {
-        let tunnel = status.borrow_and_update().clone();
-        let store = HostKv::account(this.host_io(), cid);
-        let session = this.server_connection_map.read().get(&cid).map(|conn| {
-            (
-                conn.subscribers.clone(),
-                conn.vpn_list.clone(),
-                super::drive::server_key(conn),
-            )
-        });
-        // Signed out: no window shows the account, and the next one to asks for its view.
-        let Some((subscribers, advertised, key)) = session else {
-            continue;
-        };
-        let workspace_servers = super::advertised::listed(advertised.as_ref());
-        let cx = Context {
-            store: &store,
-            support: VpnSupport::Ready, // A tunnel runs only over a helper that was ready.
-            unfit: None,
-            held: false,
-            elsewhere: None,
-            server: key.as_deref(),
-            workspace_servers: &workspace_servers,
-            tunnel: Some(tunnel),
-            advertised: advertised.as_ref(),
-            unsaved: this.vpn_block.unsaved.of(cid),
-        };
-        let route = SessionRoute::new(subscribers, this.tx_to_localhost_clients.clone());
-        match current(cx, cid).await {
-            Ok(view) => {
-                route.send(InternalServiceResponse::VpnNotification(view));
-            }
-            Err(why) => log::warn!(target: "citadel", "[VPN] no view for {cid}: {why:?}"),
-        }
-    }
 }
 
 #[cfg(all(test, unix))]

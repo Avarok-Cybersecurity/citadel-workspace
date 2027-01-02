@@ -1,7 +1,8 @@
 //! What a window asks of a tunnel and what it is told, and how a pipeline's end reads to the
 //! decisions.
 
-use citadel_internal_service_types::vpn::{VpnLive, VpnState};
+use citadel_internal_service_types::vpn::{VpnLive, VpnState, VpnStopReason};
+use citadel_sdk::vpn::citadel_vpn::Kept;
 use citadel_sdk::vpn::Ended;
 use std::net::IpAddr;
 
@@ -30,6 +31,10 @@ pub(crate) enum Ask {
     ServerKey {
         doubt: KeyDoubt,
     },
+    /// The person whose server it goes through, or what they offer, is agreed to no longer.
+    NotAgreed {
+        why: VpnStopReason,
+    },
 }
 
 impl Ask {
@@ -40,11 +45,12 @@ impl Ask {
             Self::Change { server, asked } => Event::Change { server, asked },
             Self::TurnOff => Event::TurnOff,
             Self::Pause { seconds } => Event::Pause { seconds, now_ms },
-            Self::Resume => Event::Resume { now_ms },
+            Self::Resume => Event::Resume,
             Self::Continue => Event::Continue,
-            Self::SessionAway => Event::SessionAway { now_ms },
+            Self::SessionAway => Event::SessionAway,
             Self::SessionBack => Event::SessionBack,
-            Self::ServerKey { doubt } => Event::ServerKey { doubt, now_ms },
+            Self::ServerKey { doubt } => Event::ServerKey { doubt },
+            Self::NotAgreed { why } => Event::Ended(Ending::Unusable(why)),
         }
     }
 }
@@ -57,10 +63,10 @@ pub(crate) struct TunnelStatus {
     pub(crate) resolvers: Vec<IpAddr>,
     /// The path it takes and what crosses it, while it is connected.
     pub(crate) live: Option<VpnLive>,
-    /// When the block ends by itself, while a clock runs for it.
-    pub(crate) block_ends_utc_ms: Option<u64>,
     /// Whether the kill switch blocks, as the helper last confirmed; `None` when it never did.
     pub(crate) blocking: Option<bool>,
+    /// What the server keeps of this account, while it is connected.
+    pub(crate) kept: Option<Kept>,
 }
 
 pub(crate) fn ending(ended: Ended) -> Ending {
@@ -70,6 +76,8 @@ pub(crate) fn ending(ended: Ended) -> Ending {
         Ended::GrantChanged(grant) => Ending::GrantChanged(grant),
         Ended::PathTooNarrow { .. } => Ending::PathTooNarrow,
         Ended::PathRefused(refusal) => Ending::PathRefused(refusal),
+        Ended::KeepsMore(_) => Ending::Unusable(VpnStopReason::KeepsMoreRecords),
+        Ended::Silent => Ending::Lost,
         Ended::OsEnded | Ended::CitadelEnded | Ended::ServeEnded | Ended::Io(_) => Ending::Lost,
     }
 }

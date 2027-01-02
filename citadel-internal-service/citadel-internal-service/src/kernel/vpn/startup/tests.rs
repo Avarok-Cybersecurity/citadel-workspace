@@ -8,7 +8,7 @@ use citadel_sdk::vpn::citadel_vpn::{IpNet, MasqueradePorts, OnAgentGone, SendThr
 use citadel_sdk::vpn::os::{Offload, Performance};
 
 const EXIT: &str = include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-exit.toml");
-const CLIENT: &str =
+pub(super) const CLIENT: &str =
     include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-client.toml");
 const EXIT_WORKSPACE: &str =
     include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-exit-workspace.toml");
@@ -18,7 +18,7 @@ fn net(text: &str) -> IpNet {
     IpNet::new(addr.parse().unwrap(), prefix.parse().unwrap()).unwrap()
 }
 
-fn swapped(text: &str, from: &str, to: &str) -> String {
+pub(super) fn swapped(text: &str, from: &str, to: &str) -> String {
     assert_eq!(text.matches(from).count(), 1, "{from}");
     text.replace(from, to)
 }
@@ -32,11 +32,11 @@ fn the_exit_the_renderer_writes_is_read_whole() {
         Peers::Named(vec!["vpnproof-turn2".to_string()])
     );
     assert_eq!(startup.vpn_relay, None);
-    let Role::Exit(exit) = startup.role else {
-        panic!("not an exit")
-    };
+    assert_eq!(startup.client, None);
+    let exit = startup.exit.expect("an exit");
+    let ends = exit.machine.as_ref().expect("this machine's ends");
     assert_eq!(
-        (exit.device.as_str(), exit.uplink.as_str()),
+        (ends.device.as_str(), ends.uplink.as_str()),
         ("cvpnproof0", "ens3")
     );
     assert_eq!(exit.rules.v4_pool, Some(net("10.77.0.0/24")));
@@ -51,25 +51,34 @@ fn the_exit_the_renderer_writes_is_read_whole() {
     assert_eq!(exit.limit.total, Bound::AtMost(300_000));
     assert_eq!(exit.limit.per_peer, Bound::Unlimited);
     assert_eq!(exit.profile, Performance::Balanced);
-    assert_eq!(exit.offload, Offload::Off);
+    assert_eq!(ends.offload, Offload::Off);
 }
 
 #[test]
 fn the_client_the_renderer_writes_is_read_whole() {
     let startup = parse(CLIENT).unwrap();
-    let Role::Client(client) = startup.role else {
-        panic!("not a client")
-    };
+    assert_eq!(startup.exit, None);
+    let client = startup.client.expect("a client");
     assert_eq!(client.exit, "vpnproof-turn1");
     assert_eq!(client.choices.on_agent_gone, OnAgentGone::Hold);
     assert_eq!(client.profile, VpnProfile::Balanced);
     assert_eq!(client.path, VpnPath::Automatic);
     assert!(!client.choices.local_network);
+    assert!(!client.include_citadel);
     let SendThrough::OnlyNetworks(nets) = client.choices.send_through else {
         panic!("everything sent")
     };
     assert_eq!(nets[0], net("9.9.9.9/32"));
     assert_eq!(nets.len(), 4);
+}
+
+#[test]
+fn a_file_says_whether_citadels_own_traffic_goes_through() {
+    let line = "include_citadel = false\n";
+    let included = parse(&swapped(CLIENT, line, "include_citadel = true\n")).unwrap();
+    assert!(included.client.unwrap().include_citadel);
+    let unsaid = parse(&swapped(CLIENT, line, "")).unwrap_err();
+    assert!(unsaid.to_string().contains("include_citadel"), "{unsaid}");
 }
 
 #[test]
@@ -87,7 +96,7 @@ fn the_retired_hold_limit_is_named_not_ignored() {
             ..
         }
     ));
-    assert!(refused.to_string().contains("10 minutes"));
+    assert!(refused.to_string().contains("no time limit"));
 }
 
 #[test]
@@ -114,8 +123,8 @@ fn the_retired_udp_port_is_named_not_ignored() {
 fn an_unknown_or_missing_key_is_refused() {
     let unknown = swapped(
         EXIT,
-        "records = \"counts\"\n",
-        "records = \"counts\"\nmtu = 1400\n",
+        "records = \"off\"\n",
+        "records = \"off\"\nmtu = 1400\n",
     );
     assert!(matches!(parse(&unknown), Err(StartupError::Syntax(_))));
     let missing = swapped(EXIT, "masquerade_ports = \"10000-48999\"\n", "");
@@ -169,66 +178,55 @@ fn each_value_that_parses_but_cannot_be_used_is_refused_by_name() {
     }
 }
 
+/// 07 §7.12: a node uses an exit and is one at once, each side as its own section says.
 #[test]
-fn a_file_names_one_role() {
+fn a_file_may_name_an_exit_to_use_and_one_to_be() {
     let both = format!("{CLIENT}\n{}", &EXIT[EXIT.find("[exit]").unwrap()..]);
-    assert_eq!(
-        parse(&both),
-        Err(StartupError::Roles("names both [client] and [exit]"))
-    );
+    let startup = parse(&both).unwrap();
+    assert_eq!(startup.client, parse(CLIENT).unwrap().client);
+    assert_eq!(startup.exit, parse(EXIT).unwrap().exit);
+}
+
+#[test]
+fn a_file_that_names_nothing_to_do_is_refused_and_forwarding_alone_is_something() {
     let none = &CLIENT[..CLIENT.find("[client]").unwrap()];
-    assert!(matches!(parse(none), Err(StartupError::Roles(_))));
+    assert_eq!(parse(none), Err(StartupError::NoRole));
     let relay = format!("{none}[relay]\nvpn_relay = true\n");
     let startup = parse(&relay).unwrap();
-    assert_eq!(
-        (startup.role, startup.vpn_relay),
-        (Role::RelayOnly, Some(true))
-    );
+    assert_eq!((startup.client, startup.exit), (None, None));
+    assert_eq!(startup.vpn_relay, Some(true));
 }
 
 const NAMED: &str = "[peers]\naccept = [\"vpnproof-turn2\"]\n";
 
-fn workspace(restate: u64) -> String {
-    format!("[peers.workspace]\nrestate_every_secs = {restate}\n")
-}
+const WORKSPACE: &str = "[peers]\nworkspace = true\n";
 
-/// 07 §7.10: an exit may serve the workspace, its restatement required in the file and a
-/// verdict good for two of them; the renderer's `--audience workspace` writes it. The retired
-/// grace key is refused.
+/// 07 §7.10: an exit may serve the workspace; the renderer's `--audience workspace` writes it.
+/// Whom the server confirms, and for how long, is no choice of the file.
 #[test]
-fn an_exit_may_serve_the_workspace_and_its_verdicts_last_two_namings() {
+fn an_exit_may_serve_the_workspace() {
     let startup = parse(EXIT_WORKSPACE).unwrap();
-    assert!(matches!(startup.role, Role::Exit(_)));
-    let checks = WorkspaceChecks {
-        restate_every: std::time::Duration::from_secs(300),
-    };
-    assert_eq!(startup.peers, Peers::Workspace(checks));
-    assert_eq!(checks.good_for(), std::time::Duration::from_secs(600));
-    for refused in [
-        "[peers.workspace]\n",
-        "[peers.workspace]\nrestate_every_secs = 300\nverdict_good_for_secs = 3600\n",
-    ] {
-        assert!(matches!(
-            parse(&swapped(EXIT, NAMED, refused)),
-            Err(StartupError::Syntax(_))
-        ));
-    }
+    assert!(startup.exit.is_some());
+    assert_eq!(startup.peers, Peers::Workspace);
+    let timed = "[peers.workspace]\nrestate_every_secs = 300\n";
+    assert!(matches!(
+        parse(&swapped(EXIT, NAMED, timed)),
+        Err(StartupError::Syntax(_))
+    ));
 }
 
 #[test]
 fn a_workspace_audience_that_cannot_work_is_refused_by_name() {
-    let both = format!("{NAMED}{}", workspace(300));
     let refused = |text: &str| match parse(text) {
         Err(StartupError::Invalid { key, .. }) => key,
         other => panic!("{other:?}"),
     };
+    let both = format!("{NAMED}workspace = true\n");
     assert_eq!(refused(&swapped(EXIT, NAMED, &both)), "peers");
     assert_eq!(refused(&swapped(EXIT, NAMED, "[peers]\n")), "peers");
-    assert_eq!(
-        refused(&swapped(EXIT, NAMED, &workspace(0))),
-        "peers.workspace.restate_every_secs"
-    );
+    let no = "[peers]\nworkspace = false\n";
+    assert_eq!(refused(&swapped(EXIT, NAMED, no)), "peers.workspace");
     let named_exit = "[peers]\naccept = [\"vpnproof-turn1\"]\n";
-    let client = swapped(CLIENT, named_exit, &workspace(300));
+    let client = swapped(CLIENT, named_exit, WORKSPACE);
     assert_eq!(refused(&client), "peers.workspace");
 }

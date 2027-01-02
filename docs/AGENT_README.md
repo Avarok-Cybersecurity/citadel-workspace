@@ -89,9 +89,9 @@ Every flag matters:
 ## If the VPN blocks the internet
 
 This applies only to an agent with VPN support. With the VPN's kill switch on and
-the tunnel down, this computer reaches nothing else. The block ends by itself ten
-minutes after your workspace, or the agent, went away. To end it at once, without
-Citadel and without a password:
+the tunnel down, this computer reaches nothing else until the VPN is back or you turn
+it off; with only some networks sent through the VPN, only those are blocked. No time ends it, and it is there again after a restart of the computer. To end
+it without Citadel and without a password:
 
 - On Debian or Ubuntu, search your apps for "Turn off Citadel VPN", or run
   `citadel-agent --turn-vpn-off` in a terminal, with the account that turned the
@@ -104,6 +104,23 @@ also after a restart, until you turn it on in Citadel; `citadel-agent --turn-vpn
 says so if that could not be saved. An agent that starts its VPN
 from a file (`--vpn-startup`) needs `citadel-agent --turn-vpn-on` first, and then a
 restart of the agent.
+
+Such a file's `[client]` must say `include_citadel`: `true` sends Citadel's own traffic
+through the VPN too, apart from what the VPN itself runs over; `false` leaves it outside,
+and the people the account is connected to directly see this computer's address. `true`
+has an effect on Linux only, and only with `send_through = ["all"]`.
+
+It must also say what the server may keep of this computer's connections. `records` is
+`"server_setting"`, `"on"` or `"off"`, and `records_days_agreed` the most days a record may
+be kept: 0 agrees to none, and is the only value with `"off"`. A server that would keep more
+is not used, and the log says so.
+
+With `on_agent_gone = "hold"` in that file the kill switch is on, and on a machine
+nobody watches blocking can last until somebody comes: if the VPN does not return, only
+one of the commands above ends it. The agent's log says so at every start. Choose
+`"restore"` where the machine must stay reachable without its VPN: its traffic then
+leaves outside the VPN whenever the tunnel is down. A file that still has
+`hold_limit_secs` is refused, since blocking has no time limit.
 
 If your workspace's server presents another key than the one the account knows, no
 tunnel is made. An agent that starts its VPN from a file makes it again only when the

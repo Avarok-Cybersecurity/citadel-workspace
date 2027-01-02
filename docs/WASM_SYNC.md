@@ -188,8 +188,8 @@ unrelated bugs at once.
 
 ## Changing what the WASM clients are built from
 
-Two things stop a PR that changes the agent (`citadel-internal-service/`, ILM included) before the
-release it belongs to is ready. Neither is a flake; both are expected.
+Three things stop a PR that changes the agent (`citadel-internal-service/`, ILM included) before the
+release it belongs to is ready. None is a flake; all are expected.
 
 ### The committed packages are CI's Linux build
 
@@ -206,6 +206,22 @@ node scripts/dispatch-workflow.mjs --repo Avarok-Cybersecurity/citadel-workspace
   --workflow wasm-rebuild-diff.yml --ref <your branch> \
   --since "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --input upload=always
 ```
+
+### The committed workspace codec and document engine are CI's Linux build too
+
+The workspace codec (`citadel-workspace-client-ts/codec/` and
+`citadel-workspaces/public/workspace-codec/`) and the document engine come out differently on
+another host from the same source and compiler, so they are compared byte for byte only on Linux
+x86_64, in validate: the codec by the job `workspace-codec-bytes`, in every run, the engine by
+`ui-browser-gates`. When one differs, its job uploads what it built (`workspace-codec-vendored`,
+`cdoc-engine-vendored`): commit those files. **WASM rebuild diff**, dispatched as above, uploads
+both without a PR.
+
+A push hook compares neither. It names the job that does, and whether the codec's sources (listed
+in `scripts/workspace-codec-source-trees.txt`, recorded in its `PROVENANCE.json`) moved since it was
+built; a push of the codec's files also loads them and sends messages through them.
+`node scripts/build-workspace-codec.mjs` still builds a codec on any system, to try a change with.
+Do not commit it.
 
 ### The agent version gate fails before the release line moves
 

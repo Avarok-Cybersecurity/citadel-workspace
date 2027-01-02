@@ -1,6 +1,6 @@
 //! The service loop: one thread owns the engine. It waits on the listener and the agent's
-//! connection together, watches the default route, ends a hold when its time is up, and tries an
-//! unfinished restore again on schedule. Nothing a restore does ends this loop.
+//! connection together, watches the default route, puts back what a silent agent left without the
+//! kill switch, and tries an unfinished restore again on schedule. Nothing a restore does ends this loop.
 
 use std::io;
 use std::num::NonZeroU64;
@@ -9,7 +9,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use citadel_vpn_helper_client::wire::Notice;
+use citadel_vpn_helper_client::wire::{Notice, Request};
 use nix::errno::Errno;
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 
@@ -21,11 +21,12 @@ use crate::server::beside::Beside;
 use crate::server::caller::{how, newcomer, Admit, Caller};
 use crate::server::ear::Ear;
 use crate::server::hangup::hung_up;
+use crate::server::lending::{Lending, Lends};
 use crate::server::{listen, now, peer, stop_file};
 use crate::service::Service;
 use crate::service_time::Gone;
 
-/// Between two looks at the clock: a hold's end, a restore to try again.
+/// Between two looks at the clock: an agent's silence, a restore to try again.
 const TICK_EVERY: Duration = Duration::from_secs(2);
 /// The least time between two looks: a link that comes up says so many times.
 const LOOK_APART: Duration = Duration::from_millis(250);
@@ -46,6 +47,18 @@ fn machine(_callers: &Path) -> io::Result<crate::os::macos::MacOs> {
     crate::os::macos::MacOs::new()
 }
 
+#[cfg(target_os = "linux")]
+fn lends(journal_dir: &Path) -> io::Result<Box<dyn Lends>> {
+    use crate::os::{journal_file::ShareFile, linux_share::LinuxShare};
+    let lender = crate::lender::Lender::start(LinuxShare::new()?, ShareFile::open(journal_dir)?);
+    Ok(Box::new(lender))
+}
+
+#[cfg(target_os = "macos")]
+fn lends(_journal_dir: &Path) -> io::Result<Box<dyn Lends>> {
+    Ok(Box::new(super::lending::NotHere))
+}
+
 pub fn serve(
     socket: &Path,
     journal_dir: &Path,
@@ -58,14 +71,16 @@ pub fn serve(
     let engine = Engine::new(machine(callers)?, FileJournal::open(journal_dir)?);
     // Recovery first (12.3); a failure is kept and reported to the agent, not fatal.
     let mut service = Service::start(engine, recovery_retry, now());
+    let mut lending = Lending::new(lends(journal_dir)?);
     let listener = listen::listener(socket)?;
     log::info!("VPN helper: listening");
     let admit = |sock: &UnixStream| peer::ruling(sock, &peer::load(callers)?);
-    run(&mut service, &listener, &admit, journal_dir)
+    run(&mut service, &mut lending, &listener, &admit, journal_dir)
 }
 
 pub(crate) fn run<O, J>(
     service: &mut Service<O, J>,
+    lending: &mut Lending,
     listener: &UnixListener,
     admit: Admit<'_>,
     journal_dir: &Path,
@@ -78,8 +93,9 @@ where
     let mut beside = Beside::default();
     let mut ear = Ear::new(Watch::new);
     let (mut looked, mut ticked, mut told) = (Instant::now(), Instant::now(), false);
+    let mut lent = Instant::now();
     loop {
-        let (new, mut readable, network, spoke) = {
+        let (new, mut readable, network, spoke, holder) = {
             let mut fds = vec![PollFd::new(listener.as_fd(), PollFlags::POLLIN)];
             fds.extend(
                 agent
@@ -91,6 +107,8 @@ where
                     .map(|w| PollFd::new(w.as_fd(), PollFlags::POLLIN)),
             );
             let others = fds.len();
+            fds.extend(lending.socket().map(|s| PollFd::new(s, PollFlags::POLLIN)));
+            let first_beside = fds.len();
             fds.extend(beside.sockets().map(|s| PollFd::new(s, PollFlags::POLLIN)));
             match poll(
                 &mut fds,
@@ -104,17 +122,18 @@ where
                 ready(&fds[0]),
                 agent.is_some() && ready(&fds[1]),
                 ear.watch().is_some() && ready(&fds[others - 1]),
-                fds[others..].iter().map(ready).collect::<Vec<_>>(),
+                fds[first_beside..].iter().map(ready).collect::<Vec<_>>(),
+                first_beside > others && ready(&fds[others]),
             )
         };
-        let mut arrived = None;
+        let (mut arrived, mut returned) = (None, None);
         if new {
             let caller = newcomer(listener, admit);
             // The agent's end is what made it readable: read here, it is not read again below.
             if agent.as_ref().is_some_and(|a| hung_up(&a.sock)) {
                 agent = None;
                 readable = false;
-                service.agent_gone(Gone::Closed, now());
+                service.agent_gone(Gone::Closed);
             }
             match (caller, &agent) {
                 (Ok(Some(new)), None) => agent = Some(new),
@@ -128,29 +147,51 @@ where
             }
         }
         if readable {
-            let a = agent.as_mut().expect("polled");
-            if let Err(e) = a.handle(service) {
-                agent = None;
-                service.agent_gone(how(&e), now());
+            let mut a = agent.take().expect("polled");
+            match a.read() {
+                Ok(Request::Share { protocol, ask }) if !a.greeted => {
+                    service.asked_by(Some(a.person));
+                    if let Some(a) = lending.asked(a, protocol, ask, &service.has()) {
+                        returned = Some(a);
+                    }
+                }
+                Ok(request) => {
+                    if let Request::Apply(apply) = &request {
+                        lending.make_way(&apply.plan);
+                    }
+                    match a.asks(request, service) {
+                        Ok(_) => agent = Some(a),
+                        Err(e) => service.agent_gone(how(&e)),
+                    }
+                }
+                Err(e) => service.agent_gone(how(&e)),
             }
         }
-        beside.hear(&spoke, service, &mut agent);
-        if let Some(new) = arrived {
+        if holder {
+            lending.hear(&service.has());
+        }
+        beside.hear(&spoke, service, &mut agent, lending);
+        for new in arrived.into_iter().chain(returned) {
             beside.add(new);
         }
         if network {
-            told |= ear.heard();
+            let heard = ear.heard();
+            told |= heard;
+            if heard && lent.elapsed() >= LOOK_APART {
+                lent = Instant::now();
+                lending.tick(&service.has());
+            }
         }
         if ticked.elapsed() >= TICK_EVERY {
             ticked = Instant::now();
             let silent = agent.as_ref().map(|a| a.heard.elapsed());
-            let ended = service.tick(now())
-                || silent.is_some_and(|silent| service.heard_nothing(silent, now()));
-            match &agent {
-                Some(a) if ended => a.tell_end(service),
-                None if ended => log::info!("VPN helper: no agent is there to hear that it ended"),
-                _ => {}
+            service.tick(now());
+            if silent.is_some_and(|silent| service.heard_nothing(silent, now())) {
+                if let Some(a) = &agent {
+                    a.tell_end(service);
+                }
             }
+            lending.tick(&service.has());
             ear.mend();
             service.asked_by(Some(0)); // Only root can leave that word.
             if stop_file::asked(journal_dir) && service.stop_outside(now()).is_ok() {

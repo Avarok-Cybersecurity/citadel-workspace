@@ -30,16 +30,6 @@ pub(crate) enum Ending {
     Unusable(VpnStopReason),
 }
 
-/// Why the helper ended what was in force by itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Because {
-    WorkspaceAway,
-    /// It heard nothing of the agent, or the agent was gone.
-    AgentSilent,
-    /// It could not read its own record of what was in force.
-    Unread,
-}
-
 /// How handing the plan over failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ApplyFailed {
@@ -83,10 +73,6 @@ pub(crate) enum Event {
     Applied,
     ApplyFailed(ApplyFailed),
     Ended(Ending),
-    /// The running tunnel stopped carrying packets.
-    StoppedCarrying {
-        now_ms: u64,
-    },
     /// The running tunnel's path was looked at: whether it carries packets.
     PathLooked {
         carries: bool,
@@ -99,39 +85,32 @@ pub(crate) enum Event {
         now_ms: u64,
     },
     /// The pause ran out, or "Resume now".
-    Resume {
-        now_ms: u64,
-    },
+    Resume,
     /// The account's session to its workspace server ended: the connection to the exit went with
     /// it.
-    SessionAway {
-        now_ms: u64,
-    },
+    SessionAway,
     /// The account is signed in again.
     SessionBack,
     /// The server that answered the account's sign-in is not known to be its workspace's.
     ServerKey {
         doubt: KeyDoubt,
-        now_ms: u64,
     },
     /// The helper put everything back, or could not be reached for it.
     PutBack,
     NotPutBack,
     /// Time to ask it again.
     StopDue,
-    /// The helper answered [`Command::Hold`]: whether it blocks, and when it ends that by itself.
+    /// The helper answered [`Command::Hold`]: whether it blocks.
     Held {
         blocks: bool,
-        ends_ms: Option<u64>,
     },
     /// The helper answered the agent's word that it is alive: whether anything of the tunnel's is
-    /// in force, and when the helper ends a block by itself.
+    /// in force.
     Heard {
         in_force: bool,
-        ends_ms: Option<u64>,
     },
-    /// The helper's time was up: it put everything back, and said why.
-    BlockEnded(Because),
+    /// The helper put everything back by itself: it had heard nothing of the agent for too long.
+    TookForDead,
     /// The helper's connection ended: it crashed, or was replaced.
     HelperGone {
         now_ms: u64,
@@ -160,11 +139,8 @@ pub(crate) enum Command {
         ms: u32,
     },
     /// Have the helper block with no tunnel. Answered by [`Event::Held`] or
-    /// [`Event::HelperGone`]. The helper counts the block's time from `away_since_ms`, when the
-    /// workspace went away; with none it is there, and the block has no end.
-    Hold {
-        away_since_ms: Option<u64>,
-    },
+    /// [`Event::HelperGone`].
+    Hold,
     /// Put this plan's rules in force and block with them, no tunnel behind them: a pause is
     /// over. Answered as [`Command::Hold`] is.
     Block(Plan),
@@ -181,8 +157,8 @@ pub(crate) enum Command {
     /// without it, or it is back.
     Unprotected,
     ProtectedAgain,
-    /// A person's block ended by the helper's clock, for this reason: they may not be looking.
-    BlockingEnded(VpnStopReason),
+    /// A person's traffic goes out without the VPN, for this reason: they may not be looking.
+    Exposed(VpnStopReason),
     /// Something the shell logs: nothing was changed.
     NotPlanned(PlanBuildError),
 }

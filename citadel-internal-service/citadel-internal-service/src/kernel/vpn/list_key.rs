@@ -1,4 +1,5 @@
-//! Which key a workspace's VPN server list is checked under (docs/plans/vpn/03 §3.4, check 1).
+//! Which key a workspace's VPN server list is checked under (docs/plans/vpn/03 §3.4, check 1), and
+//! whether its server's offer of itself is taken.
 //!
 //! An account that pinned its server's key uses the pin and nothing else. One that did not (a
 //! plain sign-up) uses the key the server's `Hello` carries beside the list, and only when its
@@ -46,6 +47,42 @@ pub(crate) struct Unpinned {
     pub(crate) another_server_before: bool,
 }
 
+impl Unpinned {
+    /// Whether an account without a pin takes the id its server named at sign-in as its own's.
+    fn takes_its_word(self) -> Result<(), NotAccepted> {
+        if !self.plain_name && !self.signed_up_here {
+            return Err(NotAccepted::NoPinHere);
+        }
+        if !self.server_certified {
+            return Err(NotAccepted::UncertifiedServer);
+        }
+        if self.another_server_before {
+            return Err(NotAccepted::ServerKeyChanged);
+        }
+        Ok(())
+    }
+}
+
+/// Whether the server that named `session` as its id in this session's sealed sign-in answer is the
+/// account's: what it says of itself needs no other key.
+pub(crate) fn is_the_accounts(
+    pinned: &Pinned,
+    unpinned: Unpinned,
+    session: Option<[u8; 32]>,
+) -> Result<(), NotAccepted> {
+    match pinned {
+        Pinned::Unreadable => return Err(NotAccepted::PinUnreadable),
+        Pinned::FingerprintOnly => return Err(NotAccepted::PinUnproved),
+        Pinned::None => unpinned.takes_its_word()?,
+        Pinned::Key(_) => {}
+    }
+    let session = session.ok_or(NotAccepted::ServerTooOld)?;
+    match pinned {
+        Pinned::Key(pin) if server_id(pin) != session => Err(NotAccepted::ServerKeyChanged),
+        _ => Ok(()),
+    }
+}
+
 /// The key to check the list under, for a session whose server named `session` as its id and
 /// whose `Hello` carried `carried`.
 pub(crate) fn trusted(
@@ -67,15 +104,7 @@ pub(crate) fn trusted(
         }
         Pinned::None => {}
     }
-    if !unpinned.plain_name && !unpinned.signed_up_here {
-        return Err(NotAccepted::NoPinHere);
-    }
-    if !unpinned.server_certified {
-        return Err(NotAccepted::UncertifiedServer);
-    }
-    if unpinned.another_server_before {
-        return Err(NotAccepted::ServerKeyChanged);
-    }
+    unpinned.takes_its_word()?;
     let (Some(carried), Some(session)) = (carried, session) else {
         return Err(NotAccepted::ServerTooOld);
     };

@@ -5,9 +5,13 @@
 //! entries offered. Pure but for the serial store it is handed.
 
 use citadel_identity::{verify_vpn_list, MlDsa65Pk};
-use citadel_internal_service_types::vpn::{VpnOfferedServer, VpnRecords, VpnServerSource};
+use citadel_internal_service_types::vpn::{
+    VpnOfferedServer, VpnRecords, VpnRecordsStated, VpnServerSource,
+};
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
-use citadel_sdk::vpn::citadel_vpn::{accept_list, AdvertisedList, Records, VpnHelloBody};
+use citadel_sdk::vpn::citadel_vpn::{
+    accept_list, AdvertisedList, Records, RecordsOffer, VpnHelloBody,
+};
 use std::collections::BTreeMap;
 
 use super::consents::Consents;
@@ -68,11 +72,20 @@ pub(crate) fn check(
         .map_err(|why| NotAccepted::Refused(format!("{why:?}")))
 }
 
-/// The servers an accepted list names, in the admin's order; none without a list.
-pub(crate) fn listed(list: Option<&AdvertisedList>) -> Vec<u64> {
-    list.iter()
-        .flat_map(|list| list.entries.iter().map(|entry| entry.cid))
-        .collect()
+/// What a server says it keeps, as the page reads it.
+pub(crate) fn records(said: Records) -> VpnRecords {
+    match said {
+        Records::Counts => VpnRecords::Counts,
+        Records::Connections { days } => VpnRecords::Connections { days },
+    }
+}
+
+/// What a server states of records, whoever uses it.
+pub(crate) fn states(said: RecordsOffer) -> VpnRecordsStated {
+    VpnRecordsStated {
+        on: said.on,
+        days: said.days,
+    }
 }
 
 /// The rows of "Handled by" for an accepted list, in the admin's order. A row not on the list
@@ -89,12 +102,12 @@ pub(crate) fn offered(
             label: entry.label.clone(),
             region: entry.region.clone(),
             source: VpnServerSource::Workspace,
-            records: match entry.records {
-                Records::Counts => VpnRecords::Counts,
-                Records::Connections { days } => VpnRecords::Connections { days },
-            },
+            records: records(consents.records.kept_by(entry.records)),
+            states: states(entry.records),
+            records_due: consents.records.due(entry.cid, entry.records),
             online: true,
             agreed: false,
+            identity: None,
             new_since_agreed: server.is_some_and(|s| consents.new_since_agreed(s, entry.cid)),
         })
         .collect()

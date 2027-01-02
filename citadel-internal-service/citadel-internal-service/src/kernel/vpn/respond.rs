@@ -3,18 +3,22 @@
 //! the tunnel's state. Turning VPN on needs a device: an agent without one refuses `enabled` and
 //! says why. Pure but for the store it is handed.
 
-use citadel_internal_service_types::vpn::{VpnFailureReason, VpnServerChoice, VpnState, VpnStatus};
+use citadel_internal_service_types::vpn::{VpnFailureReason, VpnMyRecords, VpnState, VpnStatus};
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, VpnFailure, VpnSettings, VpnSupport, VpnView,
 };
+use citadel_sdk::vpn::citadel_vpn::RecordsOffer;
 use citadel_vpn_helper_client::TURN_VPN_OFF;
 use uuid::Uuid;
 
+use super::act;
+use super::address_seen::OwnTrafficNow;
 use super::consents::{self, Consents};
 use super::off::Lasts;
+use super::reachable::reachable;
 use super::store::{self, StoreError};
+use super::support::cannot_enable;
 use super::tunnel::ask::TunnelStatus;
-use super::{act, KILL_SWITCH_HOLD_SECS};
 use crate::kernel::conversations::kv::ConversationKv;
 
 /// What the answer is made from besides the request.
@@ -31,12 +35,25 @@ pub(crate) struct Context<'a> {
     pub(crate) server: Option<&'a str>,
     /// The VPN servers this session's workspace offers it now.
     pub(crate) workspace_servers: &'a [u64],
+    /// The people who offer this session their computer's line now.
+    pub(crate) people: &'a [super::people::PersonOffer],
     /// The account's tunnel, when one runs.
     pub(crate) tunnel: Option<TunnelStatus>,
-    /// The workspace server's signed list those come from, as the agent accepted it.
-    pub(crate) advertised: Option<&'a citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
+    /// What the workspace offers, as the agent accepted it.
+    pub(crate) advertised: &'a super::workspace_servers::WorkspaceServers,
     /// The person turned the VPN off and that is not saved: how long it lasts.
     pub(crate) unsaved: Option<Lasts>,
+    /// What is known of Citadel's own traffic.
+    pub(crate) own_traffic: OwnTrafficNow,
+}
+
+impl Context<'_> {
+    /// What server `cid` states of records now.
+    pub(super) fn stated(&self, cid: u64) -> Option<RecordsOffer> {
+        let people = self.people.iter().map(|person| (person.cid, person.states));
+        let mut all = self.advertised.stated().chain(people);
+        all.find_map(|(server, stated)| (server == cid).then_some(stated))
+    }
 }
 
 /// The tunnel's status; with none running, off, or blocked by a hold a tunnel left.
@@ -49,62 +66,15 @@ fn status(cx: &Context<'_>) -> VpnStatus {
         server: None,
         resolvers: Vec::new(),
         live: None,
-        block_ends_utc_ms: None,
         blocking: Some(cx.held),
+        kept: None,
     });
     VpnStatus {
         state: tunnel.state,
         server: tunnel.server,
         resolvers: tunnel.resolvers,
         live: tunnel.live,
-        block_ends_utc_ms: tunnel.block_ends_utc_ms,
         blocking: tunnel.blocking,
-    }
-}
-
-/// Whether the chosen server can be used now: a workspace's must be offered and agreed to.
-/// Automatic picks among the workspace's servers, so it needs the agreement too, and one of them
-/// shown when it was given: a save no tunnel could ever act on is refused, never kept.
-fn reachable(
-    cx: &Context<'_>,
-    settings: &VpnSettings,
-    consents: &Consents,
-) -> Result<(), VpnFailureReason> {
-    let agreed = cx
-        .server
-        .is_some_and(|server| consents.workspace_for(server).is_some());
-    let all_new = cx.server.is_some_and(|server| {
-        cx.workspace_servers
-            .iter()
-            .all(|cid| consents.new_since_agreed(server, *cid))
-    });
-    match settings.server {
-        VpnServerChoice::Automatic if cx.workspace_servers.is_empty() => {
-            Err(VpnFailureReason::NotOffered)
-        }
-        VpnServerChoice::Automatic if !agreed => Err(VpnFailureReason::NoConsent),
-        VpnServerChoice::Automatic if all_new => Err(VpnFailureReason::NotOffered),
-        VpnServerChoice::WorkspaceServer { cid } if !cx.workspace_servers.contains(&cid) => {
-            Err(VpnFailureReason::NotOffered)
-        }
-        VpnServerChoice::WorkspaceServer { .. } if !agreed => Err(VpnFailureReason::NoConsent),
-        _ => Ok(()),
-    }
-}
-
-/// Why `support` cannot turn VPN on, if it cannot.
-fn cannot_enable(support: VpnSupport) -> Option<VpnFailureReason> {
-    match support {
-        VpnSupport::Ready => None,
-        VpnSupport::NoDevice => Some(VpnFailureReason::NoDevice),
-        VpnSupport::NeedsHelper | VpnSupport::HelperOutdated { .. } => {
-            Some(VpnFailureReason::NeedsHelper)
-        }
-        VpnSupport::NeedsPackage => Some(VpnFailureReason::NeedsPackage),
-        VpnSupport::HelperInUse => Some(VpnFailureReason::HelperInUse),
-        VpnSupport::HelperRecoveryFailed { at } => {
-            Some(VpnFailureReason::HelperRecoveryFailed { at })
-        }
     }
 }
 
@@ -154,8 +124,8 @@ async fn settle(
                 }
                 reachable(cx, &settings, &consents).map_err(StoreError::Refused)?;
             }
-            store::save(cx.store, &settings, &consents).await?;
-            Ok((settings, consents))
+            let saved = store::save(cx.store, &settings, &consents).await?;
+            Ok((saved, consents))
         }
         InternalServiceRequest::VpnAct { action, .. } => {
             let consents = act::apply(cx, consents, action).await?;
@@ -172,6 +142,8 @@ pub(super) fn view(
     settings: VpnSettings,
     consents: &Consents,
 ) -> VpnView {
+    let own_traffic = cx.own_traffic.view(&settings);
+    let kept = cx.tunnel.as_ref().and_then(|tunnel| tunnel.kept);
     VpnView {
         cid,
         request_id,
@@ -179,19 +151,26 @@ pub(super) fn view(
             enabled: settings.enabled && cx.unsaved.is_none(),
             ..settings
         },
+        records: VpnMyRecords {
+            choice: consents.records.choice,
+            kept: kept.map(|kept| super::advertised::records(kept.records)),
+            waiting: kept.is_some_and(|kept| kept.waiting),
+        },
         status: status(cx),
         support: cx.support,
         offered: cx
             .advertised
-            .map(|list| super::advertised::offered(list, consents, cx.server))
-            .unwrap_or_default(),
+            .rows(consents, cx.server)
+            .into_iter()
+            .chain(super::people::rows(cx.people, consents))
+            .collect(),
         workspace_agreed: cx
             .server
             .is_some_and(|server| consents.workspace_for(server).is_some()),
         families: None,
-        kill_switch_hold_secs: KILL_SWITCH_HOLD_SECS,
         turn_off_command: turn_off_command(),
         may_come_back: cx.unsaved == Some(Lasts::WhileThisAgentRuns),
+        own_traffic: Some(own_traffic),
     }
 }
 
@@ -234,3 +213,11 @@ mod off_tests;
 #[cfg(test)]
 #[path = "respond_reach_tests.rs"]
 mod reach_tests;
+
+#[cfg(test)]
+#[path = "respond_people_tests.rs"]
+mod people_tests;
+
+#[cfg(test)]
+#[path = "respond_records_tests.rs"]
+mod records_tests;

@@ -35,6 +35,7 @@ fn aimed_at_silence(
         crate::udp_traversal::punch_budget::PunchFamilies::Both {
             ipv4_after: crate::udp_traversal::punch_budget::PunchBudget::NO_IPV6_HEAD_START,
         },
+        crate::udp_traversal::without_udp::ANSWER_WITHIN,
     )
     .unwrap()
 }
@@ -93,6 +94,7 @@ async fn both_sides_hold_the_same_pair_when_every_socket_reaches_every_other() {
                 crate::udp_traversal::punch_budget::PunchFamilies::Both {
                     ipv4_after: crate::udp_traversal::punch_budget::PunchBudget::NO_IPV6_HEAD_START,
                 },
+                crate::udp_traversal::without_udp::ANSWER_WITHIN,
             )
             .unwrap()
         };

@@ -34,8 +34,10 @@ pub(super) struct Connection {
     pub(super) rtc: Rtc,
     reliable: Option<ChannelId>,
     unreliable: Option<ChannelId>,
+    /// Where this end listens.
+    pub(super) local: Vec<Candidate>,
     pub(super) route: Route,
-    now: Instant,
+    pub(super) now: Instant,
     /// Since when no path to the peer has answered.
     lost: Option<Instant>,
     early: EarlyDtls,
@@ -53,12 +55,13 @@ impl Connection {
             .set_sctp_max_buffered_amount(MAX_BUFFERED)
             .build(now);
         let mut route = Route::default();
-        for candidate in candidates {
-            route.offered(&candidate);
-            rtc.add_local_candidate(candidate);
+        for candidate in &candidates {
+            route.offered(candidate);
+            rtc.add_local_candidate(candidate.clone());
         }
         Self {
             rtc,
+            local: candidates,
             reliable: None,
             unreliable: None,
             route,
@@ -79,17 +82,21 @@ impl Connection {
         Ok((offer.to_sdp_string(), pending))
     }
 
-    pub(super) fn accept_offer(&mut self, sdp: &str, unreliable: bool) -> io::Result<String> {
+    /// The answer to the peer's offer, its first or one that starts ICE again.
+    pub(super) fn answer(&mut self, sdp: &str) -> io::Result<String> {
         let offer = SdpOffer::from_sdp_string(sdp).map_err(|e| failed("the WebRTC offer", e))?;
-        let answer = self
-            .rtc
-            .sdp_api()
-            .accept_offer(offer)
-            .map_err(|e| failed("the WebRTC offer", e))?;
+        let answer = self.rtc.sdp_api().accept_offer(offer);
+        answer
+            .map(|answer| answer.to_sdp_string())
+            .map_err(|e| failed("the WebRTC offer", e))
+    }
+
+    pub(super) fn accept_offer(&mut self, sdp: &str, unreliable: bool) -> io::Result<String> {
+        let answer = self.answer(sdp)?;
         if unreliable {
             self.unreliable = Some(self.rtc.direct_api().create_data_channel(udp_channel()));
         }
-        Ok(answer.to_sdp_string())
+        Ok(answer)
     }
 
     pub(super) fn accept_answer(&mut self, pending: SdpPendingOffer, sdp: &str) -> io::Result<()> {
@@ -113,6 +120,7 @@ impl Connection {
     pub(super) fn receive(&mut self, now: Instant, datagram: Arrived) {
         self.now = now;
         if self.is_peers(&datagram) {
+            self.window.heard(now);
             self.handle(&datagram);
         } else if !self.rtc.is_connected() {
             self.early.hold(datagram);
@@ -237,3 +245,7 @@ impl Connection {
 #[cfg(test)]
 #[path = "connection_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "thin_line_tests.rs"]
+mod thin_line_tests;

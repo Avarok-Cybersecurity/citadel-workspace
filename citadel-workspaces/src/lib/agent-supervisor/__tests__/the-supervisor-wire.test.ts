@@ -1,17 +1,18 @@
 /** The wire names, defined once (types/agent-supervisor.ts), and what reads and writes them. */
 import { describe, it, expect } from 'vitest';
 import {
-  INTEREST_COMMAND, SUPERVISES_P2P_CAPABILITY, SUPERVISOR_NOTIFICATION, greetingSupervises,
+  INTEREST_COMMAND, SUPERVISES_P2P_CAPABILITY, SUPERVISOR_NOTIFICATION,
 } from '@/types/agent-supervisor';
+import { OFFERED_AS, offersIn } from '@/lib/agent-conversations/agent-offers';
 import { readSupervisorEvent } from '../status';
 import { interestRequest } from '../interest';
 
 describe('the capability', () => {
   it('is declared by a greeting that says so, and by no other', () => {
-    expect(greetingSupervises({ [SUPERVISES_P2P_CAPABILITY]: true })).toBe(true);
-    expect(greetingSupervises({ [SUPERVISES_P2P_CAPABILITY]: false })).toBe(false);
-    expect(greetingSupervises({ cid: 0n })).toBe(false);
-    expect(greetingSupervises({ [SUPERVISES_P2P_CAPABILITY]: 'true' })).toBe(false);
+    expect(offersIn({ [SUPERVISES_P2P_CAPABILITY]: true }, OFFERED_AS).supervisesP2p).toBe(true);
+    expect(offersIn({ [SUPERVISES_P2P_CAPABILITY]: false }, OFFERED_AS).supervisesP2p).toBe(false);
+    expect(offersIn({ cid: 0n }, OFFERED_AS).supervisesP2p).toBe(false);
+    expect(offersIn({ [SUPERVISES_P2P_CAPABILITY]: 'true' }, OFFERED_AS).supervisesP2p).toBe(false);
   });
 });
 

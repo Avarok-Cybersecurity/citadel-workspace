@@ -2,8 +2,14 @@
  * The VPN's words, one copy each (docs/plans/vpn/10-ui-ux.md). It says "server" and "relay", never
  * "exit node" or "hop", and never claims "anonymous" (17-decisions.md #12).
  */
-import type { VpnStuck, VpnFailureReason } from 'citadel-internal-service-wasm-client';
+import type { VpnFailureReason } from 'citadel-internal-service-wasm-client';
 import { BLOCK_COPY } from './block-copy';
+import { RECORDS_COPY } from './records-copy';
+import { STUCK_COPY, STUCK_RESTART } from './stuck-copy';
+
+/** What the kill switch blocks, as a sentence starts: all traffic, or only what goes through the VPN. */
+const CHOSEN: string = 'traffic for the networks you chose';
+const blockable = (onlyNetworks: boolean): string => (onlyNetworks ? 'Traffic for the networks you chose' : 'Internet');
 
 export const VPN_COPY = {
   section: 'VPN',
@@ -28,9 +34,9 @@ export const VPN_COPY = {
   localNetwork: 'Reach devices on my local network',
   localNetworkWhy: 'Printers, casting and other devices at home or at work.',
   protection: 'Protection',
-  killSwitch: 'Block internet if the VPN drops',
-  killSwitchWhy: 'If the connection to the server drops, nothing leaves this computer until it is back.',
-  killSwitchHold: (limit: string): string => `If Citadel stops or your workspace can't be reached, blocking ends after ${limit}.`,
+  killSwitch: (onlyNetworks: boolean): string => `Block ${onlyNetworks ? 'these networks' : 'internet'} if the VPN drops`,
+  killSwitchWhy: (onlyNetworks: boolean): string =>
+    `If the VPN drops, Citadel stops or the workspace can't be reached, ${onlyNetworks ? CHOSEN : "this computer's internet"} stays blocked until the VPN is back or you turn it off.`,
   dns: 'DNS',
   dnsGranted: (resolvers: string): string => `The server's: ${resolvers}`,
   dnsNone: 'Shown once connected.',
@@ -47,12 +53,6 @@ export const VPN_COPY = {
   failed: 'Your VPN setting was not saved',
   readFailed: 'VPN settings could not be read.',
   tryAgain: 'Try again',
-} as const;
-
-/** What an offered server says it keeps (17-decisions.md #10). */
-export const RECORDS_COPY = {
-  counts: 'Keeps only how much data you use each day',
-  connections: (days: number): string => `Keeps connection records for ${days} ${days === 1 ? 'day' : 'days'}`,
 } as const;
 
 /** 10 §10.3: why the switch cannot be used, one sentence and at most one action. */
@@ -106,16 +106,16 @@ export const STATE_COPY = {
   },
   reconnecting: 'Reconnecting…',
   healing: (attempt: number, seconds: number): string => `Reconnecting (attempt ${attempt}, next try in ${seconds}s).`,
-  internetPaused: 'Internet is paused.',
+  isPaused: (onlyNetworks: boolean): string => `${blockable(onlyNetworks)} is paused.`,
   nothingBlocked: 'Nothing is blocked meanwhile.',
-  blockedUntilOff: 'Internet is blocked until you turn the VPN off.',
-  maybeBlocked: 'Internet may still be blocked. Turn the VPN off to end that.',
+  blockedUntilOff: (onlyNetworks: boolean): string => `${blockable(onlyNetworks)} is blocked until you turn the VPN off.`,
+  maybeBlocked: (onlyNetworks: boolean): string => `${blockable(onlyNetworks)} may still be blocked. Turn the VPN off to end that.`,
   turningOff: 'Turning off…',
   turningOffWhy: 'Putting your network settings back.',
   helperSilent: 'VPN support is not answering, so the VPN is not off yet. Citadel keeps trying.',
   changing: (server: string, next: string | null): string => `${server} stopped. Trying ${next ?? 'another server'}.`,
   blocked: 'Blocked',
-  blockedWhy: 'Internet is blocked until the VPN reconnects.',
+  blockedWhy: (onlyNetworks: boolean): string => `${blockable(onlyNetworks)} is blocked until the VPN reconnects.`,
   /** Said around the command the agent reports for this system (VpnView.turn_off_command). */
   withoutTheAgent: { before: 'If Citadel does not respond, search your apps for "Turn off Citadel VPN", or run ', after: ' in a terminal.' },
   mayComeBack: BLOCK_COPY.mayComeBack,
@@ -156,22 +156,10 @@ export const FAMILIES_COPY = {
   Ipv4WithIpv6Blocked: (server: string): string => `${server} has no IPv6, so this computer's IPv6 is blocked while connected.`,
 } as const;
 
-/** 10 §10.3: what VPN support could not put back after an earlier tunnel. Only Rules leaves the internet blocked. */
-export const STUCK_COPY: Readonly<Record<VpnStuck, string>> = {
-  Device: 'VPN support could not close its network device. It keeps trying.',
-  Route: 'VPN support could not remove a route. It keeps trying.',
-  Dns: 'VPN support could not put back your DNS settings. It keeps trying.',
-  Rules: 'VPN support could not remove its firewall rules, so the internet is still blocked.',
-  Journal: 'VPN support could not clear its own record. It keeps trying.',
-  Tool: 'VPN support could not run a system tool it needs.',
-};
-
-/** Said after every stuck sentence: the rules live only in the kernel, and the next start undoes rather than holds. */
-export const STUCK_RESTART: string = 'If it stays, restart your computer.';
-
 /** A refused request, said as what to do. */
 export function failureSentence(reason: VpnFailureReason, workspace: string): string {
   if (typeof reason === 'object' && 'LinuxTooOld' in reason) return BLOCKED_COPY.linuxTooOld(`${reason.LinuxTooOld.major}.${reason.LinuxTooOld.minor}`);
+  if (typeof reason === 'object' && 'RecordsNotAgreed' in reason) return RECORDS_COPY.notAgreed(reason.RecordsNotAgreed.days);
   if (typeof reason === 'object') return 'HelperRecoveryFailed' in reason ? `${STUCK_COPY[reason.HelperRecoveryFailed.at]} ${STUCK_RESTART}` : BLOCKED_COPY.onElsewhere;
   switch (reason) {
     case 'NotYourSession': return 'This window is not signed in to that account. Reload it to continue.';
@@ -182,6 +170,7 @@ export function failureSentence(reason: VpnFailureReason, workspace: string): st
     case 'HelperNotAllowed': return BLOCKED_COPY.notAllowed;
     case 'NeedsPackage': return BLOCKED_COPY.needsPackage;
     case 'NotOffered': return BLOCKED_COPY.notOffered(workspace);
+    case 'OfferChanged': return 'What this person offers has changed. Check it, then agree again.';
     case 'NoConsent': return 'Confirm who will handle your traffic first.';
     case 'BadNetwork': return VPN_COPY.networkInvalid;
     case 'TermsNotAccepted': return BLOCKED_COPY.terms;

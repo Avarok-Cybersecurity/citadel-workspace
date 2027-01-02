@@ -5,6 +5,7 @@
 use super::super::quic::QuicUdpSendHalf;
 use super::channel::VpnOut;
 use super::{count, VpnCarrierDrops};
+use crate::proto::misc::udp_internal_interface::UdpSink;
 use crate::proto::packet_processor::udp_packet::tagged_vpn;
 use bytes::Bytes;
 use citadel_io::NetworkError;
@@ -12,6 +13,7 @@ use futures::Sink;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{ready, Context, Poll};
+use std::time::Duration;
 
 pub struct VolunteerDatagramSink {
     quic: QuicUdpSendHalf,
@@ -66,5 +68,20 @@ impl Sink<Bytes> for VolunteerDatagramSink {
     fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         ready!(self.poll_vpn(cx));
         Pin::new(&mut self.quic).poll_close(cx)
+    }
+}
+
+/// A paced datagram goes ahead of a VPN packet that waits for the leg.
+impl UdpSink for VolunteerDatagramSink {
+    fn poll_paced_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), NetworkError>> {
+        self.quic.poll_paced_ready(cx)
+    }
+
+    fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
+        self.quic.send_paced(item)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        self.quic.round_trip()
     }
 }

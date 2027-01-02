@@ -9,13 +9,11 @@
 //! - Thread-safe data structures
 //! - Network utility functions
 //! - Resource management tools
-//! - Async utilities
 //! - Protocol type definitions
 //!
 //! # Important Notes
 //!
 //! - Supports both single and multi-threaded operation
-//! - Provides zero-cost abstractions
 //! - Ensures proper resource cleanup
 //! - Maintains thread safety guarantees
 //!
@@ -144,11 +142,13 @@ mod stream_conformance;
 mod stream_conformance_tests;
 pub(crate) mod threading;
 pub mod udp_internal_interface;
+pub(crate) mod udp_outbound_queue;
 pub(crate) mod udp_over_stream;
 pub(crate) mod udp_replant;
 pub(crate) mod udp_restored;
 pub(crate) mod udp_session_loader;
 pub(crate) mod udp_session_tasks;
+pub(crate) mod wall_clock;
 #[cfg(not(target_family = "wasm"))]
 pub mod web_edge;
 #[cfg(all(test, not(target_family = "wasm")))]

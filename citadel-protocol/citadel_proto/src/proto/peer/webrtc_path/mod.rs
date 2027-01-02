@@ -12,9 +12,18 @@ mod candidate;
 pub(crate) mod datagrams;
 pub(crate) mod end;
 pub mod gather;
+mod kept;
 pub(crate) mod proof;
 mod prover;
 pub(crate) use prover::CarriedAs;
+#[cfg(any(test, target_family = "wasm"))]
+pub(crate) mod reported_relay;
+pub(crate) mod restart;
+pub(crate) mod restart_ask;
+pub(crate) mod restart_link;
+mod route_watch;
+#[cfg(test)]
+mod scripted_end;
 mod signalling;
 pub mod transports;
 pub(crate) mod volunteer_leg;

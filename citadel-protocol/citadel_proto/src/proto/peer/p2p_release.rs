@@ -4,6 +4,7 @@
 //! route for as long as it lives: a session nobody signs out of would hold one for ever. So a TURN
 //! route is released, back to the server relay, when the application asks or when it has been
 //! idle for [`TURN_IDLE_RELEASE`]: no message or file crossed it and nothing [held](PathHold) it.
+//! One a tunnel wants VPN on (`vpn_want`) is in use until it no longer does: neither releases it.
 //! Probes, keep-alives and the relay's own refreshes are not use. A direct route costs no relay
 //! and is never released for being idle.
 //!
@@ -111,6 +112,7 @@ impl IdleClock {
 /// release or the route is due as idle. Quiet time counts only while the route is on TURN.
 pub(crate) async fn release_due(cell: &P2pPathCell) {
     let slot = cell.release_slot();
+    let held = || slot.is_held() || cell.move_slot().vpn_wants().wanted();
     let uses = || cell.byte_counters().uses();
     let mut paths = cell.subscribe();
     let mut clock = IdleClock::new(uses());
@@ -122,7 +124,7 @@ pub(crate) async fn release_due(cell: &P2pPathCell) {
         sampled = now;
         if !on_turn {
             clock = IdleClock::new(uses());
-        } else if clock.sample(uses(), elapsed, slot.is_held()) || slot.is_asked() {
+        } else if clock.sample(uses(), elapsed, held()) || slot.is_asked() {
             log::info!(target: "citadel", "Releasing a TURN route (asked: {}); the connection moves to the server relay", slot.is_asked());
             return;
         }

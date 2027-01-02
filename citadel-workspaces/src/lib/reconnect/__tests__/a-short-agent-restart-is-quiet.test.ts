@@ -115,6 +115,21 @@ describe('an agent lost and back', () => {
     expect(w.shown()).toBe('none');
   });
 
+  it.each<[string, string, unknown, string, unknown]>([
+    ['the socket state, then the connection', 'agent-socket-state', { up: true }, 'on-ws-connection-success', undefined],
+    ['the connection, then the socket state', 'on-ws-connection-success', undefined, 'agent-socket-state', { up: true }],
+  ])('still hides Connected after 2 s when it hears the agent is back twice: %s', (_name: string, first: string, firstPayload: unknown, second: string, secondPayload: unknown) => {
+    const w: World = world();
+    connectedThenLost(w);
+    w.wait(AGENT_PILL_DELAY_MS);
+    w.emit(first, firstPayload);
+    w.wait(AGENT_CONNECTED_PILL_MS / 2);
+    w.emit(second, secondPayload);
+    expect(w.shown()).toBe('connected');
+    w.wait(AGENT_CONNECTED_PILL_MS / 2);
+    expect(w.shown()).toBe('none');
+  });
+
   it('says Connected when the agent answers after the dialog took over', () => {
     const w: World = world();
     connectedThenLost(w);

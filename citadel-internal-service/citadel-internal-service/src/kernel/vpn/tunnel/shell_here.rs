@@ -1,6 +1,7 @@
 //! The machine and the paths the shell's tests run on.
 
 use super::*;
+use crate::kernel::vpn::my_records::MyRecords;
 use crate::kernel::vpn::protection::Protection;
 use crate::kernel::vpn::store::Known;
 use crate::kernel::vpn::tunnel::paths::{Paths, Route};
@@ -18,6 +19,7 @@ pub(super) struct Here(
     pub(super) Arc<AtomicU64>,
     pub(super) FakePaths,
     pub(super) Saves,
+    pub(super) Arc<watch::Sender<MyRecords>>,
 );
 
 /// The connection's path, which the test moves: direct from the start.
@@ -56,7 +58,7 @@ impl Surroundings for Here {
     fn protection(&self) -> &Protection {
         &self.0
     }
-    fn blocking_ended(&self, why: VpnStopReason) {
+    fn exposed(&self, why: VpnStopReason) {
         self.1.lock().push(why);
     }
     fn save_end(&self, end: Known) -> futures::future::BoxFuture<'static, bool> {
@@ -72,6 +74,9 @@ impl Surroundings for Here {
     }
     fn now_ms(&self) -> u64 {
         1_000 + self.2.load(Ordering::Relaxed)
+    }
+    fn records(&self) -> watch::Receiver<MyRecords> {
+        self.5.subscribe()
     }
     fn paths(&self) -> &dyn Paths {
         &self.3

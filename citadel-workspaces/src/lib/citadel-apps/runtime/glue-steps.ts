@@ -19,7 +19,7 @@ import { rosterMembersPort } from './first-party-ports';
 import { hostPortsFor, type BoundPorts, type PortWorld } from './host-ports';
 import type { InstallPlaneRegistry } from './install-plane-registry';
 import { treeNodesPort } from './nodes-port';
-import { runsOn } from './placement';
+import { placementPhrase, runsOn } from './placement';
 import { onInstallChanges } from './storage-changed';
 import { scopeKeyOf } from './zone-context';
 
@@ -45,7 +45,7 @@ export function bindGlue(tab: GlueTabMount, deps: GlueDeps, planes: InstallPlane
 
   const bind = async (): Promise<GlueBound> => {
     if (release === null) return stopped(`This page is already running as many apps as it can, so ${name} was not started.`);
-    if (!runsOn(manifest, 'tab')) return stopped(`${name} cannot run in a tab, so it was not started.`);
+    if (!runsOn(manifest, tab.placed)) return stopped(`${name} cannot run ${placementPhrase(tab.placed)}, so it was not started.`);
     const world: PortWorld = { ...(await deps.portWorld()), policy: deps.policy };
     const scopeKey: string = await scopeKeyOf(install.scope, world.sha256Hex);
     if (closed) return stopped(`${name} was closed before it started.`);

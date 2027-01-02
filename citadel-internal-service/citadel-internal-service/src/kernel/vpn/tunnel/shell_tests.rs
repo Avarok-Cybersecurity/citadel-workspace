@@ -8,8 +8,7 @@ use super::*;
 use crate::kernel::vpn::tunnel::agent_ports::Vetted;
 use crate::kernel::vpn::tunnel::ports::NotTaken;
 use citadel_internal_service_types::vpn::VpnTurnOffWait;
-use citadel_sdk::vpn::citadel_vpn::Frame;
-use citadel_vpn_helper_client::wire::Workspace;
+use citadel_sdk::vpn::citadel_vpn::{Frame, Records};
 use std::net::Ipv4Addr;
 use std::sync::atomic::Ordering;
 
@@ -21,10 +20,7 @@ async fn the_helper_is_sent_the_ten_minute_hold_and_the_agents_carriers() {
     r.ask(Ask::TurnOn { server: EXIT });
     let _ends = r.exit_grants().await;
     let carriers = vec!["203.0.113.7".parse().unwrap()];
-    let apply = Made::Apply {
-        hold_limit_secs: 600,
-        carriers,
-    };
+    let apply = Made::Apply { carriers };
     assert_eq!(next(&mut r.calls).await, apply);
     assert_eq!(r.status.borrow().server, Some(EXIT));
     assert_eq!(r.status.borrow().resolvers, grant().resolvers);
@@ -76,7 +72,7 @@ async fn a_pause_puts_everything_back_and_after_it_the_block_is_back() {
     r.ask(Ask::Resume);
     r.until("blocking", |s| s.blocking == Some(true)).await;
     assert!(matches!(next(&mut r.calls).await, Made::Apply { .. }));
-    assert!(matches!(next(&mut r.calls).await, Made::Hold { .. }));
+    assert!(matches!(next(&mut r.calls).await, Made::Hold));
     let _again = r.exit_grants().await;
 }
 
@@ -96,6 +92,24 @@ async fn an_overlap_waits_for_continue_before_the_helper_is_asked() {
     assert_eq!(r.calls_so_far(), [], "nothing applied yet");
     r.ask(Ask::Continue);
     assert!(matches!(next(&mut r.calls).await, Made::Apply { .. }));
+}
+
+/// 19 §19.4: nobody agreed to records here, so no packet goes to a server that says it keeps them.
+#[tokio::test]
+async fn a_grant_that_keeps_more_than_was_agreed_to_is_never_used() {
+    let mut r = rig(true);
+    let mut exit = r.current.connects();
+    r.ask(Ask::TurnOn { server: EXIT });
+    next(&mut exit.came).await;
+    let recording = Grant {
+        records: Records::Connections { days: 1 },
+        ..grant()
+    };
+    let granted = frame(&Frame::Grant(recording));
+    exit.send.unbounded_send(granted).unwrap();
+    r.reaches(VpnState::Stopped(VpnStopReason::KeepsMoreRecords))
+        .await;
+    assert_eq!(r.calls_so_far(), [], "nothing was applied");
 }
 
 /// 03 §3.4: a listed server whose entry does not hold is never asked, and the person is told why.
@@ -132,7 +146,7 @@ async fn a_helper_that_goes_away_is_noticed_and_the_tunnel_comes_back_over_its_b
         r.pass(10).await;
         // The new one keeps the rules from its journal: held, or put back first.
         let first = match block {
-            true => Made::Hold(Workspace::There),
+            true => Made::Hold,
             false => Made::Stop,
         };
         assert_eq!(r.calls_so_far().first(), Some(&first));

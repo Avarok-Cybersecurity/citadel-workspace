@@ -89,6 +89,8 @@ const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   UseExternalApps: 'Can sign in to outside apps with this workspace account, letting them read only what they choose and their role allows',
   ManageNetwork: 'Can add, edit, test and remove the TURN servers members relay through, without ever seeing their saved credentials, and choose which VPN servers members are shown',
   UseVpn: 'Is shown the VPN servers the workspace advertises and may send their traffic through one',
+  EditPublishPage: 'Can see and save the draft of the page people outside the workspace read. Publishes nothing',
+  PublishPage: 'Can publish that page for anyone on the internet, put an earlier version back, and take it down',
 };
 
 /**

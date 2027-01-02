@@ -79,9 +79,26 @@ pub(crate) mod time {
 pub(crate) async fn lookup_host(
     host_port: &str,
 ) -> std::io::Result<impl Iterator<Item = SocketAddr> + '_> {
-    Ok(citadel_io::egress::lookup_host(host_port)
+    Ok(resolved(citadel_io::egress::lookup_host(host_port))
         .await?
         .into_iter())
+}
+
+/// A person waits on the server a name leads to, so a resolver that says nothing is a failure.
+#[cfg(not(target_arch = "wasm32"))]
+const RESOLVES_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn resolved<A>(
+    lookup: impl std::future::Future<Output = std::io::Result<A>>,
+) -> std::io::Result<A> {
+    let silent = |_| {
+        let why = format!("no answer within {RESOLVES_WITHIN:?}");
+        Err(std::io::Error::new(std::io::ErrorKind::TimedOut, why))
+    };
+    time::timeout(RESOLVES_WITHIN, lookup)
+        .await
+        .unwrap_or_else(silent)
 }
 
 #[cfg(target_arch = "wasm32")]

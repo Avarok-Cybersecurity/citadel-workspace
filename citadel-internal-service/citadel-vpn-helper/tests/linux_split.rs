@@ -1,5 +1,5 @@
 //! A tunnel for chosen networks on a real Linux machine, as root, in network namespaces (06
-//! §6.5): the agent killed, the helper killed and restarted, the hold's end. Run by the
+//! §6.5): the agent killed, the helper killed and restarted, turned off. Run by the
 //! `vpn-helper` CI job.
 #![cfg(target_os = "linux")]
 

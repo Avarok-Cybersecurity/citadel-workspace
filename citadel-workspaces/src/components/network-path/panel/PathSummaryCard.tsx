@@ -18,8 +18,8 @@ const TONE: Readonly<{ [K in PathStatus]: string }> = {
   failed: 'bg-destructive/10 text-destructive-emphasis',
 };
 
-/** `status` is the panel's verdict on the path in use (panelView), which includes the agent's floor breaches. */
-export function PathSummaryCard({ cls, peerLabel, path, status }: { cls: TrafficClass; peerLabel: string; path: PathOption | null; status: PathStatus | null }): JSX.Element {
+/** `status` is the panel's verdict on the path in use (panelView), which includes the agent's floor breaches; `breach` names the figure. */
+export function PathSummaryCard({ cls, peerLabel, path, status, breach }: { cls: TrafficClass; peerLabel: string; path: PathOption | null; status: PathStatus | null; breach: string | null }): JSX.Element {
   if (path === null || status === null) {
     return (
       <div aria-live="polite" data-testid="np-summary" className="flex items-start gap-[8px] rounded-[10px] border border-warning-emphasis/45 bg-warning/10 px-[10px] py-[8px] text-[12.5px] text-foreground">
@@ -32,7 +32,7 @@ export function PathSummaryCard({ cls, peerLabel, path, status }: { cls: Traffic
   return (
     <div aria-live="polite" data-testid="np-summary" className="grid gap-[6px] rounded-[12px] bg-surface px-[12px] py-[10px]">
       <div className="flex items-center justify-between gap-[8px]">
-        <span className={cn('inline-flex items-center rounded-full px-[8px] py-[1px] text-[11.5px] font-semibold', TONE[status])} data-testid="np-health">{HEALTH_COPY[status]}</span>
+        <span className={cn('inline-flex items-center rounded-full px-[8px] py-[1px] text-[11.5px] font-semibold', TONE[status])} data-testid="np-health">{HEALTH_COPY[status]}{status === 'floor' && breach !== null && `: ${breach}`}</span>
         <span className={PILL}>{COST_COPY[path.metrics.cost]}</span>
       </div>
       <div className="text-[13px] font-medium text-foreground">{summaryLine(cls, peerLabel, path)}</div>

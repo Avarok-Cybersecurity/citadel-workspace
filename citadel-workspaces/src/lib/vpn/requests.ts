@@ -7,9 +7,9 @@
  * A timeout or a lost socket still rejects.
  */
 import type { VpnAction, VpnFailureReason, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
-import { requestResponse } from '../websocket/request-response';
-import { answerTo, conversationSender, type RequestSender } from '../agent-conversations/sender';
+import { answerTo } from '../agent-conversations/sender';
 import { TIMEOUT } from '../timeout-constants';
+import { askAgent, notifiedFor } from './ask';
 import { vpnViewFrom } from './from-client';
 
 export type VpnAnswer = { ok: true; view: VpnView } | { ok: false; reason: VpnFailureReason };
@@ -22,22 +22,8 @@ export function vpnAnswerTo(message: Record<string, unknown>, requestId: string)
   return failed === undefined ? undefined : { ok: false, reason: failed.reason as VpnFailureReason };
 }
 
-function ask(variant: 'GetVpnSettings' | 'SetVpnSettings' | 'VpnAct', body: Record<string, unknown>, timeoutMs: number): Promise<VpnAnswer> {
-  const send: RequestSender | null = conversationSender();
-  if (!send) return Promise.reject(new Error(`${variant}: the websocket service is not ready`));
-  const requestId: string = crypto.randomUUID();
-  return requestResponse<VpnAnswer>({
-    request: { [variant]: { request_id: requestId, ...body } },
-    requestId,
-    sendRequest: (request: unknown, id?: string): Promise<void> => send(request as Record<string, unknown>, id),
-    timeoutMs,
-    operationName: variant,
-    matcher: {
-      matchSuccess: (m: Record<string, unknown>): VpnAnswer | undefined => vpnAnswerTo(m, requestId),
-      matchFailure: (): undefined => undefined,
-    },
-  });
-}
+const ask = (variant: 'GetVpnSettings' | 'SetVpnSettings' | 'VpnAct', body: Record<string, unknown>, timeoutMs: number): Promise<VpnAnswer> =>
+  askAgent(variant, body, timeoutMs, vpnAnswerTo);
 
 export function readVpn(cid: bigint): Promise<VpnAnswer> {
   return ask('GetVpnSettings', { cid }, TIMEOUT.VPN_REQUEST_MS);
@@ -55,8 +41,6 @@ export function actVpn(cid: bigint, action: VpnAction): Promise<VpnAnswer> {
 
 /** The view a `VpnNotification` carries for session `cid` (CID-routed); null for anything else. */
 export function vpnNotificationFor(message: Record<string, unknown>, cid: bigint): VpnView | null {
-  const outer: Record<string, unknown> = (message.Response as Record<string, unknown> | undefined) ?? message;
-  const body: unknown = outer.VpnNotification;
-  if (typeof body !== 'object' || body === null) return null;
-  return (body as { cid?: unknown }).cid === cid ? vpnViewFrom(body) : null;
+  const body: object | null = notifiedFor(message, 'VpnNotification', cid);
+  return body === null ? null : vpnViewFrom(body);
 }

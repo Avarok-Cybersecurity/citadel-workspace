@@ -38,6 +38,7 @@ const CONTRACT_SIGN_IN = JSON.stringify({
     ),
   ),
   kat: JSON.parse(c0("sign-in-kat.json")),
+  katV2: JSON.parse(c0("sign-in-v2-kat.json")),
   identityB: JSON.parse(c0("identity-kat.json")).identities.B.pk_b64url,
 });
 // [env.staging], read the same way, for test/staging-config.test.mjs and test/staging-worker.test.mjs.
@@ -61,13 +62,38 @@ const PRODUCTION_BINDINGS = JSON.stringify({
   migrations: production.migrations,
 });
 
+// Both Workers' configurations per deployment, whole, for test/publish-separation.test.mjs.
+const both = (name) => ({
+  w: unstable_readConfig({ config: "./wrangler.toml", env: name }),
+  p: unstable_readConfig({ config: "./publish-worker/wrangler.toml", env: name }),
+});
+const PUBLISH_CONFIGS = JSON.stringify({ production: both(""), staging: both("staging") });
+// The published pages' Worker (publish-worker), running beside the tenant Worker as deployed, on a
+// domain that is only these tests'.
+const PUBLISHED_DOMAIN = "published.example";
+const publishedWorker = {
+  name: "citadel-published",
+  modules: ["worker", "answer", "site-store"].map((file) => ({ type: "ESModule", path: `./publish-worker/${file}.mjs` })),
+  compatibilityDate: production.compatibility_date,
+  durableObjects: { SITE: { className: "PublishedSite", useSQLite: true } },
+  bindings: { PUBLISHED_DOMAIN, WORKSPACE_DOMAIN: production.vars.CONTROL_HOST, INDEXABLE: "on" },
+};
+
 export default defineConfig({
   plugins: [
     cloudflareTest({
       main: "./worker.mjs",
       wrangler: { configPath: "./wrangler.toml" },
       miniflare: {
+        workers: [publishedWorker],
+        serviceBindings: {
+          PUBLISHED: { name: publishedWorker.name, entrypoint: "PublishIntake" },
+          // The published domain as a visitor reaches it. The tests' alone: no Worker has this binding.
+          PUBLISHED_SITE: publishedWorker.name,
+        },
         bindings: {
+          PUBLISH_CONFIGS,
+          PUBLISHED_DOMAIN,
           TEST_MIGRATIONS: migrations,
           PRODUCTION_CONFIG,
           CONTRACT_WELL_KNOWN,

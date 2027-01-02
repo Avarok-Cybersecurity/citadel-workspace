@@ -15,6 +15,7 @@ describe('where an app appears', () => {
     expect(at('node_page')).toEqual(['workspace', 'node', 'node_tree']);
     for (const s of ['node_tab', 'side_panel', 'top_bar'] as const) expect(at(s)).toEqual(['workspace', 'node', 'node_tree', 'self', 'group_chat', 'peer_chat']);
     expect(at('chat_card')).toEqual(['self', 'group_chat', 'peer_chat']);
+    expect(at('desktop_window')).toEqual(['workspace', 'node', 'node_tree', 'users', 'self']);
   });
 
   it('finds the declared surfaces drawn at a scope, in the manifest order', () => {

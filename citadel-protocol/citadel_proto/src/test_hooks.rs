@@ -10,6 +10,9 @@
 use citadel_io::tokio::sync::{mpsc, watch};
 use citadel_types::proto::MessageGroupKey;
 
+/// What this process seals to send, before it is sealed.
+pub use citadel_crypt::test_hooks as sealing;
+
 #[path = "test_hooks_send.rs"]
 mod send;
 pub use send::*;
@@ -49,6 +52,9 @@ pub mod reads;
 pub mod recovery;
 #[path = "test_hooks_stale_disconnect.rs"]
 pub mod stale_disconnect;
+#[cfg(feature = "vpn")]
+#[path = "test_hooks_vpn_want.rs"]
+pub mod vpn_want;
 
 struct Hold {
     arrived: watch::Sender<bool>,

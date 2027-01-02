@@ -32,3 +32,12 @@ async fn native_lookup_keeps_resolving_literals_through_tokio() {
         .collect();
     assert_eq!(addrs, vec!["127.0.0.1:9".parse().unwrap()]);
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[tokio::test(start_paused = true)]
+async fn a_resolver_that_says_nothing_is_a_failure() {
+    let began = tokio::time::Instant::now();
+    let silent = super::resolved(std::future::pending::<std::io::Result<()>>());
+    assert_eq!(silent.await.unwrap_err().kind(), ErrorKind::TimedOut);
+    assert_eq!(began.elapsed(), super::RESOLVES_WITHIN);
+}

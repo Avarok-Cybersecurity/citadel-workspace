@@ -3,19 +3,21 @@
 
 use citadel_sdk::vpn::citadel_vpn::Plan;
 use citadel_sdk::vpn::os::{get_from_os, DeviceSource, Offload, OsPackets, Performance};
-use citadel_vpn_helper_client::wire::Workspace;
-use citadel_vpn_helper_client::{Applied, HelperClient, HelperError, Refusal};
+use citadel_vpn_helper_client::{connect_in_turn, Applied, HelperClient, HelperError, Refusal};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use super::core::TurnedOnBy;
 use super::machine::unix_ms;
-use super::ports::{device_mtu, Device, Helper, HelperFailure, InPlace, News};
-use crate::kernel::vpn::own_connections::{as_the_helper_counts, OwnConnections};
+use super::ports::{addresses, device_mtu, Device, Helper, HelperFailure, InPlace, News};
+use crate::kernel::vpn::own_connections::OwnConnections;
 
 #[path = "helper_news.rs"]
 mod news;
+
+/// The longest another's question holds the helper: a status check waits this long at most.
+const A_QUESTION_LASTS: Duration = Duration::from_secs(2);
 
 /// One greeted connection to the helper, opened at the first call and kept while it has something
 /// of this tunnel in force: closing it without a stop is what the helper's hold is for.
@@ -67,7 +69,7 @@ impl HelperSocket {
         let client = match self.client.take() {
             Some(open) => open,
             None => {
-                let new = HelperClient::connect(&self.socket, self.deadline)
+                let new = connect_in_turn(&self.socket, self.deadline, A_QUESTION_LASTS)
                     .map_err(|why| HelperFailure::NotReached(format!("{why:?}")))?;
                 if let Some(end) = new.ended().filter(|end| self.concerns(end)) {
                     self.hear(end);
@@ -78,29 +80,21 @@ impl HelperSocket {
         Ok(self.client.insert(client))
     }
 
-    fn apply_plan(
-        &mut self,
-        plan: &Plan,
-        carriers: Vec<IpAddr>,
-        hold: Duration,
-    ) -> Result<Applied, HelperFailure> {
+    fn apply_plan(&mut self, plan: &Plan, carriers: Vec<IpAddr>) -> Result<Applied, HelperFailure> {
         let tunnel = self.next_tunnel;
         self.next_tunnel = tunnel.wrapping_add(1);
-        let applied = self.client()?.apply(tunnel, plan, carriers, hold);
+        let applied = self.client()?.apply(tunnel, plan, carriers);
         if matches!(applied, Ok(_) | Err(HelperError::NoDevice)) {
             self.tunnel = Some(tunnel);
         }
         applied.map_err(|why| self.failed(why))
     }
 
-    fn in_place(
-        &mut self,
-        answer: Result<Option<Duration>, HelperError>,
-    ) -> Result<InPlace, HelperFailure> {
+    fn in_place(&mut self, answer: Result<(), HelperError>) -> Result<InPlace, HelperFailure> {
         match answer {
-            Ok(left) => {
+            Ok(()) => {
                 self.applied = true;
-                Ok(InPlace::Rules { left })
+                Ok(InPlace::Rules)
             }
             Err(HelperError::Refused(Refusal::NothingToHold)) => {
                 self.nothing_left();
@@ -139,25 +133,20 @@ fn may_be_in_force(answered: &Result<Applied, HelperFailure>) -> bool {
 }
 
 impl Helper for HelperSocket {
-    fn apply(
-        &mut self,
-        plan: &Plan,
-        carriers: Vec<IpAddr>,
-        hold_limit_secs: u32,
-    ) -> Result<Device, HelperFailure> {
+    fn apply(&mut self, plan: &Plan, carriers: Vec<IpAddr>) -> Result<Device, HelperFailure> {
         let mtu = device_mtu(plan)
             .ok_or_else(|| HelperFailure::Refused("the plan opens no device".into()))?;
-        let hold = Duration::from_secs(u64::from(hold_limit_secs));
         // First: with no helper reached nothing of the agent's own changed.
         self.client()?;
         self.news_first()?;
         self.own.keep_outside().map_err(HelperFailure::Refused)?;
-        let applied = self.apply_plan(plan, carriers, hold);
+        let applied = self.apply_plan(plan, carriers);
         self.applied |= may_be_in_force(&applied);
         if !self.applied {
             self.own.tunnel_refused();
         }
         let applied = applied?;
+        self.own.is_up(&applied.device, addresses(plan));
         let (source, sink, guard) = get_from_os(OsPackets {
             device: DeviceSource::Adopt(applied.fd),
             mtu,
@@ -172,21 +161,21 @@ impl Helper for HelperSocket {
         })
     }
 
-    fn hold(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure> {
+    fn hold(&mut self) -> Result<InPlace, HelperFailure> {
         self.client()?;
         self.news_first()?;
-        let held = self.client()?.hold(workspace);
-        if let Ok(left) = &held {
-            self.own.blocked(left.map(as_the_helper_counts));
+        let held = self.client()?.hold();
+        if held.is_ok() {
+            self.own.blocked();
         }
         self.in_place(held)
     }
 
-    fn alive(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure> {
+    fn alive(&mut self) -> Result<InPlace, HelperFailure> {
         let Some(client) = &mut self.client else {
             return Err(HelperFailure::NotReached("no connection is open".into()));
         };
-        let heard = client.alive(workspace);
+        let heard = client.alive();
         self.in_place(heard)
     }
 

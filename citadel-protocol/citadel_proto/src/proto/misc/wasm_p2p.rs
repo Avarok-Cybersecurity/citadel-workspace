@@ -5,20 +5,11 @@
 //! is relayed through the Citadel server via `PeerSignal::WebRtcSignaling`.
 #![allow(unsafe_code)]
 
+use super::wall_clock::wall_clock;
 use super::wasm_io::WasmIO;
 use super::wasm_rtc_end::HostedEnd;
 use super::wasm_stream::SendFuture;
 use citadel_types::proto::timing::ICE_GATHER_DEADLINE;
-
-/// The browser's clock as the standard library's type, which credentials' expiries are in (the
-/// standard library has no clock of its own here).
-fn wall_clock() -> std::time::SystemTime {
-    use citadel_io::time::{SystemTime, UNIX_EPOCH};
-    let since = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("the browser's clock reads after 1970");
-    std::time::UNIX_EPOCH + since
-}
 
 // ── PlatformOps impl ────────────────────────────────────────────────
 
@@ -39,6 +30,15 @@ impl super::platform_ops::PlatformOps for WasmIO {
             return None;
         };
         wt.datagrams()
+    }
+
+    fn left_behind(
+        stream: &Self::Stream,
+        rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
+        what: Option<citadel_io::egress_use::Use>,
+    ) -> crate::proto::misc::local_rebind::LeftBehind {
+        let _ = (stream, rebinder, what);
+        futures::FutureExt::shared(futures::FutureExt::boxed(std::future::pending()))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -95,6 +95,7 @@ impl super::platform_ops::PlatformOps for WasmIO {
                         host.as_ref(),
                         spec,
                         servers.p2p_ice_servers(&ice),
+                        ice.relays,
                         ice.relay_only,
                         ICE_GATHER_DEADLINE,
                     )

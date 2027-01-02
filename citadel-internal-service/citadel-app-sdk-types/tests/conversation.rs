@@ -83,6 +83,7 @@ fn a_row_says_who_when_what_and_who_acknowledged() {
             at_ms: 1_798_000_060_000,
             text: Some("taking them".into()),
         }],
+        bot: None,
     };
     let call = ConversationRows {
         put: vec![row],
@@ -135,5 +136,5 @@ fn the_composer_is_absent_or_off_with_a_reason_or_on() {
 #[test]
 fn a_host_that_has_this_says_so_with_its_minor() {
     assert_eq!(ABI_MINOR_CONVERSATION, 2);
-    assert_eq!(ABI_MINOR, ABI_MINOR_CONVERSATION);
+    const { assert!(ABI_MINOR >= ABI_MINOR_CONVERSATION) };
 }

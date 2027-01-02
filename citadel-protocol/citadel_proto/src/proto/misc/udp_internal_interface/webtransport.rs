@@ -7,6 +7,7 @@
 
 use super::DatagramCitadelSocket;
 use crate::proto::misc::native_webtransport::WebTransportHandles;
+use crate::proto::misc::udp_internal_interface::UdpSink;
 use bytes::{Bytes, BytesMut};
 use citadel_io::{error, ErrorCode, NetworkError};
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
@@ -147,6 +148,9 @@ impl Sink<Bytes> for WtDatagramSink {
         Poll::Ready(Ok(()))
     }
 }
+
+/// The session's buffer never waits, so nothing has to overtake in it.
+impl UdpSink for WtDatagramSink {}
 
 impl Stream for WtDatagramStream {
     type Item = Result<(BytesMut, SocketAddr), std::io::Error>;

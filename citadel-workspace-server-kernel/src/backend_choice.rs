@@ -14,6 +14,11 @@ fn set(value: Option<&str>) -> Option<&str> {
     value.filter(|s| !s.is_empty())
 }
 
+/// The server's data directory: env over kernel.toml, `None` where neither names one.
+pub(crate) fn data_dir<'a>(env: Option<&'a str>, config: Option<&'a str>) -> Option<&'a str> {
+    set(env).or(set(config))
+}
+
 /// The backend the server keeps every workspace, account and message in: env
 /// (`WORKSPACE_BACKEND` / `WORKSPACE_DATA_DIR`) over kernel.toml (`backend` / `data_dir`), each
 /// independently. There is no default: a server on the in-memory backend loses everything when
@@ -37,7 +42,7 @@ pub fn select_backend_type(
         ))
     })?;
     let data_dir = || {
-        set(env_data_dir).or(set(config_data_dir)).ok_or_else(|| {
+        data_dir(env_data_dir, config_data_dir).ok_or_else(|| {
             NetworkError::msg(format!(
                 "The {kind} backend needs a data directory; refusing to start. Set \
                  {DATA_DIR_ENV}=<dir> or `data_dir` in kernel.toml."

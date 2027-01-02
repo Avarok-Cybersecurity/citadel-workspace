@@ -1,0 +1,29 @@
+# Every tree of this repository the vendored workspace codec is built from, root-relative.
+#
+# scripts/build-workspace-codec.mjs records their ids in citadel-workspace-client-ts/codec/PROVENANCE.json;
+# a push hook compares them with the checkout. scripts/check-wasm-source-lists-are-complete.mjs
+# holds this list to what cargo compiles for the codec.
+citadel-workspace-codec/src
+citadel-workspace-codec/Cargo.toml
+citadel-workspace-codec/Cargo.lock
+citadel-workspace-codec/rust-toolchain.toml
+# Its tests and generated bindings reach no binary.
+citadel-workspace-types/src
+citadel-workspace-types/build.rs
+citadel-workspace-types/Cargo.toml
+citadel-internal-service/citadel-app-id
+citadel-internal-service/citadel-app-net-policy
+citadel-internal-service/citadel-app-sdk-types
+citadel-internal-service/citadel-app-signature
+citadel-internal-service/citadel-identity
+citadel-internal-service/citadel-ihttp-types
+citadel-internal-service/citadel-internal-service-macros
+citadel-internal-service/citadel-internal-service-types
+citadel-protocol/citadel_identity_digest
+citadel-protocol/citadel_io
+citadel-protocol/citadel_io_macros
+citadel-protocol/citadel_types
+# The manifests those crates inherit versions and features from.
+Cargo.toml
+citadel-internal-service/Cargo.toml
+citadel-protocol/Cargo.toml

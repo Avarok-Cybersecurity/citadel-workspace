@@ -32,15 +32,16 @@ pub use updater::UpdaterConfig;
 #[cfg(all(feature = "vpn", target_os = "linux"))]
 pub use citadel_vpn_helper_client::agent_group as vpn_agent_group;
 pub use kernel::multipath::{MessengerConfig, AGENT_MESSENGER};
-/// Sets the agent's own connections apart, so a tunnel it runs for the machine never carries them.
-#[cfg(all(feature = "vpn", target_os = "linux"))]
-pub use kernel::vpn::own_connections::install as keep_own_connections_apart;
+/// Sets the agent's own connections apart from everyone else's: a tunnel it runs for the machine
+/// carries none of them but those that are to go through it.
+#[cfg(all(feature = "vpn", unix))]
+pub use kernel::vpn::own_door::install as keep_own_connections_apart;
 
 /// A person's way to turn the VPN off without a running agent, and to allow it on again.
 #[cfg(all(feature = "vpn", unix))]
 pub mod vpn_by_hand {
-    pub use crate::kernel::vpn::turn_off::{allow_on, turn_off};
-    pub use citadel_vpn_helper_client::{TURN_VPN_OFF, TURN_VPN_ON};
+    pub use crate::kernel::vpn::turn_off::{allow_on, blocks_alone, turn_off};
+    pub use citadel_vpn_helper_client::{TURN_VPN_OFF, TURN_VPN_ON, VPN_BLOCKS};
 }
 
 /// The unattended VPN start-up file (`--vpn-startup`): parsed and checked here, read by the binary.

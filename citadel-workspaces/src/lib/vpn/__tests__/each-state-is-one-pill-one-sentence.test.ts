@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { VpnState } from 'citadel-internal-service-wasm-client';
-import { agentActionFor, describeState, type StateContext, type StateLine } from '../state';
+import type { VpnOfferedServer, VpnState } from 'citadel-internal-service-wasm-client';
+import { agentActionFor, describeState, recordsWaiting, type StateContext, type StateLine } from '../state';
 import { connectedView, FRANKFURT, LISBON, offView } from './vpn-view-fixtures';
 
-const ctx = (over: Partial<StateContext> = {}): StateContext => ({ workspace: 'Tidewater Labs', noServerVpn: null, nowMs: 1_000_000, receivedAtMs: 1_000_000, rttMs: 23, holdSecs: 600, onlyNetworks: false, ...over });
+const ctx = (over: Partial<StateContext> = {}): StateContext => ({ workspace: 'Tidewater Labs', noServerVpn: null, nowMs: 1_000_000, receivedAtMs: 1_000_000, rttMs: 23, onlyNetworks: false, ...over });
 const line = (state: VpnState, over: Partial<StateContext> = {}, server: bigint | null = FRANKFURT.cid, blocking?: boolean | null): StateLine =>
   describeState({ ...connectedView().status, state, server, blocking }, connectedView().offered, ctx(over));
 const blocked = (state: VpnState): StateLine => line(state, {}, FRANKFURT.cid, true);
@@ -12,11 +12,18 @@ const open = (state: VpnState): StateLine => line(state, {}, FRANKFURT.cid, fals
 
 describe('each action the row offers is one request', () => {
   it('Pause is five minutes, Resume, Continue and the system step are agent actions; the rest are settings', () => {
-    expect(agentActionFor('pause')).toEqual({ Pause: { seconds: 300 } });
-    expect(agentActionFor('resume')).toBe('Resume');
-    expect(agentActionFor('continue')).toBe('ContinueDespiteOverlap');
-    expect(agentActionFor('open-system-settings')).toBe('PrepareHelper');
-    for (const a of ['turn-off', 'cancel', 'try-again', 'choose-another'] as const) expect(agentActionFor(a)).toBeNull();
+    expect(agentActionFor('pause', null)).toEqual({ Pause: { seconds: 300 } });
+    expect(agentActionFor('resume', null)).toBe('Resume');
+    expect(agentActionFor('continue', null)).toBe('ContinueDespiteOverlap');
+    expect(agentActionFor('open-system-settings', null)).toBe('PrepareHelper');
+    for (const a of ['turn-off', 'cancel', 'try-again', 'choose-another'] as const) expect(agentActionFor(a, null)).toBeNull();
+  });
+
+  it('records: turned off for every server, or agreed to for the one that waits for it', () => {
+    const due: VpnOfferedServer = { ...FRANKFURT, records: { Connections: { days: 30 } }, states: { on: true, days: 30 }, records_due: 30 };
+    expect(agentActionFor('records-off', null)).toEqual({ ChooseRecords: { choice: 'Off', agree_to: null } });
+    expect(agentActionFor('keep-using', recordsWaiting(connectedView().status, [due]))).toEqual({ AgreeRecords: { cid: FRANKFURT.cid, days: 30 } });
+    expect(recordsWaiting(connectedView().status, [FRANKFURT])).toBeNull();
   });
 });
 
@@ -62,11 +69,10 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
     const silent: VpnState = { Stopped: 'AgentSilent' };
     expect(line(silent)).toEqual({
       pill: 'Stopped', tone: 'bad', actions: ['try-again', 'turn-off'],
-      sentence: 'The Citadel Agent did not respond for 10 minutes, so blocking ended and the VPN stopped. Your traffic leaves without the VPN.',
+      sentence: 'The Citadel Agent did not respond for a while, so the VPN was turned off. Your traffic leaves without the VPN.',
     });
     expect(line(silent, { onlyNetworks: true }).sentence).toBe(
-      'The Citadel Agent did not respond for 10 minutes, so blocking ended and the VPN stopped. Traffic for the networks you chose leaves without the VPN.');
-    expect(line(silent, { holdSecs: 0 }).sentence).toContain('did not respond for a while, so');
+      'The Citadel Agent did not respond for a while, so the VPN was turned off. Traffic for the networks you chose leaves without the VPN.');
   });
 
   it('the next try counts from when the view arrived, not from each render', () => {
@@ -98,7 +104,7 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
   });
 
   it('every other ending with the rules in force is Blocked too, whatever it was', () => {
-    for (const why of ['NoLongerOffered', 'ExitStopped', 'HelperRefused', 'GrantUnusable', 'PathTooNarrow', 'ServerChanged', 'RelayRuleClosed'] as const) {
+    for (const why of ['NoLongerOffered', 'ExitStopped', 'HelperRefused', 'GrantUnusable', 'WouldLoop', 'PathTooNarrow', 'ServerChanged', 'RelayRuleClosed'] as const) {
       expect(blocked({ Stopped: why })).toMatchObject({ pill: 'Blocked', actions: ['turn-off'] });
       expect(open({ Stopped: why }).pill).toBe('Stopped');
     }
@@ -111,12 +117,23 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
       expect(say({ Stopped: 'ExitStopped' })).toEqual({
         pill: 'Stopped', tone: 'bad', sentence: `Frankfurt stopped providing VPN. ${maybe}`, actions: ['turn-off', 'choose-another'],
       });
-      expect(say({ Stopped: 'ExitUnreachable' })).toMatchObject({
-        sentence: `Frankfurt could not be reached for too long, so the VPN turned off. ${maybe}`, actions: ['turn-off', 'try-again'],
+      expect(say({ Stopped: 'CouldNotStart' })).toMatchObject({
+        sentence: `Frankfurt did not answer, so the VPN did not start. ${maybe}`, actions: ['turn-off', 'try-again'],
       });
       expect(say({ Stopped: 'NotForYou' })).toMatchObject({ sentence: expect.stringContaining(maybe), actions: ['turn-off'] });
       expect(say('Limited')).toMatchObject({ pill: 'Limited', sentence: `You have reached Frankfurt's limit. ${maybe}`, actions: ['turn-off', 'choose-another'] });
-      expect(say({ Stopped: 'WorkspaceKeyUnreadable' })).toMatchObject({ sentence: expect.stringContaining(maybe), actions: ['try-again', 'turn-off'] });
+      expect(say({ Stopped: 'NothingInForce' })).toMatchObject({ sentence: expect.stringContaining(maybe), actions: ['turn-off', 'try-again'] });
+    }
+  });
+
+  it('with only some networks through the VPN, only they are said to be blocked', () => {
+    const only: Partial<StateContext> = { onlyNetworks: true };
+    const chosen: string = 'Traffic for the networks you chose';
+    expect(line('Blocked', only).sentence).toBe(`${chosen} is blocked until the VPN reconnects.`);
+    expect(line('Limited', only, FRANKFURT.cid, true).sentence).toContain(`${chosen} is blocked until you turn the VPN off.`);
+    expect(line('Limited', only, FRANKFURT.cid, null).sentence).toContain(`${chosen} may still be blocked.`);
+    for (const next_try_ms of [0, 8_000]) {
+      expect(line({ Reconnecting: { attempt: 2, next_try_ms } }, only, FRANKFURT.cid, true).sentence).toContain(`${chosen} is paused.`);
     }
   });
 
@@ -124,7 +141,7 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
     expect(blocked('Limited')).toEqual({
       pill: 'Blocked', tone: 'bad', sentence: "You have reached Frankfurt's limit. Internet is blocked until you turn the VPN off.", actions: ['turn-off'],
     });
-    expect(blocked({ Stopped: 'ExitUnreachable' }).sentence).not.toContain('goes out');
+    expect(blocked({ Stopped: 'CouldNotStart' }).sentence).not.toContain('goes out');
   });
 
   it('a server that never answered says that the VPN did not start, and offers another try', () => {
@@ -157,9 +174,9 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
 
   it('Stopped by the server says why and offers another server', () => {
     expect(open({ Stopped: 'NoLongerOffered' })).toEqual({ pill: 'Stopped', tone: 'bad', sentence: 'Frankfurt is not available right now.', actions: ['choose-another'] });
-    expect(open({ Stopped: 'WorkspaceAway' })).toMatchObject({ sentence: expect.stringContaining('could not be reached for too long'), actions: ['try-again'] });
-    expect(open({ Stopped: 'ExitUnreachable' })).toMatchObject({ sentence: expect.stringContaining('Frankfurt could not be reached for too long'), actions: ['try-again'] });
-    expect(open({ Stopped: 'NoDatagramPath' })).toMatchObject({ sentence: 'This network blocks the kind of connection the VPN needs.', actions: ['try-again'] });
+    expect(open({ Stopped: 'WorkspaceAway' })).toMatchObject({ sentence: expect.stringContaining('Tidewater Labs can\'t be reached, so the VPN is off until it is back.'), actions: ['try-again'] });
+    expect(open({ Stopped: 'CouldNotStart' })).toMatchObject({ sentence: expect.stringContaining('Frankfurt did not answer'), actions: ['try-again'] });
+    expect(open({ Stopped: 'NoDatagramPath' })).toMatchObject({ sentence: 'This network blocks the kind of connection the VPN needs. Your traffic goes out without it.', actions: ['try-again'] });
   });
 
   it('Limited, waiting for permission, a sign-in network and an overlap each say their sentence', () => {
@@ -177,7 +194,7 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
   it('never says "anonymous", "exit node" or "hop"', () => {
     const states: VpnState[] = ['Off', 'WaitingForPermission', 'Connecting', 'Connected', 'Blocked', 'Limited', 'NetworkNeedsSignIn', 'AddressOverlap',
       { Reconnecting: { attempt: 1, next_try_ms: 1000 } }, { ChangingServer: { next: LISBON.cid } }, { Paused: { until_ms: 0n } },
-      { Stopped: 'NoLongerOffered' }, { Stopped: 'NoDatagramPath' }, { Stopped: 'PathTooNarrow' }, { Stopped: 'NotForYou' }, { Stopped: 'RelayRuleClosed' }, { Stopped: 'WorkspaceAway' }, { Stopped: 'ExitUnreachable' },
+      { Stopped: 'NoLongerOffered' }, { Stopped: 'NoDatagramPath' }, { Stopped: 'PathTooNarrow' }, { Stopped: 'NotForYou' }, { Stopped: 'RelayRuleClosed' }, { Stopped: 'WorkspaceAway' }, { Stopped: 'CouldNotStart' },
       { Reconnecting: { attempt: 1, next_try_ms: 1000, because: 'RelayMayNotCarry' } },
       { Reconnecting: { attempt: 1, next_try_ms: 1000, because: 'VolunteerNotRelaying' } }];
     for (const s of states) expect(JSON.stringify(line(s))).not.toMatch(/anonymous|exit node|\bhop\b/i);

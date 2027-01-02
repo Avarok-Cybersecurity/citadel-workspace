@@ -28,7 +28,7 @@ pub struct FileOpens {
     pub max_bytes: u64,
 }
 
-fn extension_problem(extension: &str) -> Option<String> {
+pub(crate) fn extension_problem(extension: &str) -> Option<String> {
     if extension.is_empty() {
         return Some("an empty extension".into());
     }

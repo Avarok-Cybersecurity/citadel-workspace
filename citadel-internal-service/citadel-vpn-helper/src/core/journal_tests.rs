@@ -1,42 +1,31 @@
 //! An apply begun over a hold (06 §6.6): the journal carries the hold until the apply is up, so
 //! the held table stays in force meanwhile and a failure or a crash goes back to it.
 
-use std::time::Duration;
-
 use citadel_vpn::{FirewallRule, OnAgentGone};
-
-use citadel_vpn_helper_client::wire::Why;
 
 use crate::core::journal::{Journal, State};
 use crate::core::recovery::{recovery, Recovery};
 use crate::core::route::Gateways;
 use crate::test_plan::{apply, plan_with};
 
-/// A kill-switch tunnel, held since `since` with nothing left of it but its rules.
-fn held(since: u64) -> Journal {
+/// A kill-switch tunnel, held with nothing left of it but its rules.
+fn held() -> Journal {
     let a = apply(plan_with(OnAgentGone::Hold, false));
     let begun = a.plan.steps.len();
     Journal {
-        state: State::Holding {
-            since_unix: since,
-            why: Why::AgentGone,
-        },
+        state: State::Holding,
         begun,
         ..Journal::new(a, Gateways::default())
     }
 }
 
-fn over(since: u64, gone: OnAgentGone) -> Journal {
-    Journal::over_hold(
-        apply(plan_with(gone, true)),
-        Gateways::default(),
-        held(since),
-    )
+fn over(gone: OnAgentGone) -> Journal {
+    Journal::over_hold(apply(plan_with(gone, true)), Gateways::default(), held())
 }
 
 #[test]
 fn the_held_table_stays_until_every_own_step_is_taken() {
-    let mut j = over(1000, OnAgentGone::Restore);
+    let mut j = over(OnAgentGone::Restore);
     j.device = Some("citvpn1".into());
     let all = j.apply.plan.steps.len();
     for steps in 0..all {
@@ -61,21 +50,20 @@ fn the_held_table_stays_until_every_own_step_is_taken() {
 }
 
 #[test]
-fn a_crash_during_an_apply_over_a_hold_goes_back_to_it_with_its_own_clock() {
+fn a_crash_during_an_apply_over_a_hold_goes_back_to_it_unless_it_was_asked_off() {
     for gone in [OnAgentGone::Restore, OnAgentGone::Hold] {
-        let j = over(1000, gone);
-        assert_eq!(
-            recovery(Ok(Some(j.clone())), 1100),
-            Recovery::BackToHold(Duration::from_secs(200)),
-            "{gone:?}: the hold's own start and limit, not the new Plan's"
-        );
-        assert_eq!(recovery(Ok(Some(j)), 1300), Recovery::Restore, "ran out");
+        let mut j = over(gone);
+        assert_eq!(recovery(Ok(Some(j.clone()))), Recovery::BackToHold);
+        j.state = State::Stopping;
+        let read = Journal::decode(&j.encode());
+        assert_eq!(read.as_ref(), Ok(&j), "it can be read back");
+        assert_eq!(recovery(read.map(Some)), Recovery::Restore, "{gone:?}");
     }
 }
 
 #[test]
 fn only_one_hold_under_an_apply_decodes() {
-    let j = over(1000, OnAgentGone::Hold);
+    let j = over(OnAgentGone::Hold);
     assert_eq!(Journal::decode(&j.encode()), Ok(j.clone()));
     let mut up = j.clone();
     up.state = State::Up;
@@ -87,8 +75,6 @@ fn only_one_hold_under_an_apply_decodes() {
     not_held.over.as_mut().unwrap().state = State::Up;
     assert!(Journal::decode(&not_held.encode()).is_err());
     let mut nested = j.clone();
-    nested.over.as_mut().unwrap().over = Some(Box::new(held(900)));
+    nested.over.as_mut().unwrap().over = Some(Box::new(held()));
     assert!(Journal::decode(&nested.encode()).is_err());
-    assert_eq!(j.clock(), Some((1000, Why::AgentGone)));
-    assert_eq!(held(5).clock(), Some((5, Why::AgentGone)));
 }
