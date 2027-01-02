@@ -124,19 +124,23 @@ async function aThemeFromTheShelfIsDrawnOnItsBase({ page, url, viewport }) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'the themes scroll sideways');
 }
 
-/** Ledge and Altitude say where the desktop is, as a path whose steps go somewhere, and find an app by its name. */
+/** The notch says where the desktop is, as a path whose steps go somewhere; Ledge and Altitude find an app by its name. */
 async function theDesktopSaysWhereItIsAndFindsApps({ page, url, viewport }) {
   if (phoneOf(viewport)) return 'a phone shows one app at a time: the launcher is its search';
   for (const look of ['ledge', 'altitude']) {
     await page.goto(`${url('desk-files')}&look=${look}`);
     await page.getByTestId('desk-search-field').waitFor();
     await settled(page);
-    const crumbs = await page.locator('[data-testid="desk-crumb"], [data-testid="desk-crumb-here"]').evaluateAll((els) => els.map((el) => ({ text: el.innerText.trim(), h: el.getBoundingClientRect().height, sep: getComputedStyle(el, '::before').content })));
-    assert.deepEqual(crumbs.map((c) => c.text.replace(' · desktop', '')), ['Halden Works', 'Operations', 'Incident desk'], `${look}: the path`);
-    assert.ok(crumbs.every((c) => c.h >= 44), `${look}: a step of the path is under 44px: ${JSON.stringify(crumbs)}`);
-    assert.ok(crumbs.slice(1).every((c) => c.sep.includes('›')), `${look}: the steps of the path have nothing between them`);
+    // The path is in the notch, which opens on a press and says where the desktop is.
+    await page.getByTestId('desk-notch-place').click();
+    await page.getByTestId('desk-notch-body').waitFor();
+    assert.deepEqual(await page.getByTestId('desk-notch-step').allInnerTexts(), ['Halden Works', 'Operations'], `${look}: the path`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desk-notch-body').waitFor({ state: 'detached' });
     const field = page.getByTestId('desk-search-field');
-    assert.ok((await page.getByTestId('desk-search').locator('label').evaluate((el) => el.getBoundingClientRect().height)) >= 44, `${look}: the search is under 44px`);
+    // In Altitude it stands in the bar over the desktop, which is as high as a mouse needs and 44px where a finger is used.
+    const least = look === 'altitude' ? 28 : 44;
+    assert.ok((await page.getByTestId('desk-search').locator('label').evaluate((el) => el.getBoundingClientRect().height)) >= least, `${look}: the search is under ${least}px`);
     await field.fill('zebra');
     assert.match(await page.getByTestId('desk-search-found').innerText(), /No app in this space is called that/);
     await field.press('Escape');

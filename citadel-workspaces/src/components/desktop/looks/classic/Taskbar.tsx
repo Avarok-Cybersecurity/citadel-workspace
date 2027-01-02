@@ -9,10 +9,11 @@ import type { DeskWindow } from '@/lib/desktop/window-types';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import type { DeskChromeProps } from '../desk-look';
+import { SuspendedBoxes } from '../shell/suspended/SuspendedBoxes';
 import { StripMarks } from '../shell/StripMarks';
 import { DeskMenu } from '../shell/DeskMenu';
 
-export function Taskbar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace, strip, org }: DeskChromeProps): JSX.Element {
+export function Taskbar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace, strip, org, suspended, area }: DeskChromeProps): JSX.Element {
   // In the order they were opened: a button does not jump when its window comes to the front.
   const inOrder: DeskWindow[] = [...state.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id);
   return (
@@ -24,13 +25,14 @@ export function Taskbar({ state, entryOf, dispatch, mark, clock, personName, rec
           const entry: DeskEntry = entryOf(win);
           const front: boolean = state.focused === win.id && !win.minimised;
           return (
-            <button key={win.id} type="button" className="desk-task" aria-pressed={front} title={entry.name} data-testid={`desk-task-${win.id}`} onClick={(): void => dispatch({ kind: 'switch', id: win.id })}>
+            <button key={win.id} type="button" className="desk-task" data-back={suspended.back === win.id} aria-pressed={front} title={entry.name} data-testid={`desk-task-${win.id}`} onClick={(): void => dispatch({ kind: 'switch', id: win.id })}>
               <span><DeskGlyph entry={entry} size={18} /><span className="min-w-0 truncate">{entry.name}</span></span>
             </button>
           );
         })}
       </div>
       <StripMarks strip={strip} org={org} />
+      <SuspendedBoxes suspended={suspended} deskW={area?.w ?? 0} phone={false} />
       <div className="desk-tray" data-testid="desk-tray">
         <div data-desk-slot="tools" className="flex items-center gap-[2px]" />
         <time aria-label={`The time is ${clock}`}>{clock}</time>

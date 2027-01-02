@@ -49,6 +49,7 @@ impl Note {
     /// The person pressed an action beside "Not saved".
     pub fn pressed(&mut self, action: &str) -> Vec<Do> {
         match (action, std::mem::replace(&mut self.step, Step::Rest)) {
+            (AGAIN, Step::Rest) if self.fresh => self.save(),
             (AGAIN, Step::Rest) => self.changed(),
             (KEEP_MINE, Step::Asked { rev, theirs }) => {
                 self.now_at(rev, theirs.text);

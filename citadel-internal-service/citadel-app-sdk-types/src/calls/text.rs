@@ -84,6 +84,9 @@ abi_types! {
         Saving,
         /// It is not saved, and why. What was typed stays.
         Unsaved { why: String, actions: Vec<DialogAction> },
+        /// It is in no file yet, which is as it should be: one line that says so ("Not saved
+        /// yet"). ABI minor 6.
+        New { said: String },
     }
 
     pub struct TextMark {

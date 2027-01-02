@@ -1,0 +1,61 @@
+/*
+ * Suspended apps (SuspendedBoxes.tsx): grey boxes a quarter as wide as a window's, and the card over
+ * one. Sizes and places here, for every look; where a look's bar is another colour or shape, its own
+ * are in that look's sheet.
+ */
+.desk-zz { --zz-ring: color-mix(in oklab, hsl(var(--muted-foreground)) 62%, hsl(var(--card))); --zz-wash: color-mix(in oklab, hsl(var(--muted-foreground)) 14%, transparent); --zz-wash-on: color-mix(in oklab, hsl(var(--muted-foreground)) 26%, transparent); display: flex; align-items: center; flex: none; gap: 4px; }
+.desk-zz-at { position: relative; display: flex; flex: none; }
+.desk .desk-zz-box { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 42px; height: 44px; border-radius: var(--desk-ctl-radius); box-shadow: inset 0 0 0 1px var(--zz-ring); background: var(--zz-wash); color: hsl(var(--muted-foreground)); font-size: 13px; font-weight: 700; }
+.desk-zz-box:is(:hover, [aria-expanded='true']) { background: var(--zz-wash-on); }
+.desk-zz-box > * { filter: grayscale(1); opacity: 0.72; }
+.desk-zz-box[data-hot='true']::after { content: ''; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: hsl(38 92% 56%); box-shadow: 0 0 0 2px hsl(var(--card)); }
+.desk .desk-zz-box:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+
+.desk-zz-card { position: absolute; right: -4px; bottom: 100%; z-index: 90; display: flex; flex-direction: column; gap: 8px; width: 292px; margin-bottom: 8px; padding: 12px; border: 1px solid hsl(var(--control-border)); border-radius: 12px; background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.45); font-size: 13px; line-height: 18px; font-weight: 500; white-space: normal; text-align: left; text-shadow: none; }
+/* It takes the focus of a press on its buttons where an engine gives a button none (Safari): the press stays inside it. */
+.desk-zz-card:focus { outline: none; }
+/* The gap to the box is the card's too: a pointer crosses it without leaving. */
+.desk-zz-card::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 10px; }
+.desk-zz-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }
+.desk-zz-state { flex: none; margin-left: auto; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.desk-zz-said { padding: 7px 10px; border-radius: 8px; background: hsl(var(--muted)); overflow-wrap: anywhere; }
+.desk-zz-warn { display: flex; align-items: flex-start; gap: 8px; }
+.desk-zz-warn > i { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: hsl(38 92% 50%); }
+.desk-zz-ask { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.desk-zz-ask > b { font-size: 14px; }
+.desk-zz-ask > span { color: hsl(var(--muted-foreground)); }
+.desk-zz-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.desk .desk-do { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; height: 32px; padding: 0 11px; border-radius: 8px; box-shadow: inset 0 0 0 1px hsl(var(--control-border)); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.desk-do:hover:not(:disabled) { background: color-mix(in oklab, hsl(var(--primary)) 14%, transparent); }
+.desk .desk-do[data-kind='main'] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); box-shadow: none; }
+.desk .desk-do[data-kind='bad'] { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); box-shadow: none; }
+.desk .desk-do:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.desk-do:disabled { opacity: 0.6; }
+.desk-do kbd { display: inline-flex; align-items: center; height: 20px; padding: 0 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 50%, transparent); font: inherit; font-size: 11px; }
+.desk-zz-list { max-height: min(400px, 55vh); margin: 0 -6px; padding: 0 6px; overflow-y: auto; overscroll-behavior: contain; }
+.desk-zz-row { display: flex; align-items: center; gap: 2px; margin: 0 -6px; }
+.desk .desk-zz-item { display: flex; align-items: center; flex: 1 1 0; gap: 8px; min-width: 0; min-height: 36px; color: inherit; padding: 0 6px; border-radius: 8px; }
+.desk .desk-zz-bin { display: flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 8px; color: hsl(var(--muted-foreground)); }
+.desk-zz-item:hover, .desk-zz-bin:hover { background: color-mix(in oklab, hsl(var(--primary)) 14%, transparent); }
+.desk :is(.desk-zz-item, .desk-zz-bin):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.desk-zz-item small { margin-left: 4px; color: hsl(var(--muted-foreground)); font-size: 12px; }
+.desk-zz-go { flex: none; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+
+
+/* ---- a phone: at the end of the row under the window, outside what scrolls ---- */
+.desk-zz[data-phone='true'] { margin: 0; }
+.desk .desk-zz[data-phone='true'] .desk-zz-box { width: 44px; height: 44px; }
+.desk-zz[data-phone='true'] .desk-zz-at { position: static; }
+.desk-zz[data-phone='true'] .desk-zz-card { right: 8px; width: min(310px, calc(100vw - 24px)); }
+@media (pointer: coarse) { .desk .desk-zz-card :is(.desk-do, .desk-zz-item, .desk-zz-bin) { min-height: 44px; } .desk .desk-zz-bin { width: 44px; } .desk-zz-card kbd { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .desk-zz-box[data-came='true'] { animation: desk-zz-in 460ms var(--go, ease); }
+  .desk-task[data-back='true'] { animation: desk-zz-out 460ms var(--go, ease); }
+}
+@media (prefers-reduced-motion: reduce) { .desk-zz-box[data-came='true'], .desk-task[data-back='true'] { animation: desk-zz-fade 200ms linear; } }
+.lite-motion :is(.desk-zz-box[data-came='true'], .desk-task[data-back='true']) { animation: none; }
+@keyframes desk-zz-in { from { transform: translateX(-320px); width: 168px; } }
+@keyframes desk-zz-out { from { transform: translateX(320px); flex-basis: 42px; opacity: 0.5; } }
+@keyframes desk-zz-fade { from { opacity: 0; } }
+@media (forced-colors: active) { .desk .desk-zz-box { border: 1px solid ButtonText; } .desk-zz-box[data-hot='true']::after { background: Highlight; } }

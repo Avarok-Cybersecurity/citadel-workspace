@@ -110,7 +110,7 @@
 .desk[data-look='classic'] .desk-brand { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 0 0 1px color-mix(in oklab, hsl(var(--desk-shade)) 30%, transparent); }
 .desk[data-look='classic'] .desk-start:hover, .desk[data-look='classic'] .desk-start[data-state='open'] { filter: brightness(1.08); }
 .desk[data-look='classic'] .desk-task {
-  display: flex; align-items: center; min-width: 44px; max-width: 176px; flex: 1 1 176px; height: var(--desk-task-h); padding: 5px 0; color: var(--desk-ink);
+  display: flex; align-items: center; min-width: 44px; max-width: 220px; flex: 1 1 220px; height: var(--desk-task-h); padding: 5px 0; color: var(--desk-ink);
 }
 .desk[data-look='classic'] .desk-task > span {
   display: flex; align-items: center; gap: 7px; width: 100%; height: 100%; padding: 0 9px; border-radius: 5px; font-size: 13px;
@@ -129,6 +129,12 @@
   border-left: 1px solid color-mix(in oklab, var(--desk-ink) 24%, transparent);
   background: linear-gradient(180deg, color-mix(in oklab, var(--desk-hi) 70%, hsl(var(--primary-accent))), color-mix(in oklab, var(--desk-hue) 84%, hsl(var(--primary-accent))));
   margin-right: -6px;
+}
+
+/* ---- the bar over the windows (shell/bar/bar.css): the same gradient ---- */
+.desk[data-look='classic'] {
+  --bar-bg: linear-gradient(180deg, var(--desk-hi), var(--desk-hue) 55%, var(--desk-lo)); --bar-ink: var(--desk-ink);
+  --bar-hot: var(--desk-ink); --bar-on-hot: hsl(var(--primary)); --bar-hover: color-mix(in oklab, var(--desk-ink) 20%, transparent); --bar-menu-r: 8px; --bar-row-r: 4px;
 }
 
 /* ---- the menu ---- */
@@ -161,8 +167,7 @@
 .desk[data-look='classic'] .desk-glyph[data-tone='accent'] { background: linear-gradient(160deg, color-mix(in oklab, hsl(var(--warning)) 62%, hsl(var(--desk-shine))), hsl(var(--warning)) 60%, color-mix(in oklab, hsl(var(--warning)) 80%, hsl(var(--desk-shade)))); color: hsl(var(--warning-foreground)); }
 
 /* ---- a phone: one window, a switcher under it ---- */
-.desk[data-look='classic'] .desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; overflow-x: auto; scrollbar-width: none; }
-.desk[data-look='classic'] .desk-switcher::-webkit-scrollbar { display: none; }
+.desk[data-look='classic'] .desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; }
 .desk[data-look='classic'] .desk-switch { display: flex; align-items: center; gap: 7px; flex: none; min-width: 44px; height: 44px; max-width: 168px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--desk-ink); border: 1px solid color-mix(in oklab, var(--desk-ink) 22%, transparent); }
 .desk[data-look='classic'] .desk-switch[aria-pressed='true'] { background: color-mix(in oklab, hsl(var(--desk-shade)) 34%, transparent); font-weight: 650; }
 
@@ -195,3 +200,10 @@
 
 /* ---- the people in a window, on its bar (people/people.css) ---- */
 .desk[data-look='classic'] { --who-bar: var(--desk-hue); --who-ink: var(--desk-ink); --who-faint: color-mix(in oklab, var(--desk-ink) 88%, var(--desk-hue)); --who-count: color-mix(in oklab, var(--desk-ink) 18%, var(--desk-lo)); --who-tint: color-mix(in oklab, var(--desk-ink) 16%, var(--desk-hue)); --who-press: color-mix(in oklab, var(--desk-ink) 28%, var(--desk-hue)); --who-edge: color-mix(in oklab, var(--desk-ink) 55%, var(--desk-hue)); --who-focus: var(--desk-ink); }
+
+/* ---- suspended apps (shell/suspended) ---- */
+.desk[data-look='classic'] .desk-zz { --zz-ring: color-mix(in oklab, var(--desk-ink) 50%, transparent); --zz-wash: color-mix(in oklab, black 28%, transparent); --zz-wash-on: color-mix(in oklab, black 44%, transparent); align-self: center; margin-right: 6px; }
+.desk[data-look='classic'] .desk-zz-box { height: 34px; border-radius: 5px; color: var(--desk-ink); }
+.desk[data-look='classic'] .desk-zz-box[data-hot='true']::after { top: 3px; right: 3px; box-shadow: none; }
+.desk[data-look='classic'] .desk-zz-box:focus-visible { outline-color: var(--desk-ink); }
+@media (pointer: coarse) { .desk[data-look='classic'] .desk-zz-box { height: 44px; } }

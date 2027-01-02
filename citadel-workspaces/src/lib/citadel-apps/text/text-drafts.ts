@@ -55,6 +55,23 @@ export function textDrafts(storage: SealedSecretStorage, account: bigint, appId:
   };
 }
 
+/** The same drafts under names of `scope`'s own. */
+export function scopedDrafts(drafts: TextDrafts, scope: string): TextDrafts & { /** From here on every one of them is the text `as`, which is not the scope's. */ readonly become: (as: string) => void } {
+  let became: string | null = null;
+  const at = (name: string): string => became ?? `${scope}:${name}`;
+  return {
+    read: (name: string): Promise<TextDraft | null> => drafts.read(at(name)),
+    keep: (name: string, draft: KeptDraft): Promise<void> => drafts.keep(at(name), draft),
+    forget: (name: string, by: string): Promise<void> => drafts.forget(at(name), by),
+    become: (as: string): void => { became = as; },
+  };
+}
+
+/** Lets go of everything kept under names of `scope`. */
+export async function dropDraftsOf(storage: DraftStorage, account: bigint, appId: string, scope: string): Promise<void> {
+  await Promise.all((await storage.keys(`${prefixOf(account)}${appId}:${scope}:`)).map((id: string): Promise<void> => storage.delete(id)));
+}
+
 /** The account signed out: nothing it typed into an app's field stays on this device. */
 export async function forgetTextDraftsOf(storage: DraftStorage, account: bigint): Promise<void> {
   await Promise.all((await storage.keys(prefixOf(account))).map((id: string): Promise<void> => storage.delete(id)));

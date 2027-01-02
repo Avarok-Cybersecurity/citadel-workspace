@@ -4,7 +4,8 @@
  * the pane filling the page is the full screen there is.
  *
  * It starts only from `enter`, which is only ever a person's press on the button. It ends by the
- * same button, by Escape (the browser's own where it holds the screen, ours where it does not),
+ * same button, by Escape (the browser's own where it holds the screen, ours where it does not,
+ * the pane's where it answers the key itself),
  * and when the pane goes away. Either way the keyboard returns to the button.
  */
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
@@ -15,11 +16,14 @@ export interface PaneFullscreen {
   readonly on: boolean;
   readonly enter: () => void;
   readonly leave: () => void;
+  /** Whether a first Escape can say what a second does; false where the browser leaves at the first. */
+  readonly asksTwice: () => boolean;
   /** The one button that says and changes the state, wherever it is drawn. */
   readonly button: RefObject<HTMLButtonElement>;
 }
 
-export function usePaneFullscreen(screen: ScreenPort): PaneFullscreen {
+/** `answersEscape`: what the pane shows takes Escape itself (the desktop: a first press closes what is open or says what a second does). */
+export function usePaneFullscreen(screen: ScreenPort, answersEscape: boolean): PaneFullscreen {
   const [on, setOn] = useState<boolean>(false);
   const button: RefObject<HTMLButtonElement> = useRef<HTMLButtonElement>(null);
   /** The page holds the screen because this pane asked. */
@@ -74,8 +78,9 @@ export function usePaneFullscreen(screen: ScreenPort): PaneFullscreen {
   // Where the browser does not hold the screen, Escape is ours to answer.
   useEffect((): (() => void) | undefined => {
     if (!on) return undefined;
+    if (answersEscape) { screen.holdEscape(); return (): void => screen.freeEscape(); }
     return screen.onEscape((): void => { if (!screen.isFilled()) leave(); });
-  }, [on, screen, leave]);
+  }, [on, screen, leave, answersEscape]);
 
   // The pane went away while full screen (its tab was left or closed): the screen goes back, also when the browser had not granted it yet.
   useEffect((): (() => void) => (): void => { wanted.current = false; settle(); }, [settle]);
@@ -88,5 +93,5 @@ export function usePaneFullscreen(screen: ScreenPort): PaneFullscreen {
     button.current?.focus({ preventScroll: true });
   }, [on]);
 
-  return { on, enter, leave, button };
+  return { on, enter, leave, asksTwice: screen.escapeIsOurs, button };
 }

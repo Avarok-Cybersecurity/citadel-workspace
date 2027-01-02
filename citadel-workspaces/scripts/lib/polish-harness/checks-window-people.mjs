@@ -41,7 +41,8 @@ function sound(m, where) {
   m.held.slice(1).forEach((h, i) => assert.ok(near(m.held[i].r - h.x, 4), `${where}: two of them overlap by ${m.held[i].r - h.x}`));
   for (const h of m.held) assert.ok(h.x >= m.people.x && h.r <= m.people.r, `${where}: "${h.what}" leaves the button`);
   const next = m.buttons.filter((b) => b.x >= m.people.r - 0.5).sort((a, b) => a.x - b.x)[0];
-  assert.match(next.what, /^(Minimise|Close) /, `${where}: "${next.what}" stands between the faces and the controls`);
+  // On a phone the window's menus are the first of them.
+  assert.match(next.what, /^(Minimise|Close) | menus$/, `${where}: "${next.what}" stands between the faces and the controls`);
 }
 
 /** `most` faces and the number of the rest, and a number alone when there is no room for one. */

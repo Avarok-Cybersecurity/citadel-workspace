@@ -5,6 +5,7 @@
  */
 import type { SurfaceChoices } from '@/lib/workspace-service/apps-surface-operations';
 import { createContext } from 'react';
+import type { AppWindow } from '@/lib/desktop/app-window/app-window';
 import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import type { AppInstall, AppManifest, PeerConsent } from 'citadel-workspace-client-ts';
 import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
@@ -51,6 +52,8 @@ export interface PaneMount extends AppTabMount {
   file: MountedFile | null;
   /** Who else is in the desktop's window it is in; null in a tab or a card. */
   people: PeopleStore | null;
+  /** The window itself, with its menus and what it leaves there; null in a tab or a card. */
+  window: AppWindow | null;
 }
 
 /** A node's own page the runtime is asked to run (node-page-abi.md §3): it fills the pane, resized in both dimensions. */

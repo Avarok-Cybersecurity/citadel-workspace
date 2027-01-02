@@ -4,9 +4,11 @@
  * (lib/desktop), and the real file explorer (scenarios-explorer.jsx) in the Files window; what a scenario supplies is what the app would: the apps that reach the space, what
  * was opened lately, the people a folder is shared with, and what an app's window shows.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import DeskThemes from '@/components/desktop/themes/DeskThemes';
+import { PaneScreen } from '@/components/shared/pane-screen';
+import { LOOK_IDS, lookName } from '@/lib/desktop/looks/look-spec';
 import { useDeskStyle } from '@/components/desktop/use-desk-style';
 import { deskStore } from '@/lib/desktop/desk-store';
 import { shelfThemes } from '@/lib/desktop/looks/shelf';
@@ -20,6 +22,8 @@ import { DeskPaper } from '@/components/desktop/looks/shell/DeskPaper';
 import { DeskGround } from '@/components/desktop/looks/shell/DeskGround';
 import { DeskPortsProvider } from '@/components/desktop/desk-ports';
 import { PAGE_DESK_PORTS } from '@/components/desktop/desk-ports-page';
+import { timeOfDay } from '@/lib/desktop/time-of-day';
+import { suspendedOn, useStageWindows } from './desktop-stage-suspended.jsx';
 import { Launcher } from '@/components/desktop/Launcher';
 import { MY_FILES, folderPlace } from '@/lib/explorer/place';
 import { AboutWindow } from '@/components/about/AboutWindow';
@@ -95,9 +99,9 @@ function useKeptStyle() {
 }
 
 /**
- * @param {{ open: DeskEntry[], filesAt?: ExplorerPlace, rows?: number, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles }} props
+ * @param {{ open: DeskEntry[], filesAt?: ExplorerPlace, rows?: number, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles, suspended?: readonly import('@/lib/desktop/suspended/suspended').SuspendedEntry[] }} props
  */
-function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined, ground: files = NO_FILES }) {
+function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined, ground: files = NO_FILES, suspended = [] }) {
   const phone = useIsMobile();
   const [area, setArea] = useState(/** @type {import('@/lib/desktop/window-types').Area | null} */ (null));
   const [state, setState] = useState(EMPTY_DESK);
@@ -121,10 +125,14 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   const [backing, setBacking] = useState(false);
   const { ground, picture, opened } = useStageGround({ files, state, area, phone, dispatch, entries: ENTRIES, onOpen, onPlace, tabFor: launcher.addTabFor, backing });
   const withStyle = { ...launcher, onStyle: () => setChoosing(true) };
+  const screen = useContext(PaneScreen);
+  const [share, setShare] = useState(/** @type {import('@/lib/desktop/strip').ShareMode} */ (new URLSearchParams(window.location.search).has('shared') ? 'read' : 'off'));
+  const sharing = { mode: share, set: setShare };
+  const bar = { screen, sharing, ground: () => ({ rows: ground.groundRows, run: (/** @type {import('@/lib/desktop/desk-actions').GroundDo} */ what) => ground.run(what, null) }), look: style.id, looks: LOOK_IDS.map((id) => ({ id, name: lookName(id) })), onLook: (/** @type {string} */ id) => setStyle({ ...style, id }), onAppPage: (/** @type {string} */ id) => setWent(`app:${id}`) };
   /** One desktop and no other: several are scenarios-desks.jsx's. */
-  const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room', shared: false }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
+  const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room', shared: sharing.mode === 'read' }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
     ground: () => <><DeskPaper background={ground.background} picture={ground.picture} />{area !== null && (phone || look?.spec.backdrop.icons) && <DeskGround ground={ground} phone={phone} />}</> };
-  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE };
+  const shell = { bar, state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: timeOfDay(new Date(2027, 0, 1, 13, 42).getTime()), content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE, ...useStageWindows({ entries: suspended, entryFor, dispatch }) };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>
@@ -164,6 +172,7 @@ const FILES_ON_IT = [inHome('Plans', 'folder'), inHome('Quarterly plan.cdoc'), i
 const asked = () => { const q = new URLSearchParams(window.location.search); const id = q.get('background'); return id === null ? [] : [{ kind: 'background', to: { id: /** @type {import('@/lib/desktop/window-types').BackgroundId} */ (id), calm: q.has('calm') } }]; };
 
 export const DESKTOP_SCENARIOS = {
+  'desk-suspended': () => <Stage open={[APPS[1]]} then={[...asked()]} suspended={suspendedOn(APPS[0].app.kind === 'app' ? APPS[0].app.appId : '')} ground={{ items: FILES_ON_IT }} />,
   'desk-ground': () => <Stage open={[]} then={asked()} ground={{ items: FILES_ON_IT }} />,
   'desk-ground-creates': () => <Stage open={[]} then={asked()} ground={{ items: FILES_ON_IT, creates: true }} />,
   'desk-ground-refused': () => <Stage open={[]} ground={{ items: [inHome('budget.csv')], creates: true, off: 'Server storage is turned off on this server.' }} />,

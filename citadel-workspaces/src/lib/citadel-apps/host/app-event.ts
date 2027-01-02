@@ -4,11 +4,12 @@
  * an integral dpr of 1 would otherwise be BAD_CONTEXT). Every other number is an integer.
  */
 import type { AppContext } from '../sdk/generated/AppContext';
+import type { StartedFrom } from '../sdk/generated/StartedFrom';
 import type { AppEvent } from '../sdk/generated/AppEvent';
 import type { WheelEvent } from '../sdk/generated/WheelEvent';
 import { encodeCbor, f32 } from './cbor';
 
-export function encodeAppContext(context: AppContext): Uint8Array {
+export function encodeAppContext(context: AppContext & StartedFrom): Uint8Array {
   return encodeCbor({ ...context, dpr: f32(context.dpr) });
 }
 

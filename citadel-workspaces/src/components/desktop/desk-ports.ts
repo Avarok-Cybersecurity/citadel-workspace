@@ -8,6 +8,8 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
 import type { FileOpener } from '@/lib/citadel-apps/openers/openers';
+import type { SavedFile } from '@/lib/desktop/app-window/app-window';
+import type { SuspendedApps } from '@/lib/desktop/suspended/suspended-apps';
 import type { FolderItem, StorageHere } from '@/lib/desktop/desk-files';
 import type { MapNode } from '@/lib/desktop/desk-map';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
@@ -79,6 +81,14 @@ export interface FilesDesk {
   readonly cardFor: (path: string) => ((from: DOMRect | null) => void) | null;
 }
 
+/** New files in the person's own storage. Each rejects, in words for a person. */
+export interface NewFilesPort {
+  /** What is in `folder` already; nothing where it is not there yet. */
+  readonly names: (account: bigint, folder: string) => Promise<ReadonlySet<string>>;
+  /** Makes `name` there, and the folders on the way; never over a file that is there. */
+  readonly make: (account: bigint, folder: string, name: string, bytes: Uint8Array) => Promise<SavedFile>;
+}
+
 export interface DeskPorts {
   readonly store: DeskStore;
   readonly recentFiles: RecentFilesStore;
@@ -98,6 +108,11 @@ export interface DeskPorts {
   readonly people: PeoplePort;
   /** An app running in a window or a card: `windowKey` is that one's own, so two windows of one app are two instances. `on` is the file it is open on. */
   readonly appPane: (appId: string, windowKey: string, on: PaneFile | null) => ReactNode;
+  /** What the account's apps left suspended on this device. */
+  readonly suspendedOf: (account: bigint) => SuspendedApps;
+  readonly newFiles: NewFilesPort;
+  /** Hands the person a file to keep. */
+  readonly download: (name: string, bytes: Uint8Array) => void;
   /** The version, and this computer's own figures. */
   readonly aboutPane: () => ReactNode;
   /** The file browser in a window. */

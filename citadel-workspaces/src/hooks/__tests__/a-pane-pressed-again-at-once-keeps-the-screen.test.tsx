@@ -31,6 +31,9 @@ function slowScreen(): SlowScreen {
     unfill: (): Promise<void> => { asked.push('unfill'); return new Promise<void>((done: () => void): void => { finish = (): void => { finish = null; set(false); done(); }; }); },
     onChange: (l: () => void): (() => void) => { changes.add(l); return (): void => { changes.delete(l); }; },
     onEscape: (): (() => void) => (): void => undefined,
+    holdEscape: (): void => undefined,
+    freeEscape: (): void => undefined,
+    escapeIsOurs: (): boolean => true,
     exiting: (): boolean => finish !== null,
     exitFinishes: async (): Promise<void> => { await act(async (): Promise<void> => { finish?.(); await Promise.resolve(); }); },
   };
@@ -41,7 +44,7 @@ const press = async (what: () => void): Promise<void> => { await act(async (): P
 describe('a pane whose button is pressed again while the browser is still giving the screen back', () => {
   it('ends full screen, having asked for the screen only once the browser had given it back', async () => {
     const port: SlowScreen = slowScreen();
-    const pane: RenderHookResult<PaneFullscreen, unknown> = renderHook((): PaneFullscreen => usePaneFullscreen(port));
+    const pane: RenderHookResult<PaneFullscreen, unknown> = renderHook((): PaneFullscreen => usePaneFullscreen(port, false));
     await press((): void => pane.result.current.enter());
     expect(port.isFilled()).toBe(true);
     await press((): void => pane.result.current.leave());
@@ -57,7 +60,7 @@ describe('a pane whose button is pressed again while the browser is still giving
 
   it('ends out of full screen when it is left, entered and left again before the first exit finished', async () => {
     const port: SlowScreen = slowScreen();
-    const pane: RenderHookResult<PaneFullscreen, unknown> = renderHook((): PaneFullscreen => usePaneFullscreen(port));
+    const pane: RenderHookResult<PaneFullscreen, unknown> = renderHook((): PaneFullscreen => usePaneFullscreen(port, false));
     await press((): void => pane.result.current.enter());
     await press((): void => pane.result.current.leave());
     await press((): void => pane.result.current.enter());
@@ -71,7 +74,7 @@ describe('a pane whose button is pressed again while the browser is still giving
 
   it('gives the screen back when the pane goes away before the browser had granted it', async () => {
     const port: SlowScreen = slowScreen();
-    const pane: RenderHookResult<PaneFullscreen, unknown> = renderHook((): PaneFullscreen => usePaneFullscreen(port));
+    const pane: RenderHookResult<PaneFullscreen, unknown> = renderHook((): PaneFullscreen => usePaneFullscreen(port, false));
     await press((): void => pane.result.current.enter());
     await press((): void => pane.result.current.leave());
     await press((): void => pane.result.current.enter());

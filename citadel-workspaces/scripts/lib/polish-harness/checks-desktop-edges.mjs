@@ -73,8 +73,9 @@ async function everyEdgeAndCornerResizesInFullScreen({ page, url, viewport }) {
   await page.bringToFront();
   await page.getByRole('button', { name: 'Open apps' }).click();
   await page.getByTestId('desk-window-1').waitFor();
-  await page.getByTestId('pane-fullscreen').click();
-  await page.getByTestId('pane-fullscreen-bar').waitFor();
+  await page.getByTestId('desk-notch-place').hover();
+  await page.getByTestId('desk-notch-screen').click();
+  await page.locator('[data-testid="desk-notch-screen"][aria-pressed="true"]').waitFor();
   await settled(page);
   await everyEdgeWorks(page, 'in full screen');
 }

@@ -35,9 +35,12 @@ pub const ABI_MINOR_LOOK: u32 = 3;
 pub const ABI_MINOR_TEXT: u32 = 4;
 /// The minor that added the group `window` and `AppEvent::People`.
 pub const ABI_MINOR_PEOPLE: u32 = 5;
+/// The minor that added the menus of a window, `NewFileSave`, and suspension: `app_stop`,
+/// `AppContext::suspension`, `KeepState` and `CloseReason::Suspended`.
+pub const ABI_MINOR_SUSPENSION: u32 = 6;
 /// The ABI minor this crate defines: additive changes within `ABI_ID`. A host sends it as
 /// `AppContext::sdk_abi_minor`.
-pub const ABI_MINOR: u32 = ABI_MINOR_PEOPLE;
+pub const ABI_MINOR: u32 = ABI_MINOR_SUSPENSION;
 /// The memory import's field name. The module must import it, never define it.
 pub const MEMORY: &str = "memory";
 /// `(handle: i32) -> i32`: the reply's length, or an [`AbiError`].
@@ -59,6 +62,11 @@ pub const EXPORT_FRAME: &str = "app_frame";
 /// [`CloseResult`] code. REQUIRED (see the lifecycle doc): every app has a close path, so a host
 /// never has to guess whether ending one loses its state.
 pub const EXPORT_CLOSE: &str = "app_close";
+/// `() -> i32`: optional; whether the app can stop now, asked before `app_close` when a person
+/// closes its window. Answers a pointer to an `app_alloc` buffer holding the length of what
+/// follows (u32, little-endian) and one CBOR `StopAnswer`, which the host reads and frees; 0 when
+/// there was no room for it. A module without it is closed and keeps nothing.
+pub const EXPORT_STOP: &str = "app_stop";
 pub const REQUIRED_EXPORTS: [&str; 5] = [
     EXPORT_ALLOC,
     EXPORT_FREE,
@@ -66,7 +74,7 @@ pub const REQUIRED_EXPORTS: [&str; 5] = [
     EXPORT_EVENT,
     EXPORT_CLOSE,
 ];
-pub const OPTIONAL_EXPORTS: [&str; 1] = [EXPORT_FRAME];
+pub const OPTIONAL_EXPORTS: [&str; 2] = [EXPORT_FRAME, EXPORT_STOP];
 
 /// Bytes in one wasm page; memory limits are counted in pages.
 pub const PAGE_BYTES: u32 = 65_536;
@@ -148,10 +156,12 @@ pub enum InitResult {
     BadContext = 1,
     /// The app's own `init` declined to start.
     Declined = 2,
+    /// The app cannot read the `AppContext::suspension` it was to start from. The host keeps it.
+    CannotRead = 3,
 }
 
 impl InitResult {
-    pub const ALL: [InitResult; 3] = [Self::Ok, Self::BadContext, Self::Declined];
+    pub const ALL: [InitResult; 4] = [Self::Ok, Self::BadContext, Self::Declined, Self::CannotRead];
 
     pub const fn code(self) -> i32 {
         self as i32
@@ -162,6 +172,7 @@ impl InitResult {
             Self::Ok => "OK",
             Self::BadContext => "BAD_CONTEXT",
             Self::Declined => "DECLINED",
+            Self::CannotRead => "CANNOT_READ",
         }
     }
 }

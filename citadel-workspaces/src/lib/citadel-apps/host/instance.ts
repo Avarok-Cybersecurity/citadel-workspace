@@ -16,6 +16,7 @@ import { encodeAppContext, encodeAppEvent } from './app-event';
 import { readRegionList, type CanvasRegion } from './canvas-limits';
 import { IhttpInbox } from './ihttp-inbox';
 import { PendingClose, type CloseEnding, type CloseOutcome } from './instance-close';
+import { PendingStop, stopRead, type StopRead } from './instance-stop';
 import type { LaunchOptions } from './instance-options';
 import { Watchdog } from './instance-watchdog';
 import { regrantedCall } from './invoker';
@@ -49,6 +50,7 @@ export class AppInstance {
   private nextSeq: number = 0;
   private readonly inbox: IhttpInbox;
   private closing: PendingClose | null = null;
+  private stopping: PendingStop | null = null;
   private readonly channel: HostChannel;
   /** Why the guest trapped, when it did. */
   trapMessage: string | null = null;
@@ -72,27 +74,18 @@ export class AppInstance {
     }, []);
   }
 
-  get state(): InstanceState {
-    return this.current;
-  }
-
-  get lifecycle(): LifecycleState {
-    return this.life.state;
-  }
+  get state(): InstanceState { return this.current; }
+  get lifecycle(): LifecycleState { return this.life.state; }
 
   onState(listener: (state: InstanceState) => void): () => void {
     this.listeners.add(listener);
-    return (): void => {
-      this.listeners.delete(listener);
-    };
+    return (): void => { this.listeners.delete(listener); };
   }
 
   /** Each painted frame's `Region`s, in draw order, whenever they change (an empty list clears them). */
   onRegions(listener: (regions: readonly CanvasRegion[]) => void): () => void {
     this.regionListeners.add(listener);
-    return (): void => {
-      this.regionListeners.delete(listener);
-    };
+    return (): void => { this.regionListeners.delete(listener); };
   }
 
   /** The start: AppEvent init. False when the lifecycle does not allow it from here. */
@@ -131,6 +124,15 @@ export class AppInstance {
     this.channel.postMessage({ kind: 'canvas', canvas, dpr }, [canvas]);
   }
 
+  /** Asks the app whether it can go with nothing lost, once; `close` follows, in what is left of the grace. Never rejects. */
+  askStop(): Promise<StopRead> {
+    if (this.stopping !== null) return this.stopping.read;
+    if (STOPPED.has(this.current) || !ALIVE.has(this.life.state) || this.closing !== null) return Promise.resolve({ kind: 'not-running' });
+    this.stopping = new PendingStop(this.options.clock, this.options.closeGraceMs);
+    this.channel.postMessage({ kind: 'stop', afterMs: this.stopping.askedBy }, []);
+    return this.stopping.read;
+  }
+
   close(reason: CloseReason): Promise<CloseOutcome> {
     if (this.closing !== null) return this.closing.outcome;
     const pending: PendingClose = new PendingClose(reason, this.options.clock);
@@ -139,7 +141,7 @@ export class AppInstance {
     else if (!this.life.step('close')) this.stop('terminated', 'not-started');
     else {
       this.inbox.close();
-      pending.arm(this.options.closeGraceMs, (): void => this.stop('terminated', 'grace-expired'));
+      pending.arm(this.stopping?.left ?? this.options.closeGraceMs, (): void => this.stop('terminated', 'grace-expired'));
       this.channel.postMessage({ kind: 'close', reason }, []);
     }
     return pending.outcome;
@@ -185,6 +187,10 @@ export class AppInstance {
       }
       case 'ihttp_out': void this.options.ports.ihttp?.respond(message.peer, message.frame); return;
       case 'ihttp_call_out': void this.options.ports.ihttp?.IhttpCall({ to: message.to, frame: message.frame, transport: message.transport }); return;
+      case 'stopped':
+        this.watchdog.finish(message.seq);
+        this.stopping?.end(stopRead(message.has, message.answer));
+        return;
       case 'closing': if (this.closing !== null) this.closing.closeResult = message.result; return;
       case 'settled':
         if (this.life.step('settled')) this.stop('closed', 'settled');
@@ -232,6 +238,7 @@ export class AppInstance {
     this.channel.terminate();
     this.release();
     this.setState(state);
+    this.stopping?.end({ kind: 'crashed' });
     this.closing?.end(ending);
   }
 

@@ -10,8 +10,6 @@
 .desk-slide[data-kind='ground'][data-near='true'], .desk-slide[data-near='true'] > .desk-window { pointer-events: auto; }
 .desk-slide[data-held='true'] { z-index: 60; }
 [data-pulling='true'] .desk-slide { visibility: visible; transition: none; }
-.desk-plate { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 8px; max-width: calc(100% - 24px); margin: 0; padding: 4px 10px; border-radius: 9px; background: hsl(var(--card)); color: hsl(var(--foreground)); font-size: 12.5px; pointer-events: none; }
-.desk-plate span { color: hsl(var(--muted-foreground)); }
 
 .desk-snap-hint { transition: opacity 140ms var(--go); }
 .desk-snap-hint[data-filling='true'] { opacity: 0.3; }

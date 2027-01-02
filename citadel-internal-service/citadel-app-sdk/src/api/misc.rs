@@ -36,6 +36,9 @@ wrappers! {
         fn delete(path: &str) -> () = FilesDelete { path: path.into() }, |r| r;
         /// A file the member opened, over the version `base` (`files.opened`).
         fn save_opened(file: u32, base: &str, bytes: Vec<u8>) -> OpenedFileSaved = OpenedFileSave { file, base: base.into(), bytes: Bytes(bytes) }, |r| r;
+        /// A file that is nowhere yet: the page asks the person for its name, `name` unless they
+        /// say otherwise. From then on it is the app's opened file (`files.opened`).
+        fn save_new(name: &str, extension: &str, bytes: Vec<u8>) -> NewFileSaved = NewFileSave { name: name.into(), extension: extension.into(), bytes: Bytes(bytes) }, |r| r;
     }
     chat {
         fn recent(limit: u32) -> Vec<ChatMessage> = ChatRecent { limit }, |m: ChatMessages| m.messages;

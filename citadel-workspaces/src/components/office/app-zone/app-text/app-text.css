@@ -10,8 +10,9 @@
 .app-text-body textarea::selection { background: hsl(var(--primary) / 0.5); }
 
 .app-text-foot { display: flex; align-items: center; gap: 12px; flex: none; height: 32px; padding: 0 8px 0 16px; border-top: 1px solid hsl(var(--border)); font-size: 12px; line-height: 16px; color: hsl(var(--muted-foreground)); white-space: nowrap; }
-.app-text-state { display: inline-flex; align-items: center; gap: 6px; }
+.app-text-state { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .app-text-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: hsl(var(--success)); transition: background 140ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+[data-saved='new'] > .app-text-dot { background: transparent; box-shadow: inset 0 0 0 2px hsl(var(--muted-foreground)); }
 [data-saved='saving'] > .app-text-dot { background: hsl(var(--warning)); }
 [data-saved='unsaved'] > .app-text-dot { background: hsl(var(--destructive-emphasis)); }
 .app-text-count { margin-left: auto; font-variant-numeric: tabular-nums; }

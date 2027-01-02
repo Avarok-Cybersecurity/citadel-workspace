@@ -109,6 +109,48 @@ fn an_export_with_the_wrong_signature_is_refused() {
 }
 
 #[test]
+fn a_stop_export_with_arguments_is_refused() {
+    let mut p = Parts::valid().without_export(INIT);
+    p.exports
+        .push(r#"(func (export "app_init") (param i32 i32))"#.into());
+    assert_eq!(
+        judge(&p).reasons(),
+        [Rejection::WrongExportSignature {
+            name: "app_init".into()
+        }]
+    );
+    let mut f = Parts::valid().without_export(FRAME);
+    f.exports
+        .push(r#"(func (export "app_stop") (param i32))"#.into());
+    assert_eq!(
+        judge(&f).reasons(),
+        [Rejection::WrongExportSignature {
+            name: "app_stop".into()
+        }]
+    );
+    // app_close answers a CloseResult: one that answers nothing cannot say it ran.
+    let mut c = Parts::valid().without_export(CLOSE);
+    c.exports
+        .push(r#"(func (export "app_close") (param i32))"#.into());
+    assert_eq!(
+        judge(&c).reasons(),
+        [Rejection::WrongExportSignature {
+            name: "app_close".into()
+        }]
+    );
+    let mut g = Parts::valid().without_export(EVENT);
+    g.exports
+        .push(r#"(global (export "app_event") i32 (i32.const 0))"#.into());
+    assert_eq!(
+        judge(&g).reasons(),
+        [Rejection::WrongExportSignature {
+            name: "app_event".into()
+        }]
+    );
+    assert_accepted(&Parts::valid());
+}
+
+#[test]
 fn a_start_function_is_refused() {
     let mut p = Parts::valid();
     p.extra = "(func $s) (start $s)".into();

@@ -4,10 +4,12 @@
 pub mod canvas;
 pub mod conversation;
 pub mod log;
+pub mod menus;
 pub mod misc;
 pub mod net;
 pub mod nodes;
 pub mod storage;
+pub mod suspension;
 pub mod system;
 pub mod text;
 pub mod ui;

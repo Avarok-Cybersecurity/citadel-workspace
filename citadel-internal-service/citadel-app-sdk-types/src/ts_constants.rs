@@ -70,6 +70,7 @@ pub fn render() -> String {
         ("EXPORT_EVENT", abi::EXPORT_EVENT),
         ("EXPORT_FRAME", abi::EXPORT_FRAME),
         ("EXPORT_CLOSE", abi::EXPORT_CLOSE),
+        ("EXPORT_STOP", abi::EXPORT_STOP),
         ("REFUSED_CLOSING", abi::REFUSED_CLOSING),
         ("REFUSED_CLOSED", abi::REFUSED_CLOSED),
         ("REFUSED_UNKNOWN_OP", abi::REFUSED_UNKNOWN_OP),

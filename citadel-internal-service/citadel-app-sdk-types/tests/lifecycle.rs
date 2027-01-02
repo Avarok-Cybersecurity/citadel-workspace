@@ -93,11 +93,11 @@ fn a_closing_app_may_persist_and_log_and_a_closed_one_nothing() {
 #[test]
 fn close_reasons_are_stable_codes_and_close_results_too() {
     let codes: Vec<i32> = CloseReason::ALL.iter().map(|r| r.code()).collect();
-    assert_eq!(codes, [0, 1, 2, 3, 4, 5]);
+    assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6]);
     for r in CloseReason::ALL {
         assert_eq!(CloseReason::from_code(r.code()), Some(r));
     }
-    assert_eq!(CloseReason::from_code(6), None);
+    assert_eq!(CloseReason::from_code(7), None);
     assert_eq!(CloseReason::from_code(-1), None);
     let results: Vec<i32> = CloseResult::ALL.iter().map(|r| r.code()).collect();
     assert_eq!(results, [0, 1, 2]);

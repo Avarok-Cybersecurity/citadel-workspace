@@ -1,5 +1,6 @@
 /** What an app instance is launched with (instance.ts `launchAppInstance`). */
 import type { AppContext } from '../sdk/generated/AppContext';
+import type { StartedFrom } from '../sdk/generated/StartedFrom';
 import type { Capability } from './capabilities';
 import type { DispatchClock } from './dispatch';
 import type { InstanceSlots } from './instance-slots';
@@ -13,7 +14,7 @@ export interface LaunchOptions {
   readonly module: WebAssembly.Module;
   readonly granted: ReadonlySet<Capability>;
   readonly memory: { readonly initialPages: number; readonly maxPages: number };
-  readonly context: AppContext;
+  readonly context: AppContext & StartedFrom;
   /** The install's `limits.close_grace_ms` (the manifest's, validated against MAX_CLOSE_GRACE_MS). */
   readonly closeGraceMs: number;
   /** The page the app is mounted in: what its internal links resolve against. */
