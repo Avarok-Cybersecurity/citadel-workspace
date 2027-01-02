@@ -49,12 +49,14 @@ describe('a copy of it', () => {
   const text = (b: Uint8Array): string => new TextDecoder().decode(b);
   it('is the person’s text, without what the app put behind it', () => {
     const copy: ReturnType<typeof copyOf> = copyOf(entry({ title: 'a/b', kept: { version: 2, bytes: new TextEncoder().encode('milk\0r7') } }));
-    expect([copy.name, text(copy.bytes)]).toEqual(['a-b.txt', 'milk']);
-    expect(copyOf(entry({ kept: { version: 1, bytes: new Uint8Array([0xff, 0xfe]) } })).name).toBe('Untitled.bin');
+    expect([copy?.name, copy === null ? null : text(copy.bytes)]).toEqual(['a-b.txt', 'milk']);
+    expect(copyOf(entry({ kept: { version: 1, bytes: new Uint8Array([0xff, 0xfe]) } }))?.name).toBe('Untitled.bin');
+    expect(copyOf(entry({ kept: null }))).toBeNull();
   });
 });
 
 it('reads back only what it wrote', () => {
   expect(readEntry(entry())).not.toBeNull();
-  for (const bad of [null, 3, { ...entry(), place: null }, { ...entry(), trouble: 'odd' }, { ...entry(), at: NaN }, { ...entry(), kept: { version: 1, bytes: 'x' } }]) expect(readEntry(bad)).toBeNull();
+  expect(readEntry({ ...entry(), kept: null })).toMatchObject({ kept: null });
+  for (const bad of [null, 3, { ...entry(), kept: undefined }, { ...entry(), place: null }, { ...entry(), trouble: 'odd' }, { ...entry(), at: NaN }, { ...entry(), kept: { version: 1, bytes: 'x' } }]) expect(readEntry(bad)).toBeNull();
 });

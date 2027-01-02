@@ -7,7 +7,7 @@ import { Browser, windowAt } from './suspended-rig';
 const ME: bigint = 7n;
 const NOTE: AppOf = { appId: 'net.note', appName: 'Notepad', appVersion: '1' };
 const kept = (text: string): { version: number; bytes: Uint8Array } => ({ version: 1, bytes: new TextEncoder().encode(text) });
-const words = (h: HeldEntry): string | null => (h.found === null ? null : new TextDecoder().decode(h.found.kept.bytes));
+const words = (h: HeldEntry): string | null => (h.found === null ? null : new TextDecoder().decode(h.found.kept?.bytes));
 const left = async (apps: SuspendedApps, id: number, text: string): Promise<HeldEntry> => {
   const h: HeldEntry = await apps.claim(NOTE, () => windowAt(id));
   await h.keep(kept(text), '1 line not saved', null);

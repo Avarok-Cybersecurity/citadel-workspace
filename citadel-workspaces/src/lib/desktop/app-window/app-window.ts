@@ -21,8 +21,10 @@ export interface WindowFace {
   readonly asking: NewFile | null;
   /** The file the running app made; the window was opened on none. */
   readonly made: SavedFile | null;
+  /** Whether what runs in it can be suspended: it is asked before it is stopped. */
+  readonly suspends: boolean;
 }
-const BLANK: WindowFace = { title: null, menus: [], asking: null, made: null };
+const BLANK: WindowFace = { title: null, menus: [], asking: null, made: null, suspends: false };
 
 /** What the desktop does for a window. */
 export interface WindowDoor {
@@ -43,6 +45,8 @@ export class AppWindow {
   private chosen: ((menu: string, row: string) => void) | null = null;
   private answer: ((file: SavedFile | null) => void) | null = null;
   private hands: TextHands | null = null;
+  /** The person closed it to come back to it: it is kept whether or not anything was unsaved. */
+  private aside: boolean = false;
 
   /** `at` is where it stands, set by the desktop each time it is drawn and kept once it is gone. */
   constructor(readonly door: WindowDoor, public at: InWindow) {}
@@ -52,10 +56,14 @@ export class AppWindow {
   /** Called what the app calls it now, which may not be drawn yet. */
   readonly where = (): InWindow => (this.at.file === null && this.now.title !== null ? { ...this.at, title: this.now.title } : this.at);
   readonly close = (): void => this.door.close(this.at.place);
+  readonly suspend = (): void => { if (!this.now.suspends) return; this.aside = true; this.close(); };
+  get isAside(): boolean { return this.aside; }
 
   /** What runs in it takes what is chosen in its menus, until `leave`. */
   enter(chosen: (menu: string, row: string) => void): void { this.chosen = chosen; }
   show(title: string | null, menus: readonly BarMenu[]): void { this.tell({ title, menus }); }
+  /** What runs in it can be asked what it leaves. */
+  canSuspend(): void { this.tell({ suspends: true }); }
   /** What ran in it is gone, and what it said with it. */
   leave(): void {
     this.chosen = null;
@@ -101,11 +109,15 @@ export class AppWindows {
   private readonly listeners: Set<() => void> = new Set();
   private told: number = 0;
 
-  constructor(private readonly door: WindowDoor) {}
+  private readonly since: Map<string, number> = new Map();
+
+  constructor(private readonly door: WindowDoor, private readonly nowMs: () => number) {}
 
   readonly snapshot = (): number => this.told;
   readonly subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return (): void => { this.listeners.delete(listener); }; };
   get(key: string): AppWindow | null { return this.all.get(key) ?? null; }
+  /** When the window under `key` was first drawn here, in wall-clock ms; null before. */
+  openedAt(key: string): number | null { return this.since.get(key) ?? null; }
   /** The window drawn under `key`, standing at `at` now. */
   of(key: string, at: InWindow): AppWindow {
     const known: AppWindow | undefined = this.all.get(key);
@@ -113,6 +125,7 @@ export class AppWindows {
     const made: AppWindow = new AppWindow(this.door, at);
     made.subscribe((): void => { this.told += 1; for (const listener of [...this.listeners]) listener(); });
     this.all.set(key, made);
+    this.since.set(key, this.nowMs());
     return made;
   }
 }

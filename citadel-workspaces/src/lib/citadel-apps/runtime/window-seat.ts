@@ -73,7 +73,9 @@ export class WindowSeat {
     const held: HeldEntry | null = await this.window.door.suspended?.claim({ appId: this.app.id, appName: this.app.name, appVersion: version }, this.window.where) ?? null;
     if (this.over) { held?.release(); return { kind: 'start', suspension: null }; }
     this.held = held;
+    if (held !== null && this.stops) this.window.canSuspend();
     if (held?.found == null) return { kind: 'start', suspension: null };
+    if (held.found.kept === null) { await held.clear(); return { kind: 'start', suspension: null }; }
     if (!this.stops) { await this.cannotRead(); return { kind: 'unreadable' }; }
     return { kind: 'start', suspension: { kept: { version: held.found.kept.version, bytes: held.found.kept.bytes }, app_version: held.found.appVersion } };
   }
@@ -126,7 +128,7 @@ export class WindowSeat {
   private async settle(held: HeldEntry, read: StopRead, reason: CloseReason): Promise<CloseReason> {
     switch (read.kind) {
       case 'absent': case 'not-running': return reason;
-      case 'clean': await held.clear(); return reason;
+      case 'clean': if (this.window.isAside) { await held.keep(null, '', null); return 'suspended'; } await held.clear(); return reason;
       case 'late': await this.lost(held, 'late', 'did not answer in time'); return 'suspended';
       case 'crashed': await this.lost(held, 'crashed', 'stopped by itself'); return 'suspended';
       case 'left':

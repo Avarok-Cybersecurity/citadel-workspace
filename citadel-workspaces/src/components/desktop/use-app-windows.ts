@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Mutabl
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import { AppWindows, type AppWindow, type WindowDoor, type WindowFace } from '@/lib/desktop/app-window/app-window';
 import { frameKey } from '@/lib/desktop/desks';
-import { boxesOn, cardOf, copyOf, NOTHING_SUSPENDED, placeKey, type Card, type InstalledNow, type Place, type Suspended, type SuspendedEntry } from '@/lib/desktop/suspended/suspended';
+import { boxesIn, boxesOn, cardOf, copyOf, NOTHING_SUSPENDED, placeKey, type Card, type InstalledNow, type Place, type Suspended, type SuspendedEntry } from '@/lib/desktop/suspended/suspended';
 import type { SuspendedApps } from '@/lib/desktop/suspended/suspended-apps';
 import type { StripDesk } from '@/lib/desktop/strip';
 import type { DeskWindow, WindowApp } from '@/lib/desktop/window-types';
@@ -38,6 +38,10 @@ export interface AppWindowsLive {
   readonly of: (win: DeskWindow, desk: string) => AppWindow;
   readonly entryOf: (win: DeskWindow, desk: string) => DeskEntry;
   readonly suspended: SuspendedShell;
+  /** The boxes of every desktop whose windows are known. */
+  readonly everywhere: () => readonly SuspendedBox[];
+  /** When a window was first drawn on this page, in wall-clock ms; null before. */
+  readonly openedAt: (win: DeskWindow, desk: string) => number | null;
 }
 interface Asked {
   readonly ports: DeskPorts;
@@ -69,7 +73,7 @@ export function useAppWindows(asked: Asked): AppWindowsLive {
       },
       say: (text: string): void => now.current.notice.say(text, null),
     };
-    return new AppWindows(door);
+    return new AppWindows(door, (): number => now.current.ports.clock.now());
   }, [apps]);
   useSyncExternalStore(windows.subscribe, windows.snapshot);
   const suspended: Suspended = useSyncExternalStore<Suspended>(apps?.subscribe ?? NEVER, apps?.snapshot ?? NOTHING);
@@ -103,11 +107,12 @@ export function useAppWindows(asked: Asked): AppWindowsLive {
     const all: readonly AppInstall[] | null = installsOn(standing.includes(entry.place.desk) ? entry.place.desk : current);
     return all === null ? null : { versions: all.filter((i: AppInstall): boolean => i.app_id === entry.appId).map((i: AppInstall): string => i.version) };
   };
-  const boxes: readonly SuspendedBox[] = live.loaded ? boxesOn(suspended, { current, desks: standing, open }).map((entry: SuspendedEntry): SuspendedBox => (
-    { entry, app: { ...entryFor({ kind: 'app', appId: entry.appId }), name: entry.title }, card: cardOf(entry, installed(entry)) }
-  )) : [];
+  const boxOf = (entry: SuspendedEntry): SuspendedBox => ({ entry, app: { ...entryFor({ kind: 'app', appId: entry.appId }), name: entry.title }, card: cardOf(entry, installed(entry)) });
+  const boxes: readonly SuspendedBox[] = live.loaded ? boxesOn(suspended, { current, desks: standing, open }).map(boxOf) : [];
   return {
     of, entryOf,
+    everywhere: (): readonly SuspendedBox[] => (live.loaded ? boxesIn(suspended, { desks: standing, open }, [...desks.on.keys()]).map(boxOf) : []),
+    openedAt: (win: DeskWindow, desk: string): number | null => windows.openedAt(frameKey(desks, { desk, id: win.id })),
     suspended: {
       boxes, back,
       resume: (entry: SuspendedEntry): void => {
@@ -118,7 +123,7 @@ export function useAppWindows(asked: Asked): AppWindowsLive {
         setBack(id);
       },
       drop: (entry: SuspendedEntry): void => report(apps?.drop(entry)),
-      save: (entry: SuspendedEntry): void => { const copy: ReturnType<typeof copyOf> = copyOf(entry); ports.download(copy.name, copy.bytes); },
+      save: (entry: SuspendedEntry): void => { const copy: ReturnType<typeof copyOf> = copyOf(entry); if (copy !== null) ports.download(copy.name, copy.bytes); },
       install: (entry: SuspendedEntry): void => ports.openAppStore({ kind: 'link', link: { appId: entry.appId, nodeId: null, version: null, server: null } }),
     },
   };

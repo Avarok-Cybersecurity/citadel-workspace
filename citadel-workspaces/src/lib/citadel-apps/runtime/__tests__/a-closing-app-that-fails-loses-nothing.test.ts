@@ -28,7 +28,7 @@ async function seated(checkpoint: string | null): Promise<WindowSeat> {
   if (checkpoint !== null) expect(await seat.ui.KeepState({ kept: { version: 1, bytes: bytes(checkpoint) } })).toEqual({ ok: null });
   return seat;
 }
-const left = (): [string, string | null][] => apps.snapshot().entries.map((e): [string, string | null] => [new TextDecoder().decode(e.kept.bytes), e.trouble]);
+const left = (): [string, string | null][] => apps.snapshot().entries.map((e): [string, string | null] => [new TextDecoder().decode(e.kept?.bytes), e.trouble]);
 const ends = async (seat: WindowSeat, read: StopRead): Promise<CloseReason> => seat.stop(answering(read), 'unmount');
 
 describe('an app that is closed', () => {
@@ -62,6 +62,33 @@ describe('an app that is closed', () => {
     expect(await ends(seat, { kind: 'clean' })).toBe('unmount');
     expect(left()).toEqual([]);
     expect(await seat.stop(null, 'unmount')).toBe('unmount');
+  });
+});
+
+describe('an app that is suspended', () => {
+  it('with nothing unsaved is there to come back to, and starts from its beginning', async () => {
+    const seat: WindowSeat = await seated(null);
+    expect(seat.window.snapshot().suspends).toBe(true);
+    seat.window.suspend();
+    expect(await ends(seat, { kind: 'clean' })).toBe('suspended');
+    seat.end();
+    expect(apps.snapshot().entries.map((e) => [e.title, e.kept])).toEqual([['Untitled', null]]);
+    const again: WindowSeat = new WindowSeat(new AppWindow(seat.window.door, windowAt(1)), { id: 'a', name: 'Notepad' }, { nowMs: (): number => 0, report: (): void => undefined });
+    expect(await again.take('1', MODULE)).toEqual({ kind: 'start', suspension: null });
+    expect(left()).toEqual([]);
+  });
+  it('with something unsaved keeps that, as any closed one does', async () => {
+    const seat: WindowSeat = await seated(null);
+    seat.window.suspend();
+    await ends(seat, { kind: 'left', failed: null, tooltip: '', kept: { version: 1, bytes: bytes('now') } });
+    expect(left()).toEqual([['now', null]]);
+  });
+  it('is not offered where the app is not asked before it stops', async () => {
+    let closed: number = 0;
+    const window: AppWindow = new AppWindow({ suspended: apps, close: (): void => { closed += 1; }, another: (): void => undefined, say: (): void => undefined }, windowAt(2));
+    await new WindowSeat(window, { id: 'b', name: 'Plain' }, { nowMs: (): number => 0, report: (): void => undefined }).take('1', new WebAssembly.Module(new Uint8Array(buildModule(appModuleSpec({})))));
+    window.suspend();
+    expect([window.snapshot().suspends, closed]).toEqual([false, 0]);
   });
 });
 

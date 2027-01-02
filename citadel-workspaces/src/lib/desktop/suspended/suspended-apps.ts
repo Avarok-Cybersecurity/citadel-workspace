@@ -34,7 +34,7 @@ export interface HeldEntry {
   /** What it starts from; null for a fresh start. */
   readonly found: SuspendedEntry | null;
   /** Keeps `kept` in place of what was kept before. Settles once it is written. */
-  readonly keep: (kept: KeptState, tooltip: string, trouble: Trouble | null) => Promise<void>;
+  readonly keep: (kept: KeptState | null, tooltip: string, trouble: Trouble | null) => Promise<void>;
   /** Says what went wrong, of what was kept last; false when nothing was. */
   readonly trouble: (what: Trouble | null) => Promise<boolean>;
   /** The instance stopped with nothing left to keep. */
@@ -110,10 +110,10 @@ export class SuspendedApps {
     this.tell({ here: this.hereNow(), running: new Set([...this.now.running, id]) });
     return {
       id, found,
-      keep: (kept: KeptState, tooltip: string, trouble: Trouble | null): Promise<void> => this.inTurn(async (): Promise<void> => {
+      keep: (kept: KeptState | null, tooltip: string, trouble: Trouble | null): Promise<void> => this.inTurn(async (): Promise<void> => {
         const { place, title, rect, mode, file }: InWindow = where();
         // Its own copy: the app's bytes may be another realm's, which cbor does not know as bytes.
-        await this.write({ id, ...of, place, title, rect, mode, file, kept: { version: kept.version, bytes: Uint8Array.from(kept.bytes) }, tooltip, trouble, at: this.deps.now() });
+        await this.write({ id, ...of, place, title, rect, mode, file, kept: kept === null ? null : { version: kept.version, bytes: Uint8Array.from(kept.bytes) }, tooltip, trouble, at: this.deps.now() });
       }),
       trouble: async (what: Trouble | null): Promise<boolean> => {
         await this.turn;
