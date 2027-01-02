@@ -65,7 +65,7 @@ function desktop(cid: bigint, { share = 'read' as ShareMode, place = 'room' as s
   const ports: DeskPorts = {
     ...PAGE_DESK_PORTS,
     // No call and no VPN: the page's own readings need the app round them.
-    useCall: (): null => null, useVpn: (): null => null,
+    useCall: (): null => null, useVpn: (): null => null, useSeeing: (): readonly [] => [],
     clock: { ...PAGE_DESK_PORTS.clock, now: clock.now, after: clock.after },
     store: deskStore({ records: { keyOf: (): string => 'k', barKeyOf: (): string => 'k#start-bar', keys: (): Promise<string[]> => Promise.resolve(['k']), get: (): Promise<unknown> => Promise.resolve(kept), put: (_k: string, v: unknown): Promise<void> => { kept = v; return none(); } }, locks: { run: <T,>(_n: string, work: () => Promise<T>): Promise<T> => work() }, now: (): number => 3, report: (e: unknown): void => { throw e; } }),
     recentFiles: { ...PAGE_DESK_PORTS.recentFiles, list: (): Promise<[]> => Promise.resolve([]), subscribe: () => (): void => undefined },

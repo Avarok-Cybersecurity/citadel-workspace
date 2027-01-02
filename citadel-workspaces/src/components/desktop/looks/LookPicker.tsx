@@ -65,6 +65,7 @@ export function LookPicker({ open, onOpenChange, chosen, themes, onChoose, bar, 
           <div className="-mx-[2px] flex min-h-0 flex-col gap-[16px] overflow-y-auto px-[2px]">
             <StyleGroup name="Look" about="Surfaces, shapes and colours." choices={lookChoices} inUse={inUse.id} testid="desk-style" onChoose={(id: string): void => onChoose({ id, plain: chosen.plain })} />
             <StyleGroup name="Start bar" about="What stands at the foot of the desktop, and how it behaves." choices={barChoices} inUse={bar} testid="desk-bar" onChoose={(id: string): void => { if (isBarId(id)) onBar(id); }} />
+            {BUILT_IN_BARS[bar].note !== null && <p className="text-[12.5px] text-muted-foreground" data-testid="desk-bar-note">{BUILT_IN_BARS[bar].note}</p>}
           </div>
         )}
         {current !== null && current.tokens.glass < 100 && (

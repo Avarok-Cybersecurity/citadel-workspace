@@ -88,7 +88,7 @@ function laid(run: TaskRun, { names, stacked }: Shape, fit: BarFit, namedWidth: 
   const items: LaidItem[] = !stacked ? run.windows.map(one) : byApp(run.windows).map((stack: AppStack): LaidItem => {
     if (stack.windows.length === 1) return one(stack.windows[0]);
     const isNamed: boolean = named(stack.front !== null);
-    return { kind: 'stack', stack, named: isNamed, width: width(isNamed) + fit.count + fit.stackStep * (stack.windows.length - 1) };
+    return { kind: 'stack', stack, named: isNamed, width: width(isNamed) + fit.count + fit.stackStep * (Math.min(stack.windows.length, fit.stackMost) - 1) };
   });
   return { task: run.task, nameWidth: taskNameWidth(run.task, fit), items };
 }
@@ -137,7 +137,8 @@ export function barLayout(input: FitInput): BarLayout {
     const least: BarLayout = at(fit.namedLeast);
     const named: number = least.runs.reduce((n: number, run: LaidRun): number => n + run.items.filter((item: LaidItem): boolean => item.named).length, 0);
     // What is left over widens the named boxes, all alike, as far as the longest name among them needs and no further than the bar's most.
-    const needed: number = Math.max(fit.namedLeast, Math.min(fit.named, Math.ceil(lettersMost(least.runs) * fit.letter + fit.plate + NAME_PAD)));
+    const letters: number = Math.ceil(lettersMost(least.runs) * fit.letter) + NAME_PAD;
+    const needed: number = Math.max(fit.namedLeast, Math.min(fit.named, fit.nameAt === 'beside' ? letters + fit.plate : Math.max(letters, fit.plate)));
     return named === 0 || least.widthPx >= room ? least : at(Math.min(needed, fit.namedLeast + Math.floor((room - least.widthPx) / named)));
   };
   for (const shape of shapes) {

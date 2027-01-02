@@ -1,0 +1,53 @@
+/*
+ * Shelf (Shelf.tsx): a tall bar of the look's glass across the foot. A window is a small picture
+ * of itself (or its app's icon on a card) with its name under it; a ring says it is in front, a
+ * picture lying flat that it is put away. Colours are the look's tokens; sizes are its
+ * description's (lib/desktop/bars/builtin/shelf.ts).
+ */
+.sb[data-bar='shelf'] { --sb-light-at: 1px; position: absolute; z-index: 40; left: 0; right: 0; bottom: 0; height: 66px; padding: 0 10px; background: var(--sb-glass); -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6); box-shadow: 0 -12px 30px -18px var(--sb-shade); }
+.sb[data-bar='shelf'] [data-zone='launch'] { gap: 8px; }
+.sb[data-bar='shelf'] [data-zone='windows'] { gap: 2px; margin-left: 12px; align-self: stretch; }
+.sb[data-bar='shelf'] [data-zone='system'] { gap: 6px; margin-left: auto; }
+.sb[data-bar='shelf'] .desk-brand { width: 36px; height: 36px; }
+.sb[data-bar='shelf'] .sb-wins, .sb[data-bar='shelf'] .sb-run { align-self: stretch; }
+
+/* a window: its picture above, its name under it */
+.sb[data-bar='shelf'] .sb-win { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 38px 15px; align-content: start; column-gap: 0; row-gap: 2px; height: 66px; padding: 7px 3px 0; border-radius: 8px; font-size: 11px; line-height: 15px; }
+.sb[data-bar='shelf'] .sb-win, .sb[data-bar='shelf'] .sb-win:hover:not(:disabled), .sb[data-bar='shelf'] .sb-win[data-standing='front'], .sb[data-bar='shelf'] .sb-win[data-state='open'] { background: none; }
+.sb[data-bar='shelf'] .sb-win[data-named='true'] { padding: 7px 3px 0; }
+/* a fan is wider by what each picture behind the first shows of itself (the description's stackStep) */
+.sb[data-bar='shelf'] .sb-win[data-many='true'] { --fan: 14px; width: calc(var(--sb-plate) + var(--fan)); }
+.sb[data-bar='shelf'] .sb-win[data-many='true']:has([data-fan='3']) { --fan: 28px; }
+.sb[data-bar='shelf'] .sb-win[data-many='true'][data-named='true'] { width: calc(var(--sb-named) + var(--fan)); }
+.sb[data-bar='shelf'] .sb-win-name { grid-row: 2; max-width: 100%; color: var(--sb-quiet); font-weight: 600; text-align: center; }
+.sb[data-bar='shelf'] .sb-win[data-standing='front'] .sb-win-name, .sb[data-bar='shelf'] .sb-win[data-state='open'] .sb-win-name { color: var(--sb-ink); font-weight: 750; }
+.sb[data-bar='shelf'] .sb-count { grid-row: 2; min-width: 0; height: 15px; margin: 0; padding: 0 0 0 4px; background: none; color: var(--sb-quiet); font-size: 11px; line-height: 15px; }
+.sb[data-bar='shelf'] .sb-count[data-more='true'] { grid-row: 1 / 3; align-self: center; color: var(--sb-ink); font-size: 12.5px; }
+.sb[data-bar='shelf'] .sb-dot { z-index: 5; left: auto; right: calc(50% - 38px); top: 0; }
+
+.sb-pics { position: relative; grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: center; display: flex; height: 34px; }
+.sb-pic { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 62px; height: 34px; overflow: hidden; border-radius: 5px; background: hsl(var(--card)); box-shadow: 0 0 0 1px var(--sb-quiet); transform-origin: 50% 100%; }
+.sb-pic > canvas { width: 100%; height: 100%; object-fit: cover; object-position: 0 0; }
+.sb-pics:not([data-fan='1']) > .sb-pic { width: 46px; height: 30px; align-self: flex-end; }
+/* a fan: the first is the nearest, and lies over the ones behind it */
+.sb-pics > .sb-pic + .sb-pic { margin-left: -32px; }
+.sb-pics > .sb-pic:nth-child(1) { z-index: 3; }
+.sb-pics > .sb-pic:nth-child(2) { z-index: 2; }
+.sb-pic-plate { z-index: 4; }
+.sb-pic-plate { position: absolute; left: -7px; top: -6px; border-radius: calc(var(--desk-plate-radius) * 0.5); box-shadow: 0 0 0 2px var(--sb-flat); }
+.sb-win[data-standing='front'] .sb-pic:first-child, .sb-win[data-state='open'] .sb-pic:first-child { box-shadow: 0 0 0 2px var(--sb-flat), 0 0 0 4px var(--sb-light); }
+.sb-win[data-standing='asking'] .sb-pic:first-child { box-shadow: 0 0 0 2px var(--sb-flat), 0 0 0 4px var(--sb-go); }
+.sb-win[data-standing='minimised'] .sb-pic { transform: perspective(90px) rotateX(38deg) scaleY(0.8); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sb-pic { transition: transform 200ms var(--sb-ease); }
+  .sb-win:hover:not([data-standing='minimised']) .sb-pics { transform: translateY(-3px); }
+  .sb-pics { transition: transform 200ms var(--sb-ease); }
+}
+
+/* Where glass cannot be had (no blur, or asked for less of it) the bar is the look's flat surface. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .sb[data-bar='shelf'] { background: var(--sb-flat); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .sb[data-bar='shelf'] { background: var(--sb-flat); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.desk[data-plain] .sb[data-bar='shelf'], :root.lite-motion .sb[data-bar='shelf'] { background: var(--sb-flat); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+.sb[data-bar='shelf'][data-phone='true'] { --sb-light-at: -8px; position: relative; height: auto; }
+@media (forced-colors: active) { .sb[data-bar='shelf'] { border-top: 1px solid CanvasText; } .sb-pic { border: 1px solid CanvasText; } }

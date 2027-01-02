@@ -4,8 +4,9 @@
  * the whole width. A call is the notch's own green light, travelling along its upper edge.
  */
 import { Zones } from '../parts/Zones';
+import { PlateFace } from '../parts/window-face';
 import type { StartBarProps } from '../start-bar';
 
 export function Sill(props: StartBarProps): JSX.Element {
-  return <Zones {...props} plate={26} desksWith="system" menuAt="center" />;
+  return <Zones {...props} plate={26} face={PlateFace} desksWith="system" menuAt="center" />;
 }

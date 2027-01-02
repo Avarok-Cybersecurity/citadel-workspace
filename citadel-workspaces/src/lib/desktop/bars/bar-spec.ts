@@ -7,7 +7,7 @@
  * and the bar's stylesheet (through `fitVars`) read the same numbers, so what was computed is
  * what is drawn.
  */
-export const BAR_IDS = ['baseline', 'sill', 'islands', 'filament'] as const;
+export const BAR_IDS = ['baseline', 'sill', 'islands', 'filament', 'shelf'] as const;
 export type BarId = (typeof BAR_IDS)[number];
 /** The bar a person who has not chosen gets. */
 export const FIRST_BAR: BarId = 'baseline';
@@ -34,10 +34,13 @@ export interface BarFit {
   readonly plate: number;
   /** What the count of an app's windows adds to its box. */
   readonly count: number;
-  /** What each further window adds to its app's box, where they stand as a stack and not as a number. */
+  /** What each further window adds to its app's box, where they stand as a stack and not as a number, and how many of them at most are drawn so (1: none but the first). */
   readonly stackStep: number;
+  readonly stackMost: number;
   /** Between two windows' boxes. */
   readonly between: number;
+  /** Where a window's name stands: beside its plate, or under it (then the box is as wide as the wider of the two). */
+  readonly nameAt: 'beside' | 'under';
   /** The levels this bar may show, the fullest first. */
   readonly names: readonly NameLevel[];
   /** The desktop's width from which the bar opens out: below it only its tightest names stand and the search is a glyph, whatever room there is. Infinity: it never does. */
@@ -77,6 +80,8 @@ export interface BarSpec {
   readonly name: string;
   /** One line under the name, where a person chooses. */
   readonly about: string;
+  /** What a person should know of it while it is the one in use, said where it is chosen; null where there is nothing to say. */
+  readonly note: string | null;
   readonly fit: BarFit;
   readonly room: BarRoom;
   readonly sketch: BarSketch;

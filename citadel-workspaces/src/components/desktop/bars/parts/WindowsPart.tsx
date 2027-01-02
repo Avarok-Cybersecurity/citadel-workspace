@@ -9,14 +9,14 @@ import { shownName, type LaidItem, type LaidRun } from '@/lib/desktop/bars/bar-f
 import { stackWords, type BarWindow } from '@/lib/desktop/bars/bar-state';
 import type { DeskWindow } from '@/lib/desktop/window-types';
 import { LAUNCHER_ENTRY, type DeskEntry } from '../../desk-entries';
-import { DeskGlyph } from '../../DeskGlyph';
 import type { DeskChromeProps } from '../../looks/desk-look';
 import { WindowBox } from './WindowBox';
 import { WindowList } from './WindowList';
+import type { WindowFace } from './window-face';
 
 const runName = (run: LaidRun, tasked: boolean): string => (run.task !== null ? `Task: ${run.task.name}` : tasked ? 'Open windows in no task' : 'Open windows');
 
-export function WindowsPart({ shell, model, plate }: { shell: DeskChromeProps; model: BarModel; plate: number }): JSX.Element {
+export function WindowsPart({ shell, model, plate, face: Face }: { shell: DeskChromeProps; model: BarModel; plate: number; face: WindowFace }): JSX.Element {
   const { state, entryOf, dispatch, org } = shell;
   const { layout } = model;
   // A window the model names is one of the desktop's: the launcher's entry stands in only for the frame in which one has just gone.
@@ -29,10 +29,10 @@ export function WindowsPart({ shell, model, plate }: { shell: DeskChromeProps; m
         <div key={run.task?.id ?? 'none'} className="sb-run" role="group" aria-label={runName(run, tasked)} data-testid="desk-group">
           {run.task !== null && <span className="sb-run-name" aria-hidden="true" title={run.task.name} style={{ width: `${run.nameWidth}px` }}>{run.task.name}</span>}
           {run.items.map((item: LaidItem): JSX.Element => (item.kind === 'window'
-            ? <WindowBox key={item.window.id} window={item.window} entry={entry(item.window.id)} named={item.named} off={org.open} plate={plate} onPress={press} />
+            ? <WindowBox key={item.window.id} window={item.window} entry={entry(item.window.id)} named={item.named} off={org.open} plate={plate} face={Face} onPress={press} />
             : (
               <WindowList key={item.stack.app} windows={item.stack.windows} entryOf={entry} words={stackWords(item.stack)} tip={`${item.stack.appName} · ${item.stack.windows.length} windows`} standing={item.stack.standing} named={item.named} off={org.open} testid={`desk-stack-${item.stack.windows[0].id}`} onPress={press}>
-                <DeskGlyph entry={entry(item.stack.windows[0].id)} size={plate} />
+                <Face ids={item.stack.windows.map((w: BarWindow): number => w.id)} entry={entry(item.stack.windows[0].id)} plate={plate} />
                 {item.named && <span className="sb-win-name">{shownName(item)}</span>}
                 <b className="sb-count" aria-hidden="true">{item.stack.windows.length}</b>
               </WindowList>

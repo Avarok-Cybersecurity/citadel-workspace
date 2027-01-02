@@ -10,6 +10,7 @@ import { barModel, type BarModel } from '@/lib/desktop/bars/bar-model';
 import type { BarSpec } from '@/lib/desktop/bars/bar-spec';
 import type { WindowIn } from '@/lib/desktop/bars/bar-state';
 import { withoutFile } from '@/lib/desktop/desk-cards';
+import { seenByOthers } from '@/lib/desktop/seen-by-others';
 import { mostBoxes } from '@/lib/desktop/suspended/suspended';
 import { frontWindow } from '@/lib/desktop/window-reducer';
 import { appKey, type DeskWindow } from '@/lib/desktop/window-types';
@@ -33,6 +34,7 @@ export function useBarModel(shell: DeskChromeProps, spec: BarSpec, phone: boolea
   const ports: ReturnType<typeof useDeskPorts> = useDeskPorts();
   const call: CallPort | null = ports.useCall();
   const vpn: VpnPort | null = ports.useVpn();
+  const seen: boolean = seenByOthers(ports.useSeeing());
   const fingers: boolean = useMediaQuery('(pointer: coarse)');
   const startWord: boolean = useLook().spec.start === 'word';
   const current: string = strip.current;
@@ -47,7 +49,7 @@ export function useBarModel(shell: DeskChromeProps, spec: BarSpec, phone: boolea
   const model: BarModel = barModel({
     spec, widthPx, startWord, fingers, windows, focused: state.focused, filled: frontWindow(state.windows)?.mode === 'maximised', tasks: state.tasks,
     desks: strip.desks, current, away: org.open, suspended: suspended.boxes.length, boxesMost: mostBoxes(widthPx, phone),
-    call: call?.reading ?? null, vpn: vpn?.state ?? null, now,
+    call: call?.reading ?? null, vpn: vpn?.state ?? null, seen, now,
     // undefined is the reader's own format, which is the one asked for.
     locale: undefined,
   });

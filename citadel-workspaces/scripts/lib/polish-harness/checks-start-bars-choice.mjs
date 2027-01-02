@@ -14,7 +14,7 @@ const phoneOf = (viewport) => viewport.width < 768;
 const desk = (page) => page.locator('[data-testid="desk"], [data-testid="desk-phone"]');
 const drawn = (page) => page.evaluate(() => ({ look: document.querySelector('[data-testid="desk"], [data-testid="desk-phone"]').dataset.look, bar: document.querySelector('.sb').dataset.bar, kept: document.documentElement.dataset.deskKeptBar }));
 
-async function openStyles(page, viewport) {
+export async function openStyles(page, viewport) {
   if (phoneOf(viewport)) {
     await page.getByTestId('desk-start').click();
     await page.getByTestId('launcher-style').click();

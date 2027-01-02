@@ -44,7 +44,7 @@ describe.each(BAR_IDS)('%s', (bar: BarId) => {
     const long: number = barLayout(input(bar, { widthPx: 2576, windows: named(['Ring the roller people', 'Untitled']) })).namedWidth;
     const short: number = barLayout(input(bar, { widthPx: 2576, windows: named(['Kanban', 'Notes']) })).namedWidth;
     if (fit.names[0] === 'none') { expect([long, short]).toEqual([fit.namedLeast, fit.namedLeast]); return; }
-    expect(long).toBeGreaterThanOrEqual(Math.min(fit.named, 22 * fit.letter + fit.plate));
+    expect(long).toBeGreaterThanOrEqual(Math.min(fit.named, fit.nameAt === 'beside' ? 22 * fit.letter + fit.plate : 22 * fit.letter));
     expect(short).toBeLessThan(long);
     expect(short).toBeGreaterThanOrEqual(fit.namedLeast);
   });

@@ -5,8 +5,9 @@
  * shelf, and while the window in front fills the screen the shelf lies on the edge.
  */
 import { Zones } from '../parts/Zones';
+import { PlateFace } from '../parts/window-face';
 import type { StartBarProps } from '../start-bar';
 
 export function Islands(props: StartBarProps): JSX.Element {
-  return <Zones {...props} plate={26} desksWith="windows" menuAt="start" />;
+  return <Zones {...props} plate={26} face={PlateFace} desksWith="windows" menuAt="start" />;
 }

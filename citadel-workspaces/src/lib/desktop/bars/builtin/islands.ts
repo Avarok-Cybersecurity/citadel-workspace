@@ -10,9 +10,10 @@ export const ISLANDS_BAR: BarSpec = {
   id: 'islands',
   name: 'Islands',
   about: 'Three glass islands off the edge: Start, the windows, the clock. They join when they meet.',
+  note: null,
   fit: {
     inset: 20, pad: 96, start: 42, startWord: 50, findField: 168, findIcon: 36, tidy: 36,
-    named: 200, namedLeast: 104, plate: 38, count: 22, stackStep: 0, between: 3, names: ['all', 'front'], openFrom: 0, keeps: 'search',
+    named: 200, namedLeast: 104, plate: 38, count: 22, stackStep: 0, stackMost: 1, between: 3, nameAt: 'beside', names: ['all', 'front'], openFrom: 0, keeps: 'search',
     desk: 26, deskOn: 8, deskTool: 34, box: 47, call: 112, callLeast: 54, vpn: 36, letter: 7.5, clock: 16,
   },
   room: { rest: 72, filled: 52 },

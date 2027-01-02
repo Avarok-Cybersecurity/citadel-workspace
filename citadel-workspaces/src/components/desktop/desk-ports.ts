@@ -10,6 +10,7 @@ import type { AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
 import type { FileOpener } from '@/lib/citadel-apps/openers/openers';
 import type { SavedFile } from '@/lib/desktop/app-window/app-window';
 import type { CallReading, VpnState } from '@/lib/desktop/bars/bar-status';
+import type { Seeing } from '@/lib/desktop/seen-by-others';
 import type { SuspendedApps } from '@/lib/desktop/suspended/suspended-apps';
 import type { FolderItem, StorageHere } from '@/lib/desktop/desk-files';
 import type { MapNode } from '@/lib/desktop/desk-map';
@@ -127,6 +128,8 @@ export interface DeskPorts {
   readonly useCall: () => CallPort | null;
   /** A hook, like `useMap`: null where the host is told nothing of a VPN, and the bar then says nothing of one. */
   readonly useVpn: () => VpnPort | null;
+  /** The ways this desktop is shown to somebody else now (lib/desktop/seen-by-others.ts); none while only its person sees it. */
+  readonly useSeeing: () => readonly Seeing[];
 }
 
 export interface FilesPaneProps {

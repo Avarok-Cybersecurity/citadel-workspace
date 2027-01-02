@@ -5,8 +5,9 @@
  * is suspended against the clock, a call, the VPN, and the time with the day.
  */
 import { Zones } from '../parts/Zones';
+import { PlateFace } from '../parts/window-face';
 import type { StartBarProps } from '../start-bar';
 
 export function Baseline(props: StartBarProps): JSX.Element {
-  return <Zones {...props} plate={24} desksWith="system" menuAt="start" />;
+  return <Zones {...props} plate={24} face={PlateFace} desksWith="system" menuAt="start" />;
 }

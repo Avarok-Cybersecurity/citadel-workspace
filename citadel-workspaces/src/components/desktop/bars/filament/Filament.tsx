@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as R
 import { ChevronUp, ShieldAlert, ShieldOff } from 'lucide-react';
 import type { BarWindow } from '@/lib/desktop/bars/bar-state';
 import { Zones } from '../parts/Zones';
+import { PlateFace } from '../parts/window-face';
 import type { StartBarProps } from '../start-bar';
 
 export function Filament(props: StartBarProps): JSX.Element {
@@ -63,7 +64,7 @@ export function Filament(props: StartBarProps): JSX.Element {
           </span>
         </button>
       )}
-      <Zones {...props} plate={38} desksWith="system" menuAt="center" />
+      <Zones {...props} plate={38} face={PlateFace} desksWith="system" menuAt="center" />
     </div>
   );
 }

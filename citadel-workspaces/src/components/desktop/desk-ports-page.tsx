@@ -18,6 +18,7 @@ import { PAGE_NEW_FILES } from './page-files';
 import { WindowAppPane } from './WindowAppPane';
 import { useDeskFolder } from './use-desk-folder';
 import { useDeskCall } from './use-desk-call';
+import { useDeskSeeing } from './use-desk-seeing';
 import { useDeskMap } from './use-desk-map';
 
 export const PAGE_DESK_PORTS: DeskPorts = {
@@ -43,4 +44,5 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   useCall: useDeskCall,
   // The page is told nothing of a VPN: the agent's is not reported to it. Until it is, the bar says nothing of one.
   useVpn: (): null => null,
+  useSeeing: useDeskSeeing,
 };

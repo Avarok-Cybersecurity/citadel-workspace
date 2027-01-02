@@ -28,6 +28,8 @@ export interface BarModelInput {
   readonly boxesMost: number;
   readonly call: CallReading | null;
   readonly vpn: VpnState | null;
+  /** Someone else sees this desktop (lib/desktop/seen-by-others.ts). */
+  readonly seen: boolean;
   readonly now: number;
   /** undefined: the reader's own. */
   readonly locale: string | undefined;
@@ -45,6 +47,8 @@ export interface BarModel {
   readonly vpn: BarVpn | null;
   readonly clock: BarClock;
   readonly filled: boolean;
+  /** Someone else sees this desktop: a bar then shows nothing that is older than what the desktop itself shows. */
+  readonly seen: boolean;
   /** The room the bar takes from the windows, px. */
   readonly keep: number;
 }
@@ -60,6 +64,6 @@ export function barModel(input: BarModelInput): BarModel {
   });
   return {
     windows, layout, fit, desks: barDesks(input.desks, input.current, input.away), call: input.call === null ? null : barCall(input.call), vpn, clock,
-    filled: input.filled, keep: input.filled ? input.spec.room.filled : input.spec.room.rest,
+    filled: input.filled, seen: input.seen, keep: input.filled ? input.spec.room.filled : input.spec.room.rest,
   };
 }
