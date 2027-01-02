@@ -5,8 +5,8 @@ import { detailsOf } from '../details';
 import { ALL_HERE, barWords, hostsOf, notesOf, othersOf, resultOf, sharesOf, totalsOf, unitWords, type HostLine, type Hosts } from '../hosts';
 import { footOf, tilesOf, type World } from '../pages';
 import { listed, rowsOf, type Running, type TaskRow } from '../rows';
-import { stoppable, stopWords, taskMenus } from '../menus';
-import { FIRST_VIEW, keyed, standing, viewReducer } from '../view-state';
+import { stoppable, stopWords, taskMenus, type RowActs } from '../menus';
+import { FIRST_VIEW, keyed, standing, viewReducer, type ViewState } from '../view-state';
 import { helpersOf, nowWords, placed, type Helper } from '../work-map';
 
 const AT: number = new Date(2027, 0, 1, 9, 42).getTime();
@@ -91,7 +91,7 @@ describe('the Work page', () => {
 describe('a person', () => {
   const [, farm, still]: readonly TaskRow[] = rowsWith(new Map<string, Hosts>([['a', where({ ...FARM, hosts: [...FARM.hosts, host('asked', { running: 2, stopping: 2 })] })], ['b', where(null)]]));
   it('opens and closes the computers of a row by keys, where there are others', () => {
-    const on = { ...FIRST_VIEW, selected: 'a' };
+    const on: ViewState = { ...FIRST_VIEW, selected: 'a' };
     expect(keyed('ArrowRight', on, [farm, still])).toEqual({ kind: 'hosts', id: 'a' });
     expect(keyed('ArrowRight', { ...FIRST_VIEW, selected: 'b' }, [farm, still])).toBeNull();
     expect(keyed('ArrowLeft', on, [farm, still])).toBeNull();
@@ -101,8 +101,8 @@ describe('a person', () => {
   });
   it('stops what runs on one computer, or on all of them, and not what is being stopped', () => {
     const stopped: (readonly string[])[] = [];
-    const acts = { suspend: (): void => undefined, resume: (): void => undefined, close: (): void => undefined, show: (): void => undefined, stopWork: (_: TaskRow, hosts: readonly string[]): void => { stopped.push(hosts); } };
-    const work = (chosen: TaskRow) => taskMenus({ state: FIRST_VIEW, asked: [], chosen, act: (): void => undefined, acts })[2].rows.flatMap((r) => (r.kind === 'row' ? [r] : []));
+    const acts: RowActs = { suspend: (): void => undefined, resume: (): void => undefined, close: (): void => undefined, show: (): void => undefined, stopWork: (_: TaskRow, hosts: readonly string[]): void => { stopped.push(hosts); } };
+    const work = (chosen: TaskRow): { label: string; off: string | null; run: () => void }[] => taskMenus({ state: FIRST_VIEW, asked: [], chosen, act: (): void => undefined, acts })[2].rows.flatMap((r) => (r.kind === 'row' ? [r] : []));
     expect(stoppable(farm).map(stopWords)).toEqual(['Stop 4 on Jamila Aziz', 'Stop 1 on A volunteer', 'Stop 3 on A volunteer', 'Stop 3 on Workspace server']);
     work(farm).at(-1)?.run();
     work(farm)[1].run();
