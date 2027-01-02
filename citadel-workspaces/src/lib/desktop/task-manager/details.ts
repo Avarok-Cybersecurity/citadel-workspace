@@ -1,7 +1,9 @@
 /** What the details of one row say: each figure, and under it where it comes from. Pure. */
 import { SHARED_FIGURE, SHARED_WHERE } from './net-reads';
 import { COLUMNS, type ColumnId } from './columns';
-import { figureWords, NO_GPU, type Figure } from './figure';
+import { handedOut, NOT_REPORTED, othersOf, totalsOf, WHY_NOT_REPORTED, type HostTotals } from './hosts';
+import { timeOfDay } from '../time-of-day';
+import { figureWords, inUnit, NO_FIGURE_YET, NO_GPU, type Figure } from './figure';
 import type { TaskRow } from './rows';
 
 export interface DetailRow { readonly label: string; readonly words: string; readonly measured: boolean; readonly source: string }
@@ -30,6 +32,18 @@ const DESKTOP: readonly Source[] = [
   { id: 'gpu', label: 'GPU', known: '', unknown: NO_GPU },
 ];
 
+function workSection({ hosts, at }: TaskRow): DetailSection {
+  const head: string = 'Work sent to other computers';
+  if (hosts.kind !== 'known') return { head, rows: [hosts.kind === 'waiting' ? { label: 'Units', words: NO_FIGURE_YET, measured: false, source: '' } : { label: 'Units', words: NOT_REPORTED, measured: false, source: `${WHY_NOT_REPORTED}.` }] };
+  if (!handedOut(hosts)) return { head, rows: [{ label: 'Units', words: 'None', measured: true, source: 'All of its work is done on this computer' }] };
+  const { done, running, sent, received, share }: HostTotals = totalsOf(othersOf(hosts));
+  return { head, rows: [
+    { label: 'Units', words: `${done} done · ${running} running · ${hosts.waiting} waiting`, measured: true, source: 'The app’s own report' },
+    { label: 'Done elsewhere', words: `≈ ${share} %`, measured: true, source: `Of its compute time${at === null ? '' : ` since ${timeOfDay(at)}`}. Another computer counts for as long as it holds work` },
+    { label: 'Sent', words: inUnit(sent, 'bytes'), measured: true, source: '' }, { label: 'Received', words: inUnit(received, 'bytes'), measured: true, source: '' },
+  ] };
+}
+
 export function detailsOf(row: TaskRow): readonly DetailSection[] {
   const one = (label: string, id: ColumnId, source: string): DetailRow => ({ label, words: wordsOf(row, id), measured: measuredOf(row.figures[id]), source });
   if (row.kind === 'suspended') {
@@ -41,5 +55,6 @@ export function detailsOf(row: TaskRow): readonly DetailSection[] {
   const sources: readonly Source[] = row.kind === 'desktop' ? DESKTOP : RUNNING;
   return [
     { head: 'On this computer', rows: sources.map(({ id, label, known, unknown }: Source): DetailRow => one(label, id, id === 'cpu' && row.silent !== null ? `It has been inside one call for ${row.silent} s` : row.figures[id] === SHARED_FIGURE ? SHARED_WHERE : measuredOf(row.figures[id]) ? known : unknown)) },
+    ...(row.kind === 'desktop' ? [] : [workSection(row)]),
   ];
 }

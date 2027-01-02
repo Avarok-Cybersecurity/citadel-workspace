@@ -5,10 +5,20 @@
  */
 import { PAGE_BYTES } from '../sdk/generated/AbiConstants';
 import type { DispatchClock } from './dispatch';
+import type { Work, WorkLedger } from './work-ledger';
 import { isFromWorker, type FromWorker, type HostChannel, type ToWorker } from './worker-protocol';
 
 /** Where an app runs, and as which installed app. */
-export interface Metered { readonly key: string; readonly installId: string }
+export interface Metered {
+  readonly key: string;
+  readonly installId: string;
+  /** What it says of the work it hands to other computers. */
+  readonly work: WorkLedger;
+  /** Whether it may reach other computers at all. */
+  readonly handsOut: boolean;
+  /** Asks it to take these units back. */
+  readonly takeBack: (units: number[]) => void;
+}
 
 export interface AppUse {
   /** The installed app it is: what the agent counts by. */
@@ -21,6 +31,9 @@ export interface AppUse {
   readonly cpu: number | null;
   /** For how long the question now open has had no answer, in ms; 0 when it answered. */
   readonly silentMs: number;
+  /** The work it hands to other computers, as it reports it; null when it has reported none. */
+  readonly work: Work | null;
+  readonly handsOut: boolean;
 }
 export type AppUses = ReadonlyMap<string, AppUse>;
 
@@ -37,7 +50,7 @@ class Meter {
   private askedAt: number | null = null;
   private told: (() => void)[] = [];
 
-  constructor(private readonly installId: string, private readonly channel: HostChannel, private readonly clock: DispatchClock) {
+  constructor(private readonly app: Metered, private readonly channel: HostChannel, private readonly clock: DispatchClock) {
     channel.addEventListener('message', ({ data }: MessageEvent<unknown>): void => {
       if (!isFromWorker(data) || data.kind !== 'measured') return;
       const ms: number = this.last === null ? 0 : data.atMs - this.last.atMs;
@@ -56,7 +69,12 @@ class Meter {
     });
   }
 
-  get use(): AppUse { return { installId: this.installId, memory: this.last === null ? null : this.last.memoryPages * PAGE_BYTES, busyMs: this.last?.busyMs ?? null, cpu: this.cpu, silentMs: this.askedAt === null ? 0 : this.clock.now() - this.askedAt }; }
+  stopWork(hosts: readonly string[]): void {
+    const units: number[] = hosts.flatMap((host: string): number[] => this.app.work.take(host));
+    if (units.length > 0) this.app.takeBack(units);
+  }
+
+  get use(): AppUse { return { installId: this.app.installId, work: this.app.work.read(), handsOut: this.app.handsOut, memory: this.last === null ? null : this.last.memoryPages * PAGE_BYTES, busyMs: this.last?.busyMs ?? null, cpu: this.cpu, silentMs: this.askedAt === null ? 0 : this.clock.now() - this.askedAt }; }
 }
 
 export class AppMeters {
@@ -65,8 +83,9 @@ export class AppMeters {
   constructor(private readonly clock: DispatchClock) {}
 
   /** The worker of the app placed as `key`, to be asked until it is ended. */
-  of({ key, installId }: Metered, channel: HostChannel): HostChannel {
-    const meter: Meter = new Meter(installId, channel, this.clock);
+  of(app: Metered, channel: HostChannel): HostChannel {
+    const { key }: Metered = app;
+    const meter: Meter = new Meter(app, channel, this.clock);
     this.meters.set(key, meter);
     return {
       postMessage: (message: ToWorker, transfer: Transferable[]): void => channel.postMessage(message, transfer),
@@ -77,6 +96,9 @@ export class AppMeters {
       },
     };
   }
+
+  /** Takes back what the app drawn as `key` has running on the computers `hosts` (work-ledger.ts). */
+  stopWork(key: string, hosts: readonly string[]): void { this.meters.get(key)?.stopWork(hosts); }
 
   /** What each of `keys` takes now; one that runs in no worker of this page is left out. */
   async read(keys: readonly string[]): Promise<AppUses> {

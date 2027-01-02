@@ -6,7 +6,7 @@ import { detailsOf } from '../details';
 import { offFor, taskMenus, type RowActs } from '../menus';
 import { FIRST_VIEW, keyed, standing, viewReducer, type ViewDo, type Keyed, type ViewState } from '../view-state';
 
-const ROWS: readonly TaskRow[] = rowsOf({ place: 'Here', running: [{ key: 'a', app: 'Notepad', open: 'List', elsewhere: null, openedAt: 1, suspends: true }], suspended: [{ id: 'x', app: 'Clock', open: 'Timer', holds: 'Paused at 12:40', at: 5, kept: 4096, again: 'resume' }], readings: new Map(), silent: new Map() });
+const ROWS: readonly TaskRow[] = rowsOf({ place: 'Here', running: [{ key: 'a', app: 'Notepad', open: 'List', elsewhere: null, openedAt: 1, suspends: true }], suspended: [{ id: 'x', app: 'Clock', open: 'Timer', holds: 'Paused at 12:40', at: 5, kept: 4096, again: 'resume' }], readings: new Map(), silent: new Map(), hosts: new Map() });
 const [desktop, notepad, clock]: readonly TaskRow[] = ROWS;
 const press = (s: ViewState, ...keys: readonly string[]): ViewState => keys.reduce((now: ViewState, key: string): ViewState => { const d: Keyed | null = keyed(key, now, ROWS); return d === null || d.kind === 'to-search' ? now : viewReducer(now, d); }, s);
 
@@ -46,7 +46,7 @@ describe('the view', () => {
 });
 
 describe('the menus', () => {
-  const acts: RowActs = { suspend: vi.fn(), resume: vi.fn(), close: vi.fn(), show: vi.fn() };
+  const acts: RowActs = { suspend: vi.fn(), resume: vi.fn(), close: vi.fn(), show: vi.fn(), stopWork: vi.fn() };
   const said: ViewDo[] = [];
   const menusOn = (chosen: TaskRow | null): readonly OwnMenu[] => taskMenus({ state: FIRST_VIEW, asked: ['mem', 'peak'], chosen, act: (d) => said.push(d), acts });
   it('do with the row chosen what can be done with it, and nothing else', () => {

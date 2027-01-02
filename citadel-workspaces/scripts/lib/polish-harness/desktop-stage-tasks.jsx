@@ -21,13 +21,30 @@ const SIZES = new Map([['/Technology/Budget 2027.cdoc', 6.2 * MB], ['/Technology
 /** What is counted of this page, each round: for the checks, which cannot see a request that is never made. */
 const asked = () => new URLSearchParams(window.location.search);
 
+/** The computers that work for two of the apps, as those apps report them; `?work=` is `none` or `gone`, or else they are. */
+const NAMES = new Map([['jamila', 'Jamila Aziz'], ['pedro', 'Pedro Almeida-Castellanos']]);
+const nameOf = (/** @type {string} */ username) => NAMES.get(username) ?? null;
+const TAKEN = new Set();
+/** @param {string | null} username @param {number} busyMs @param {Partial<import('@/lib/citadel-apps/host/work-ledger').HostWork>} over */
+const host = (username, busyMs, over) => { const key = username === null ? 'server' : `member:${username}`; const one = { key, username, running: 0, stopping: 0, done: 0, checked: 0, wrong: 0, lost: 0, taken: 0, sent: 0, received: 0, busyMs, awayForMs: null, ...over }; return TAKEN.has(key) ? { ...one, running: 0, taken: one.running } : one; };
+function workOf(/** @type {number} */ i) {
+  const how = asked().get('work');
+  if (i === 3) return { handsOut: true, work: null };
+  if (i !== 2 && i !== 1) return { handsOut: false, work: null };
+  if (how === 'none') return { handsOut: true, work: { waiting: 0, here: 8, hosts: [] } };
+  const gone = how === 'gone';
+  return { handsOut: true, work: i === 1 ? { waiting: 0, here: 0, hosts: [host('pedro', 87_000, { running: 1, done: 6, sent: 2.4 * MB, received: 0.9 * MB, checked: 6, wrong: gone ? 1 : 0 })] }
+    : { waiting: 15, here: 1, hosts: [host('jamila', 143_000, { running: 4, done: 14, checked: 14, sent: 18.2 * MB, received: 6.1 * MB }), host('v1', 79_400, { running: 3, done: 8, checked: 8, sent: 10.4 * MB, received: 3.4 * MB }),
+      host('v2', 47_600, { running: gone ? 0 : 1, done: 5, checked: gone ? 0 : 3, lost: gone ? 1 : 0, awayForMs: gone ? 60_000 : null, sent: 6 * MB, received: 2.1 * MB }), host(null, 79_400, { running: 3, done: 11, sent: 9.8 * MB, received: 3.3 * MB })] } };
+}
+
 /** @returns {import('@/components/desktop/task-manager/task-ports').TaskPorts} */
 const portsNow = () => {
   const [storage, heap] = [asked().get('storage'), asked().get('heap')];
   /** @type {import('@/lib/desktop/task-manager/pages').StorageNow} */
   const now = storage === 'waiting' ? { kind: 'waiting' } : storage === 'off' ? { kind: 'unmeasured', why: 'Server storage is turned off on this server.' } : { kind: 'is', used: 2.24 * GB, limit: 10 * GB };
   const read = { now, sizeOf: (/** @type {string} */ path) => SIZES.get(path) ?? null };
-  return { ...PAGE_TASK_PORTS, heap: () => (heap === 'none' ? null : 212.4 * MB), apps: async (/** @type {readonly string[]} */ keys) => (asked().get('apps') === 'none' ? new Map() : new Map(keys.map((key, i) => [key, { installId: `i${i % 6}`, memory: (HELD[i] ?? 6.5) * MB, busyMs: 60_000 * (i + 1), cpu: USED[i] ?? 0.1, silentMs: asked().has('silent') && i === 3 ? 1400 : 0 }]))), useStorage: () => read };
+  return { ...PAGE_TASK_PORTS, heap: () => (heap === 'none' ? null : 212.4 * MB), apps: async (/** @type {readonly string[]} */ keys) => (asked().get('apps') === 'none' ? new Map() : new Map(keys.map((key, i) => [key, { installId: `i${i % 6}`, memory: (HELD[i] ?? 6.5) * MB, busyMs: 60_000 * (i + 1), cpu: USED[i] ?? 0.1, silentMs: asked().has('silent') && i === 3 ? 1400 : 0, ...workOf(i) }]))), useStorage: () => read, useNames: () => nameOf, stopWork: (key, hosts) => { for (const h of hosts) TAKEN.add(h); document.documentElement.dataset.stopped = `${document.documentElement.dataset.stopped ?? ''}${key}=${hosts.join('+')};`; } };
 };
 
 /** @param {{ apps: readonly DeskEntry[] }} props */

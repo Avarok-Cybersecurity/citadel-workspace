@@ -11,6 +11,9 @@ export const openOf = ({ open, elsewhere }: TaskRow): string => [open, elsewhere
 /** Said of a row whose app answers nothing; empty for one that does. */
 export const silentWords = ({ silent }: TaskRow): string => (silent === null ? '' : `Not answering · ${silent} s`);
 
+/** What a screen reader calls the row. */
+export const rowName = (row: TaskRow): string => [row.app, openOf(row), row.kind === 'suspended' ? 'suspended' : '', silentWords(row)].filter((s: string): boolean => s !== '').join(', ');
+
 export function TaskGlyph({ row, glyphs, size }: { row: TaskRow; glyphs: Glyphs; size: number }): JSX.Element {
   const entry: DeskEntry | undefined = glyphs.get(row.id);
   return (

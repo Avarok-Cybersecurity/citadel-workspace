@@ -79,7 +79,7 @@ fn a_local_job_and_a_members_verified_job_are_told_apart_in_the_log_and_on_the_d
     let mut helped = Pool::new("alice", 4);
     helped.joined();
     let announced = helped.run(job).unwrap();
-    let Some(Action::Publish(PoolMsg::Announce { job_id, .. })) = announced.first().cloned() else {
+    let Some(Action::Publish(PoolMsg::Announce { job_id, .. })) = announced.last().cloned() else {
         panic!("{announced:?}")
     };
     helped.on_msg("bob", PoolMsg::Claim { job_id });

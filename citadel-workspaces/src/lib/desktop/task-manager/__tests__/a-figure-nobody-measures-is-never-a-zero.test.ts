@@ -34,7 +34,7 @@ describe('a figure', () => {
 });
 
 describe('a row no source knows anything of', () => {
-  const [desktop, running, suspended]: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map(), silent: new Map() });
+  const [desktop, running, suspended]: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map(), silent: new Map(), hosts: new Map() });
   it('says so in every column but the ones it has no figure for', () => {
     expect(running.figures.mem).toEqual(UNMEASURED);
     expect(running.figures.kept).toEqual(NONE);
@@ -46,24 +46,24 @@ describe('a row no source knows anything of', () => {
     expect(suspended.figures.cpu).toEqual(NONE);
   });
   it('that handed nothing over when it stopped has nothing on disk, and no zero either', () => {
-    const [, row] = rowsOf({ place: '', running: [], suspended: [{ ...LEFT, kept: null }], readings: new Map(), silent: new Map() });
+    const [, row] = rowsOf({ place: '', running: [], suspended: [{ ...LEFT, kept: null }], readings: new Map(), silent: new Map(), hosts: new Map() });
     expect(row.figures.kept).toEqual(NONE);
     expect(detailsOf(row)[0].rows[1]).toMatchObject({ label: 'Kept on disk', words: '–', source: 'It had nothing unsaved, and opens from its start' });
   });
   it('has what a source read of it, by its id', () => {
-    const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map([['a', { mem: is(5) }], [suspendedRow('s'), { kept: is(7) }]]), silent: new Map() });
+    const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map([['a', { mem: is(5) }], [suspendedRow('s'), { kept: is(7) }]]), silent: new Map(), hosts: new Map() });
     expect([rows[1].figures.mem, rows[2].figures.kept]).toEqual([is(5), is(7)]);
   });
 });
 
 describe('the large icons and their pages, with nothing known', () => {
-  const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, net: { kind: 'missing', why: 'older' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [{ ...LEFT, kept: null }], readings: new Map(), silent: new Map() }) };
+  const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, net: { kind: 'missing', why: 'older' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [{ ...LEFT, kept: null }], readings: new Map(), silent: new Map(), hosts: new Map([[RUNNING.key, { kind: 'unreported' }]]) }) };
   it('hold no number at all', () => {
-    expect(tilesOf(nothing).map((t) => t.words)).toEqual(Array(PAGES.length).fill('Not measured'));
+    expect(tilesOf(nothing).map((t) => t.words)).toEqual([...Array(5).fill('Not measured'), 'Not reported']);
     for (const { id } of PAGES) {
       const foot: ReturnType<typeof footOf> = footOf(id, nothing);
       expect(foot.graph.kind).toBe('none');
-      expect(foot.facts.flatMap((f) => f.rows).every((r) => (!r.measured || r.words === '–') && !/\d/.test(r.words))).toBe(true);
+      expect(foot.facts.flatMap((f) => f.rows).filter((r) => r.label !== 'Apps that do not say').every((r) => (!r.measured || r.words === '–') && !/\d/.test(r.words))).toBe(true);
     }
   });
   it('say why where the agent said why', () => {
@@ -75,7 +75,8 @@ describe('the large icons and their pages, with nothing known', () => {
     expect(graph.kind === 'none' && graph.text).toBe(`${NO_GPU}.`);
     expect(NO_GPU).not.toMatch(/[.]/);
   });
-  it('are not there for work, which no app reports', () => {
-    expect(PAGES.map((p) => p.label)).toEqual(['Memory', 'CPU', 'Disk', 'Network', 'GPU']);
+  it('say of work that no app reports it', () => {
+    expect(footOf('work', nothing).graph).toMatchObject({ head: 'Not reported' });
+    expect(tilesOf({ ...nothing, rows: rowsOf({ place: '', running: [RUNNING], suspended: [], readings: new Map(), silent: new Map(), hosts: new Map() }) }).at(-1)?.words).toBe('No figure yet');
   });
 });

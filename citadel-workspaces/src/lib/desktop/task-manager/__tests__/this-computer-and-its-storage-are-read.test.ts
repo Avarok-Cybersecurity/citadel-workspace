@@ -16,7 +16,7 @@ const point = (at: number, cpu: number | null): Point => ({ at, mem: null, cpu, 
 
 describe('this computer', () => {
   const APP: Running = { key: 'a', app: 'Notepad', open: 'List', elsewhere: null, openedAt: 1000, suspends: true };
-  const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [APP], suspended: [], readings: new Map([[DESKTOP_ROW, { mem: is(Number(GB), 'about'), cpu: is(4, 'least') }], ['a', { mem: is(Number(GB)), cpu: is(60) }]]), silent: new Map() });
+  const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [APP], suspended: [], readings: new Map([[DESKTOP_ROW, { mem: is(Number(GB), 'about'), cpu: is(4, 'least') }], ['a', { mem: is(Number(GB)), cpu: is(60) }]]), silent: new Map(), hosts: new Map() });
   it('is what the apps and the desktop are measured against, and what is free is what is left', () => {
     const world: World = { machine: answer(25), storage: STORED, net: null, history: [], rows };
     expect(tilesOf(world).slice(0, 3).map((t) => `${t.words} ${t.scale}`)).toEqual(['≈ 2.00 GB of 16 GB', '≥ 8.0 % of all 8 cores', '2.00 GB of 10 GB']);

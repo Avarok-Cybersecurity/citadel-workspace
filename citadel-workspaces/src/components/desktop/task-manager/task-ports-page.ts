@@ -6,6 +6,10 @@ import { useServerRevfsTree } from '@/hooks/useServerRevfsTree';
 import type { UseServerRevfsTreeResult } from '@/hooks/useRevfsTree-types';
 import { MACHINE_ANSWERS_WITHIN_MS } from '@/lib/about/machine-ask';
 import { askMachine, type MachineAnswer } from '@/lib/about/watch-machine';
+import type { NameOf } from '@/lib/desktop/task-manager/hosts';
+import { rosterDisplayName } from '@/lib/roster-display-name';
+import { useWorkspace } from '@/contexts/WorkspaceContext';
+import type { WorkspaceMember } from '@/types/workspace-entities';
 import { askNet, netAsker, type NetPorts } from '@/lib/desktop/task-manager/net-ask';
 import type { NetAnswer } from '@/lib/desktop/task-manager/net-reads';
 import type { StorageNow } from '@/lib/desktop/task-manager/pages';
@@ -30,6 +34,12 @@ function usePageStorage(account: bigint | null): StorageRead {
   return useMemo((): StorageRead => ({ now, sizeOf }), [now, sizeOf]);
 }
 
+/** Only who is in a list of members this page was given: anybody else is not named. */
+function usePageNames(): NameOf {
+  const { state } = useWorkspace();
+  return useCallback((username: string): string | null => rosterDisplayName(state.members, username) ?? (Object.values(state.members).some((m: WorkspaceMember): boolean => m.username === username || m.id === username) ? username : null), [state.members]);
+}
+
 /** Chromium's alone, and not in TypeScript's DOM library. */
 function heap(): number | null {
   const used: unknown = (performance as { readonly memory?: { readonly usedJSHeapSize?: unknown } }).memory?.usedJSHeapSize;
@@ -46,6 +56,8 @@ export const PAGE_TASK_PORTS: TaskPorts = {
   // The page's own agent never reads a computer, whatever it was asked: that is not an old one.
   machine: (): Promise<MachineAnswer> => (agentMode.get() === 'worker' ? Promise.resolve({ kind: 'missing', why: 'in-page' }) : askMachine(PAGE_ABOUT_PORTS.machine)),
   apps: (keys: readonly string[]): Promise<AppUses> => pageAppMeters.read(keys),
+  stopWork: (key: string, hosts: readonly string[]): void => pageAppMeters.stopWork(key, hosts),
+  useNames: usePageNames,
   net: (account: bigint | null, installs: readonly string[]): Promise<NetAnswer> => (agentMode.get() === 'worker' ? Promise.resolve({ kind: 'missing', why: 'in-page' }) : askNet(NET, account, installs)),
   useStorage: usePageStorage,
 };

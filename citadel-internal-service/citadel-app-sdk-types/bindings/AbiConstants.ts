@@ -77,6 +77,7 @@ import type { OpenedFileSave } from "./OpenedFileSave";
 import type { OpenedFileSaved } from "./OpenedFileSaved";
 import type { PeopleHere } from "./PeopleHere";
 import type { RandomBytes } from "./RandomBytes";
+import type { ReportWork } from "./ReportWork";
 import type { RequestFrames } from "./RequestFrames";
 import type { RequestHeight } from "./RequestHeight";
 import type { ServeOn } from "./ServeOn";
@@ -269,6 +270,7 @@ export const OPS = [
   { group: "ui", op: 5, name: "RequestHeight", granted_by: ["ui"] },
   { group: "ui", op: 6, name: "SetMenus", granted_by: ["ui"] },
   { group: "ui", op: 7, name: "KeepState", granted_by: ["ui"] },
+  { group: "ui", op: 8, name: "ReportWork", granted_by: ["ui"] },
   { group: "events", op: 1, name: "Subscribe", granted_by: ["events"] },
   { group: "events", op: 2, name: "RequestFrames", granted_by: ["events"] },
   { group: "navigate", op: 1, name: "NavigateOpen", granted_by: ["navigate"] },
@@ -349,6 +351,7 @@ export type OpArgs = {
   RequestHeight: RequestHeight;
   SetMenus: SetMenus;
   KeepState: KeepState;
+  ReportWork: ReportWork;
   Subscribe: Subscribe;
   RequestFrames: RequestFrames;
   NavigateOpen: NavigateOpen;
@@ -429,6 +432,7 @@ export type OpReplies = {
   RequestHeight: HeightGranted;
   SetMenus: null;
   KeepState: null;
+  ReportWork: null;
   Subscribe: null;
   RequestFrames: null;
   NavigateOpen: null;

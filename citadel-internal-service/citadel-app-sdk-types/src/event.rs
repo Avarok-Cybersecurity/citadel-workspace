@@ -7,6 +7,7 @@ use crate::calls::{
 use crate::lifecycle::SuspendReason;
 use crate::Bytes;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 abi_types! {
     #[serde(rename_all = "snake_case")]
@@ -116,5 +117,9 @@ abi_types! {
         /// A row of the app's own menus was chosen: by pointer, touch, letter or the row's keys,
         /// always this. `menu` is the one in the bar. ABI minor 6.
         MenuChosen { menu: String, row: String },
+        /// The person takes these units back from the computers they are at. The app stops
+        /// waiting for them, does them itself and reports them `Here`. Only to an app that
+        /// reported them. ABI minor 8.
+        WorkStop { units: Vec<u32> },
     }
 }

@@ -2,7 +2,7 @@
 //! Rust uses. `AbiConstants.ts` hands them on, so the host has one place to import from.
 
 use crate::calls::{
-    canvas_check as canvas, conversation, menus, people, session, system, text, topic,
+    canvas_check as canvas, conversation, menus, people, session, system, text, topic, work,
 };
 use crate::{abi, suspension};
 use std::fmt::Write;
@@ -46,6 +46,12 @@ pub fn render() -> String {
         ("ABI_MINOR_TEXT", abi::ABI_MINOR_TEXT),
         ("ABI_MINOR_PEOPLE", abi::ABI_MINOR_PEOPLE),
         ("ABI_MINOR_SUSPENSION", abi::ABI_MINOR_SUSPENSION),
+        ("ABI_MINOR_WORK", abi::ABI_MINOR_WORK),
+        ("WORK_MAX_UNITS", work::WORK_MAX_UNITS as u32),
+        ("WORK_MAX_OPEN", work::WORK_MAX_OPEN as u32),
+        ("WORK_MAX_HOSTS", work::WORK_MAX_HOSTS as u32),
+        ("WORK_MAX_NAME_CHARS", work::WORK_MAX_NAME_CHARS as u32),
+        ("WORK_MAX_PER_S", work::WORK_MAX_PER_S),
         ("MENUS_MAX", menus::MENUS_MAX as u32),
         ("MENUS_MAX_ROWS", menus::MENUS_MAX_ROWS as u32),
         ("MENUS_MAX_INNER_ROWS", menus::MENUS_MAX_INNER_ROWS as u32),
@@ -118,6 +124,8 @@ pub fn render() -> String {
         ("REFUSED_TYPED_SINCE", text::REFUSED_TYPED_SINCE),
         ("LIMIT_MENUS", menus::LIMIT_MENUS),
         ("LIMIT_MENUS_RATE", menus::LIMIT_MENUS_RATE),
+        ("LIMIT_WORK", work::LIMIT_WORK),
+        ("LIMIT_WORK_RATE", work::LIMIT_WORK_RATE),
         ("LIMIT_KEPT", suspension::LIMIT_KEPT),
         ("LIMIT_SESSION_BYTES", session::LIMIT_SESSION_BYTES),
         ("LIMIT_SESSION_RATE", session::LIMIT_SESSION_RATE),

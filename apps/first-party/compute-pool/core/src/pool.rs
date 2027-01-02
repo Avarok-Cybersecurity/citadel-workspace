@@ -4,11 +4,11 @@
 
 use crate::jobs::{self, Job, JobResult};
 use crate::limits::*;
-use crate::wire::{work, Assignment, PoolMsg};
+use crate::wire::{Assignment, PoolMsg};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use citadel_app_sdk_types::calls::{Transport, Via};
+use citadel_app_sdk_types::calls::{Transport, Via, WorkStep, WorkUnit};
 
 /// The chunks a job is split into.
 pub const CHUNKS: u32 = 8;
@@ -44,7 +44,7 @@ pub struct Peer {
 pub use crate::record::{Check, Outcome, Record};
 pub use topic::Membership;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Publish(PoolMsg),
     /// Call each target once with the assignment, on the mode's transport.
@@ -53,6 +53,10 @@ pub enum Action {
         assignment: Assignment,
     },
     Save(Record),
+    /// What became of the job's chunks since the last report (pool_handed.rs).
+    Report(Vec<WorkUnit>),
+    /// No chunk is out any more: end the fan-out, whose `done` is still to come.
+    StopWaiting,
     /// A line for the app's log (`log.write`, info).
     Log(String),
     /// Open the pool's topic again: the host said this member is in now (pool_topic.rs).
@@ -66,6 +70,7 @@ struct Running {
     started_ms: u64,
     dispatched_ms: u64,
     answers: BTreeMap<u32, (String, JobResult)>,
+    handed: handed::Handed,
 }
 
 pub struct Pool {
@@ -170,11 +175,15 @@ impl Pool {
             started_ms: self.now_ms,
             dispatched_ms: self.now_ms,
             answers: BTreeMap::new(),
+            handed: handed::Handed::default(),
         });
-        Some(alloc::vec![self.publish(PoolMsg::Announce {
+        let waiting = (0..CHUNKS).map(|i| (i, WorkStep::Waiting));
+        let mut out = Vec::from_iter(handed::report(self.seq, waiting));
+        out.push(self.publish(PoolMsg::Announce {
             job_id,
-            chunks: CHUNKS
-        })])
+            chunks: CHUNKS,
+        }));
+        Some(out)
     }
 
     /// Every message says this member is there, so each one restarts the heartbeat interval. A
@@ -184,31 +193,6 @@ impl Pool {
     fn publish(&mut self, msg: PoolMsg) -> Action {
         self.since_heartbeat = 0;
         Action::Publish(msg)
-    }
-
-    /// Hand the chunks out round-robin to the claimants; with none, this member does them all.
-    fn dispatch(&mut self) -> Vec<Action> {
-        let (me, now) = (self.me.clone(), self.now_ms);
-        let Some(r) = self.running.as_mut() else {
-            return Vec::new();
-        };
-        (r.claim_left_ms, r.dispatched_ms) = (None, now);
-        let workers: Vec<String> = r.claimants.iter().cloned().collect();
-        let pick = |i: u32| workers.get(i as usize % workers.len().max(1)).cloned();
-        r.assignment.assign = (0..r.assignment.chunks)
-            .map(|i| (pick(i).unwrap_or_else(|| me.clone()), i))
-            .collect();
-        if workers.is_empty() {
-            let mine = work(&me, &r.assignment).unwrap_or_default();
-            let mut out = self.answered(&me, Ok(mine), Via::Relay);
-            out.extend(self.finish());
-            return out;
-        }
-        let assignment = r.assignment.clone();
-        alloc::vec![Action::Fanout {
-            targets: workers,
-            assignment
-        }]
     }
 
     pub fn on_msg(&mut self, from: &str, msg: PoolMsg) -> Vec<Action> {
@@ -239,6 +223,9 @@ impl Pool {
 
 #[path = "pool_answers.rs"]
 mod answers;
+
+#[path = "pool_handed.rs"]
+mod handed;
 
 #[path = "pool_topic.rs"]
 mod topic;

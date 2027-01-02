@@ -57,6 +57,7 @@ groups! {
         RequestHeight = 5 -> HeightGranted, Ui;
         SetMenus = 6 -> (), Ui;
         KeepState = 7 -> (), Ui;
+        ReportWork = 8 -> (), Ui;
     }
     Events = 2, "events", EventsOps {
         Subscribe = 1 -> (), Events;

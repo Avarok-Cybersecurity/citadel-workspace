@@ -36,7 +36,7 @@ const kv: Binding = { port: 'storage', server: 'kv', clock: 'port' };
 const BINDINGS: { readonly [N in OpName]: Binding } = {
   CanvasMeasure: local('canvas'), CanvasDraw: local('canvas'), MeasureText: local('canvas'),
   SetToolbar: local('ui'), OpenMenu: local('ui'), ShowDialog: local('ui'), ShowToast: local('ui'), RequestHeight: local('ui'),
-  SetMenus: local('ui'), KeepState: local('ui'),
+  SetMenus: local('ui'), KeepState: local('ui'), ReportWork: local('ui'),
   Subscribe: local('events'), RequestFrames: local('events'),
   NavigateOpen: local('navigate'),
   NodeGet: server('nodes'), NodeChildren: server('nodes'), NodeReadMdx: server('nodes'),

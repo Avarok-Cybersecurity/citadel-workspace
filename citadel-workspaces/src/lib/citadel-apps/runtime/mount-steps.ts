@@ -12,6 +12,7 @@ import type { AppManifest } from 'citadel-workspace-client-ts';
 import type { AppZoneHandle, ZoneHost } from '@/components/office/app-zone/app-zone-environment';
 import { launchAppInstance, type AppInstance, type InstanceState, type Launch } from '../host/instance';
 import { instanceLimits } from '../host/limits';
+import { mayHandOut, WorkLedger } from '../host/work-ledger';
 import type { CloseReason } from '../sdk/generated/CloseReason';
 import type { SuspendReason } from '../sdk/generated/SuspendReason';
 import type { AppEvent } from '../sdk/generated/AppEvent';
@@ -50,6 +51,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
   let size: PlacedSize = sizeIn(placement, measure(host));
   const surface: ZoneSurface = zoneSurface(host, name, { ...size, dpr }, placement.kind !== 'zone', (id: string): void => given({ activate: { id } }));
   const input: ZoneInput = zoneInput(deps.frames);
+  const work: WorkLedger = new WorkLedger(deps.clock.now);
   const presence: ZonePresence = new ZonePresence();
   const inWindow: WindowSeat | null = placed.window === null ? null : new WindowSeat(placed.window, { id: install.app_id, name }, { nowMs: deps.clock.now, report: deps.report });
   const seat: OpenedFileSeat = new OpenedFileSeat(placed.file, inWindow === null ? null : inWindow.saveNew, deps.report);
@@ -168,7 +170,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     const kept: TextDrafts | null = await deps.textDrafts(install.app_id);
     const drafts: TextDrafts | null = inWindow === null ? kept : inWindow.drafts(kept);
     if (closing !== null || seating.kind === 'unreadable') return;
-    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar, inWindow?.ui ?? NO_WINDOW_UI), conversation: slots.conversation.port, text: slots.text.port, openedFiles: seat.port, people: placed.people }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me, slots.identity), {
+    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar, inWindow?.ui ?? NO_WINDOW_UI, work), conversation: slots.conversation.port, text: slots.text.port, openedFiles: seat.port, people: placed.people }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me, slots.identity), {
       id: loaded.manifest.id, name: loaded.manifest.name, nodeId: placed.nodeId,
     });
     const opening: Promise<Seated> | null = placed.file === null ? null : seat.open(placed.file, loaded.manifest.opens, surfacesOf(placement.kind), bound.held.has('files.opened'));
@@ -176,7 +178,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     const launch: Launch = launchAppInstance({
       appId: install.app_id, module: loaded.module, granted: bound.held, memory: loaded.memory, closeGraceMs,
       context: zoneContext({ install, surface: surfaceOf(placement), nodeId: placed.nodeId, actingUsername: placed.me, ...size, dpr, closeGraceMs, locale: deps.locale(), theme: deps.theme(), suspension: seating.suspension }),
-      pageUrl: deps.pageUrl(), policy: deps.policy, limits: instanceLimits(loaded.manifest.limits), clock: deps.clock, slots: deps.slots, spawn: () => deps.meters.of({ key: placementId(placement), installId: install.id }, deps.spawn()),
+      pageUrl: deps.pageUrl(), policy: deps.policy, limits: instanceLimits(loaded.manifest.limits), clock: deps.clock, slots: deps.slots, spawn: () => deps.meters.of({ key: placementId(placement), installId: install.id, work, handsOut: mayHandOut(bound?.held ?? new Set()), takeBack: (units: number[]): void => { if (closing === null && instance?.state === 'running') instance.postEvent({ work_stop: { units } }); } }, deps.spawn()),
       ports: bound.ports.ihttp === undefined ? bound.ports : { ...bound.ports, ihttp: reportingVia(bound.ports.ihttp, toolbar.via) },
     });
     if (!launch.ok) {

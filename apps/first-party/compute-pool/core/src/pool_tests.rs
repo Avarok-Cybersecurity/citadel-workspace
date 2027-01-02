@@ -1,4 +1,5 @@
 use super::*;
+use crate::wire::work;
 
 fn job() -> Job {
     Job::Primes { lo: 0, hi: 80_000 }
