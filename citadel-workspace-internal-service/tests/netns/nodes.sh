@@ -21,6 +21,7 @@ start_network() {
   within 10 test -s "$WORK/net-D.log" && within 10 test -s "$WORK/net-T.log" && within 10 test -s "$WORK/net-S.log" || stuck "the network's own services never started"
 }
 # The agent and the server each take three; a test may have the network answer on more.
+stun_ports() { local IFS=,; echo "${STUN_PORTS[*]}"; }
 stun_list() { local p; for p in "${STUN_PORTS[@]:0:3}"; do printf '%s:%s\n' "$(v4 S)" "$p"; done; }
 
 # The shipped image's own configuration, with this network's name, STUN servers and paths, reached
@@ -184,6 +185,30 @@ start_helper() {
   start "helper-$1" "$1" "$WORK/bin/helper" serve --socket "$dir/helper.sock" --journal-dir "$dir/journal" \
     --callers "$dir/callers" --recovery-retry-secs 30
   within 15 test -S "$dir/helper.sock" || stuck "the helper on $1 never listened"
+}
+
+# On A itself: what any program asks the STUN servers the agent was given, whichever way it would
+# leave and whether or not the block lets it. Before its first agent starts.
+watch_questions() {
+  ip netns exec "$(ns A)" nft -f - <<EOF
+table inet questions {
+  counter asked { }
+  chain out {
+    type filter hook output priority -300; policy accept;
+    ip daddr $(v4 S) udp dport { $(stun_ports) } counter name asked
+    ip6 daddr $(v6 S) udp dport { $(stun_ports) } counter name asked
+  }
+}
+EOF
+}
+questions() { ip netns exec "$(ns A)" nft list counter inet questions asked | sed -n 's/.*packets \([0-9]*\).*/\1/p'; }
+# `judge_questions <before the tunnel> <now> <a contact was reached meanwhile>`: before it they must
+# have been counted, and meeting a contact is when an agent without a VPN asks.
+judge_questions() { if [ "$1" != "$2" ]; then echo fail; elif [ "$1" -gt 0 ] && [ "$3" = yes ]; then echo pass; else echo unproven; fi; }
+# `says_questions <before the tunnel> <a contact was reached meanwhile>`
+says_questions() {
+  local now; now=$(questions)
+  result the-listed-stun-servers-are-asked-nothing-while-the-vpn-is-on "$(judge_questions "$1" "$now" "$2")" "$((now - $1)) questions since the tunnel came up, $1 before it; a contact was reached meanwhile: $2"
 }
 
 # On A itself: packets for the exit, the server or the third peer that the routes put into the

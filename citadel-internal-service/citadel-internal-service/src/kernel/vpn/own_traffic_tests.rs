@@ -206,3 +206,16 @@ fn an_app_cannot_send_the_link_of_an_account_with_a_vpn_through_the_tunnel() {
     signed_out.signed_out(ME);
     assert!(!signed_out.app(ME), "it still counts, for the block");
 }
+
+/// A volunteer helps chats, files and calls with the VPN on: the link to one is made, on the side
+/// the person chose, and waits for nothing once the tunnel is up.
+/// Control: have `waits` say yes for every contact and both fail.
+#[test]
+fn a_volunteer_who_carries_no_vpn_is_still_reached_with_it_on() {
+    for (include, side) in [(false, Outside), (true, Through)] {
+        let traffic = running(include, None);
+        let link = to(ME, VOLUNTEER);
+        assert_eq!(traffic.side(link), side);
+        assert!(!traffic.waits(link), "included: {include}");
+    }
+}

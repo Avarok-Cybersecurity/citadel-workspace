@@ -9,9 +9,11 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+const STUN_QUIET = "the-listed-stun-servers-are-asked-nothing-while-the-vpn-is-on";
 const BOTH = [
   "a-self-hosted-server-offers-its-own-relay", "traffic-after-60s", "workspace-after-60s", "new-direct-path-to-a-third-peer",
   "reconnects-to-the-server-by-name", "traffic-after-the-reconnect", "agents-own-traffic-stays-outside", "leak-check-sees-a-planted-leak",
+  STUN_QUIET,
 ];
 const OWN_SERVER = [
   "traffic-leaves-from-the-workspaces-own-server", "the-way-to-the-server-stays-outside-its-own-tunnel", "nothing-goes-round-a-tunnel-through-the-own-server",
@@ -26,7 +28,7 @@ export const CASES = {
     "no-lookup-leaves-while-the-exit-is-gone", "no-lookup-leaves-while-the-exit-is-gone-in-use", "traffic-over-a-relay-and-back-to-direct",
     "a-relay-that-works-is-kept-with-a-good-direct-line", "a-person-who-picks-the-direct-line-gets-it",
     "a-relay-that-takes-no-more-is-left-for-the-direct-line", "nothing-leaves-while-the-line-changes"],
-  included: ["a-contact-is-reached-and-sent-nothing-outside-the-tunnel", "what-the-tunnel-runs-over-stays-outside", "a-contact-is-sent-nothing-outside-while-blocked"],
+  included: [STUN_QUIET, "a-contact-is-reached-and-sent-nothing-outside-the-tunnel", "what-the-tunnel-runs-over-stays-outside", "a-contact-is-sent-nothing-outside-while-blocked"],
   "own-server": OWN_SERVER,
   "own-server-included": OWN_SERVER,
   "own-server-records": [

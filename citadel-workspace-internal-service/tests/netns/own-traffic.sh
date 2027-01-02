@@ -49,12 +49,14 @@ start_exit "$(accepts '"vpn-e2e-client"')"
 within 120 exit_up || stuck "the exit's agent never opened its device"
 
 say "a client that sends Citadel's own traffic through too"
+watch_questions
 start_helper A
 INCLUDE_CITADEL=true
 start_client A '["all"]' vpn-e2e-exit
 INCLUDE_CITADEL=false
 within 240 carries || stuck "the client's tunnel never carried"
 watch_carriers "$(tunnel_dev)"
+ASKED=$(questions)
 
 say "an account the client is connected to"
 start_helper P
@@ -65,6 +67,8 @@ sleep 40
 SHOWN=$(wire a_p)
 if [ "$SHOWN" != 0 ]; then ok=fail; elif [ "$REACHED" = yes ] && carries; then ok=pass; else ok=unproven; fi
 result a-contact-is-reached-and-sent-nothing-outside-the-tunnel "$ok" "$SHOWN packets from the client to the contact outside the tunnel; reached: $REACHED"
+
+says_questions "$ASKED" "$REACHED"
 
 SWALLOWED=$(ip netns exec "$(ns A)" nft list counter inet own swallowed | sed -n 's/.*packets \([0-9]*\).*/\1/p')
 if [ "$SWALLOWED" != 0 ]; then ok=fail; elif flows 60 a_x x_a a_s s_a; then ok=pass; else ok=unproven; fi

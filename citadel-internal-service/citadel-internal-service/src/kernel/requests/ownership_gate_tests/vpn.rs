@@ -1,10 +1,12 @@
-//! An account's VPN choices are read and written by its own windows only.
+//! An account's VPN choices, the prompt for the helper and the line it lends are for its own windows
+//! only: one agent serves every account on the computer, and programs beside the page reach it too.
 use super::{gate_decision, refusal_response, requires_owned_session, GateDecision, REFUSED};
 use citadel_internal_service_types::vpn::{VpnAction, VpnFailureReason, VpnSettings};
+use citadel_internal_service_types::vpn_offer::{VpnOffer, VpnOfferRefusal};
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use uuid::Uuid;
 
-fn all(request_id: Uuid) -> [InternalServiceRequest; 3] {
+fn all(request_id: Uuid) -> [InternalServiceRequest; 6] {
     [
         InternalServiceRequest::GetVpnSettings { request_id, cid: 7 },
         InternalServiceRequest::SetVpnSettings {
@@ -16,6 +18,17 @@ fn all(request_id: Uuid) -> [InternalServiceRequest; 3] {
             request_id,
             cid: 7,
             action: VpnAction::Resume,
+        },
+        InternalServiceRequest::VpnAct {
+            request_id,
+            cid: 7,
+            action: VpnAction::PrepareHelper,
+        },
+        InternalServiceRequest::GetVpnOffer { request_id, cid: 7 },
+        InternalServiceRequest::SetVpnOffer {
+            request_id,
+            cid: 7,
+            offer: VpnOffer::unchosen(),
         },
     ]
 }
@@ -46,6 +59,10 @@ fn a_refused_vpn_request_is_answered_with_its_own_request_id() {
             InternalServiceResponse::VpnSettingsFailure(f) => assert_eq!(
                 (f.request_id, f.cid, f.reason),
                 (Some(request_id), 7, VpnFailureReason::NotYourSession)
+            ),
+            InternalServiceResponse::VpnOfferFailure(f) => assert_eq!(
+                (f.request_id, f.cid, f.reason),
+                (Some(request_id), 7, VpnOfferRefusal::NotYourSession)
             ),
             other => panic!("wrong response shape: {other:?}"),
         }

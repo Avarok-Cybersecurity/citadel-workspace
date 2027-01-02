@@ -36,12 +36,14 @@ test("with nothing tolerated, any failure, an unproven, a waiting, a missing and
 });
 
 test("the script reports exactly the cases verdict.mjs names", () => {
+  const questions = [...read("nodes.sh").matchAll(/^  result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
+  const asksAbout = (name) => (/^says_questions /m.test(read(name)) ? questions : []);
   const script = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh"].map(read).join("");
   const named = new Set([...script.matchAll(/(?:result|reads_target|blocked_state|exit_goes_under \S+|name=)\s*([a-z][a-z0-9]*(?:-[a-z0-9]+)+)/g)].map((m) => m[1]));
-  assert.deepEqual([...named].sort(), [...new Set([...CASES.split, ...CASES.full])].sort());
+  assert.deepEqual([...named, ...asksAbout("full-tunnel.sh")].sort(), [...new Set([...CASES.split, ...CASES.full])].sort());
 
   const own = [...read("own-traffic.sh").matchAll(/^result ([a-z][a-z0-9-]+)/gm)].map((m) => m[1]);
-  assert.deepEqual(own.sort(), [...CASES.included].sort());
+  assert.deepEqual([...own, ...asksAbout("own-traffic.sh")].sort(), [...CASES.included].sort());
 
   const server = [...read("own-server-cases.sh").matchAll(/^  result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
   assert.deepEqual(server.sort(), [...CASES["own-server"]].sort());
@@ -140,6 +142,12 @@ test("a block stays only when it was there at every look, for longer than any ti
 test("the line no restarted agent may log under its block is one the agent has", () => {
   const [, line] = /says=\$\(said "\$host" "([^"]+)"\)/.exec(read("restarted-cases.sh"));
   assert.ok(readFileSync(join(here, "../../../citadel-internal-service/citadel-internal-service/src/kernel/vpn/ended.rs"), "utf8").includes(line), line);
+});
+
+test("no question asked is a pass only when they were counted before the tunnel and a contact was met", () => {
+  const judge = /^judge_questions\(\).*$/m.exec(read("nodes.sh"))[0];
+  const of = (...args) => spawnSync("bash", ["-euc", `${judge}\njudge_questions "$@"`, "judge", ...args], { encoding: "utf8" }).stdout.trim();
+  assert.deepEqual([of("6", "6", "yes"), of("6", "7", "yes"), of("0", "3", "no"), of("0", "0", "yes"), of("6", "6", "no")], ["pass", "fail", "fail", "unproven", "unproven"]);
 });
 
 test("what must all hold is a pass only when all of it does", () => {

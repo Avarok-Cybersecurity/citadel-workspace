@@ -39,6 +39,7 @@ say "a leak planted before the tunnel must be seen"
 . "$HERE/blocked-cases.sh"
 watch_who_asks
 watch_dns
+watch_questions
 person canary "$(v4 X)" "$CANARY_PORT" >/dev/null
 person canary "$(v4 T)" "$CANARY_PORT" >/dev/null
 person canary "$(v4 S)" "$CANARY_PORT" >/dev/null
@@ -50,7 +51,7 @@ say "the client signs in, and its tunnel comes up"
 start_helper A
 start_client A "$([ "$MODE" = full ] && echo '["all"]' || echo "[\"$(v4 T)/32\", \"$(v6 T)/128\"]")" vpn-e2e-exit
 within 240 through_tunnel || stuck "the client's tunnel never came up"
-UP=$SECONDS
+UP=$SECONDS ASKED=$(questions) MET=no
 # Its server's name was looked up before the tunnel, and the planted question went out: both counters count.
 [ "$(dns_left agent)" -gt 0 ] && [ "$(dns_left others)" -gt 0 ] && DNS_COUNTED=yes || DNS_COUNTED=no
 watch_own "$(tunnel_dev)"
@@ -111,7 +112,7 @@ fi
 
 # Both ways, still, a while after the punch: packets that only knocked are not a path.
 going_direct() { local a p; a=$(wire a_p) p=$(wire p_a); sleep 10; [ $(($(wire a_p) - a)) -ge 3 ] && [ $(($(wire p_a) - p)) -ge 3 ]; }
-if within 40 going_direct; then ok=pass; else ok=fail; fi
+if within 40 going_direct; then ok=pass MET=yes; else ok=fail; fi
 result new-direct-path-to-a-third-peer "$ok" "$(wire a_p) packets client to peer and $(wire p_a) back, outside the tunnel"
 
 say "the client's connection to its server is cut"
@@ -138,6 +139,7 @@ if [ "$MODE" = split ]; then
   fi
 fi
 
+says_questions "$ASKED" "$MET"
 both_ways a_s s_a && SERVER_FLOWS=yes || SERVER_FLOWS=no
 LEFT_X=$(($(wire leak_x) - MARK_X)) LEFT_S=$(($(wire leak_s) - MARK_S)) LEFT_O=$(($(wire leak_other) - MARK_O)) LEFT_D=$(asked_of_d "$MARK_D" others | wc -l)
 reads_target traffic-after-the-reconnect

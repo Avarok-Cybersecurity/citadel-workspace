@@ -66,3 +66,7 @@ async fn a_volunteer_that_stops_ends_both_routes_through_it_at_once() {
     })
     .await
 }
+
+#[cfg(unix)]
+#[path = "hub_own_vpn_tests.rs"]
+mod own_vpn;
