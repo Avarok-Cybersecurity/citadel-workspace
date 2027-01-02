@@ -9,8 +9,11 @@ import { settled } from './checks-controls.mjs';
  */
 const phoneOf = (viewport) => viewport.width < 768;
 const windowsSrc = `[...document.querySelectorAll('[data-testid^="desk-window-"]')].filter((el) => /^desk-window-\\d+$/.test(el.dataset.testid)).map((el) => { const r = el.getBoundingClientRect(); const g = document.querySelector('.desk-stage').getBoundingClientRect(); return { id: el.dataset.testid, x: Math.round(r.x - g.x), y: Math.round(r.y - g.y), w: Math.round(r.width), h: Math.round(r.height) }; })`;
-/** Which looks have a rule in a stylesheet on the page: a look is fetched with its sheet. */
-const sheetsSrc = `[...new Set([...document.styleSheets].flatMap((sh) => { try { return [...sh.cssRules]; } catch { return []; } }).flatMap((r) => (r.selectorText ?? '').match(/data-look=["']([a-z]+)["']/)?.[1] ?? []))].sort()`;
+/**
+ * Which looks have a rule in a stylesheet on the page: a look is fetched with its sheet. A rule that also names a
+ * start bar is not a look's: it is the pairs' table (components/desktop/bars/pairs.css), which comes with every bar.
+ */
+const sheetsSrc = `[...new Set([...document.styleSheets].flatMap((sh) => { try { return [...sh.cssRules]; } catch { return []; } }).flatMap((r) => (/data-bar=/.test(r.selectorText ?? '') ? [] : (r.selectorText ?? '').match(/data-look=["']([a-z]+)["']/)?.[1] ?? [])))].sort()`;
 
 async function aStyleIsChosenAtOnceAndKeepsEveryWindow({ page, url, viewport }) {
   // From the look a person who never chose has: the stage draws that one until what is kept has been read.

@@ -95,6 +95,10 @@ describe('what a bar holds on to', () => {
     expect([at('islands', {}).names, at('islands', {}).search]).toEqual(['front', 'field']);
     expect([at('islands', { windows: wins(14, 7), suspended: 6 }).names, at('islands', { windows: wins(14, 7), suspended: 6 }).search]).toEqual(['front', 'icon']);
   });
+  it('Filament never names a window in the bar and never opens its search, however wide the desktop', () => {
+    expect([at('filament', { widthPx: 2576, windows: wins(1, 1) }).names, at('filament', { widthPx: 2576, windows: wins(1, 1) }).search]).toEqual(['none', 'icon']);
+    expect(at('filament', { widthPx: 2576, windows: wins(3, 1) }).runs.flatMap((r: LaidRun): boolean[] => r.items.map((i: LaidItem): boolean => i.named))).toEqual([false, false, false]);
+  });
   it('Baseline gives up its search field before a name', () => {
     expect([at('baseline', {}).names, at('baseline', {}).search]).toEqual(['all', 'icon']);
   });

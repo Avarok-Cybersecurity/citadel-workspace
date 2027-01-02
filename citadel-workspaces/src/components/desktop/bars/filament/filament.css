@@ -1,0 +1,59 @@
+/*
+ * Filament (Filament.tsx): a dock of the look's glass off the edge, as wide as what it holds. A
+ * window is its plate alone: a ring says it is in front, the light under it how it stands, a
+ * badge how many windows it stands for. Under a full-screen window the dock is put away (clipped
+ * where it stands, so the keyboard still finds it) and the line at the foot shows instead.
+ * Colours are the look's tokens; sizes are its description's (lib/desktop/bars/builtin/filament.ts).
+ */
+.sb-sink { display: contents; }
+.sb[data-bar='filament'] { --sb-light-at: -6px; --sb-start-word: none; position: absolute; z-index: 40; left: 50%; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); height: 56px; padding: 0 9px; gap: 12px; border-radius: calc(var(--desk-ctl-radius) + 9px); background: var(--sb-glass); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: var(--sb-lift); }
+.sb[data-bar='filament'] .sb-zone { gap: 2px; }
+.sb[data-bar='filament'] .sb-start { min-width: 44px; padding: 0 3px; }
+.sb[data-bar='filament'] .desk-brand { width: 38px; height: 38px; }
+.sb[data-bar='filament'] .sb-ctl { min-height: 40px; }
+.sb[data-bar='filament'] .sb-win { height: 44px; }
+.sb[data-bar='filament'] .sb-win, .sb[data-bar='filament'] .sb-win:hover:not(:disabled) { background: none; }
+.sb[data-bar='filament'] .sb-win > :first-child { border-radius: var(--desk-plate-radius); transform-origin: 50% 100%; }
+.sb[data-bar='filament'] .sb-win[data-standing='front'] > :first-child, .sb[data-bar='filament'] .sb-win[data-state='open'] > :first-child { box-shadow: 0 0 0 1.5px var(--sb-flat), 0 0 0 3.5px var(--sb-light); }
+.sb[data-bar='filament'] .sb-win[data-standing='minimised'] > :first-child { transform: scale(0.76); }
+.sb[data-bar='filament']:not([data-phone='true']) .sb-count { position: absolute; right: -3px; top: -3px; margin: 0; background: hsl(var(--card)); color: hsl(var(--card-foreground)); box-shadow: 0 0 0 1px hsl(var(--border)); }
+.sb[data-bar='filament']:not([data-phone='true']) .sb-count[data-more='true'] { position: static; background: none; color: inherit; box-shadow: none; }
+.sb[data-bar='filament'] .sb-dot { left: auto; right: -2px; top: -2px; }
+.sb[data-bar='filament'] .sb-count ~ .sb-dot { right: auto; left: -2px; }
+/* pointing at a plate lifts it and, a little, the two beside it */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sb[data-bar='filament'] .sb-win { transition: margin 160ms var(--sb-ease); }
+  .sb[data-bar='filament'] .sb-win > :first-child { transition: transform 160ms var(--sb-ease); }
+  .sb[data-bar='filament'] .sb-win:hover { margin: 0 7px; }
+  .sb[data-bar='filament'] .sb-win:hover > :first-child { transform: scale(1.3); }
+  .sb[data-bar='filament'] .sb-win:hover + .sb-win, .sb[data-bar='filament'] .sb-win:has(+ .sb-win:hover) { margin: 0 3px; }
+  .sb[data-bar='filament'] .sb-win:hover + .sb-win > :first-child, .sb[data-bar='filament'] .sb-win:has(+ .sb-win:hover) > :first-child { transform: scale(1.13); }
+}
+.sb[data-bar='filament'] .desk-zz-box > * { width: 18px !important; height: 18px !important; }
+
+/* under a full-screen window: the dock is put away, the line shows */
+.sb-sink[data-filled='true'] .sb[data-bar='filament'] { clip-path: inset(100% -40px -40px -40px); opacity: 0; }
+.sb-sink[data-filled='true']:has(.sb:focus-within, .sb [aria-expanded='true'], .sb [data-state='open']) .sb[data-bar='filament'], .sb-sink[data-raised='true'] .sb[data-bar='filament'] { clip-path: inset(-100vh -40px -40px -40px); opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .sb-sink[data-filled='true'] .sb[data-bar='filament'] { transition: clip-path 300ms var(--sb-ease), opacity 200ms var(--sb-ease); } }
+.sb-line { position: absolute; z-index: 39; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; height: 14px; padding: 0 10px; background: var(--sb-flat); color: var(--sb-ink); font-size: 10.5px; font-weight: 650; line-height: 14px; }
+.sb-line:focus-visible { outline: 2px solid var(--sb-ring); outline-offset: -2px; }
+.sb-line-lights { display: flex; align-items: center; gap: 4px; }
+.sb-line-lights s { width: 22px; height: 3px; border-radius: 2px; background: var(--sb-quiet); }
+.sb-line-lights s[data-standing='front'] { width: 40px; background: var(--sb-light); }
+.sb-line-lights s[data-standing='asking'] { background: var(--sb-go); }
+.sb-line-lights s[data-standing='minimised'] { width: 6px; }
+.sb-line-status { position: absolute; right: 10px; top: 0; display: flex; align-items: center; gap: 8px; height: 14px; }
+.sb-line-call { width: 7px; height: 7px; border-radius: 50%; background: var(--sb-go); }
+/* the lip: what says the line can be pressed, and what a finger presses */
+.sb-lip { position: absolute; left: calc(50% - 28px); bottom: 100%; display: flex; align-items: center; justify-content: center; width: 56px; height: 14px; border-radius: 9px 9px 0 0; background: var(--sb-flat); color: var(--sb-ink); }
+.sb-sink[data-raised='true'] .sb-lip svg { transform: rotate(180deg); }
+@media (pointer: coarse) { .sb-lip { height: 30px; align-items: flex-start; padding-top: 4px; } }
+@media (forced-colors: active) { .sb-line, .sb-lip { border: 1px solid CanvasText; } .sb-line-lights s { background: CanvasText; forced-color-adjust: none; } .sb-line-lights s[data-standing='front'] { background: Highlight; } }
+
+/* Where glass cannot be had (no blur, or asked for less of it) the dock is the look's flat surface. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .sb[data-bar='filament'] { background: var(--sb-flat); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .sb[data-bar='filament'] { background: var(--sb-flat); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.desk[data-plain] .sb[data-bar='filament'], :root.lite-motion .sb[data-bar='filament'] { background: var(--sb-flat); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+.sb[data-bar='filament'][data-phone='true'] { --sb-light-at: -6px; position: relative; left: 0; bottom: 0; transform: none; width: auto; max-width: none; gap: var(--sb-between); margin: 8px var(--sb-inset); padding: 0 6px; }
+@media (forced-colors: active) { .sb[data-bar='filament'] { border: 1px solid CanvasText; } }

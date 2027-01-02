@@ -7,7 +7,7 @@
  * and the bar's stylesheet (through `fitVars`) read the same numbers, so what was computed is
  * what is drawn.
  */
-export const BAR_IDS = ['baseline', 'sill', 'islands'] as const;
+export const BAR_IDS = ['baseline', 'sill', 'islands', 'filament'] as const;
 export type BarId = (typeof BAR_IDS)[number];
 /** The bar a person who has not chosen gets. */
 export const FIRST_BAR: BarId = 'baseline';

@@ -7,6 +7,7 @@ import { START_BAR_USE_CHECKS } from './checks-start-bars-use.mjs';
 import { START_BAR_CHOICE_CHECKS } from './checks-start-bars-choice.mjs';
 import { START_BAR_MOVE_CHECKS } from './checks-start-bars-moves.mjs';
 import { START_BAR_EDGE_CHECKS } from './checks-start-bars-edges.mjs';
+import { START_BAR_SUNK_CHECKS } from './checks-start-bars-sunk.mjs';
 
 /**
  * The start bars, in a real browser: every bar in every look (a person chooses the two apart), at
@@ -116,4 +117,4 @@ async function everyWordAndShapeReadsAsPainted({ page, url, viewport }) {
   }
 }
 
-export const START_BAR_CHECKS = { ...forEveryStyle({ aFullBarFitsAtEveryWidth, aFingerHasFortyFourPixels, everyWordAndShapeReadsAsPainted }), ...START_BAR_USE_CHECKS, ...START_BAR_MOVE_CHECKS, ...START_BAR_EDGE_CHECKS, ...START_BAR_CHOICE_CHECKS };
+export const START_BAR_CHECKS = { ...forEveryStyle({ aFullBarFitsAtEveryWidth, aFingerHasFortyFourPixels, everyWordAndShapeReadsAsPainted }), ...START_BAR_USE_CHECKS, ...START_BAR_MOVE_CHECKS, ...START_BAR_EDGE_CHECKS, ...START_BAR_SUNK_CHECKS, ...START_BAR_CHOICE_CHECKS };
