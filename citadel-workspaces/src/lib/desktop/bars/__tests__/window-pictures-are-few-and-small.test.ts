@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PICTURE_LIMITS, canBePictured, emptied, leftBehind, onlyOf, pictureFor, pictureSize, withPicture, type Change, type Pictures } from '../window-pictures';
+import { PICTURE_LIMITS, canBePictured, emptied, leftBehind, onlyOf, pictureFor, pictureSize, withPicture, type Change, type PictureLimits, type Pictures } from '../window-pictures';
 
 const held = (...ids: number[]): Pictures<string> => ids.map((id: number) => ({ id, picture: `p${id}` }));
 
@@ -30,7 +30,7 @@ describe('the pictures held of windows', () => {
 });
 
 describe('what can be pictured', () => {
-  const limits = PICTURE_LIMITS;
+  const limits: PictureLimits = PICTURE_LIMITS;
   it('a window of our own elements can', () => {
     expect(canBePictured({ elements: 400, frames: 0, closedCanvases: 0 }, limits)).toBe(true);
   });

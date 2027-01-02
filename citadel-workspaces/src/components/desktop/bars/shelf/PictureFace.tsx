@@ -3,7 +3,7 @@
  * the corner; otherwise its app's icon on a plain card, never something made to look like a
  * picture. An app's windows together stand as a fan of up to three.
  */
-import { createContext, useContext, useLayoutEffect, useRef, type RefObject } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, type Context, type Provider, type RefObject } from 'react';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import type { FaceProps } from '../parts/window-face';
@@ -12,8 +12,8 @@ import type { FaceProps } from '../parts/window-face';
 const FAN: number = 3;
 type PictureOf = (id: number) => HTMLCanvasElement | null;
 
-const Pictures = createContext<PictureOf | null>(null);
-export const PicturesProvider = Pictures.Provider;
+const Pictures: Context<PictureOf | null> = createContext<PictureOf | null>(null);
+export const PicturesProvider: Provider<PictureOf | null> = Pictures.Provider;
 
 function Picture({ picture }: { picture: HTMLCanvasElement }): JSX.Element {
   const box: RefObject<HTMLSpanElement> = useRef<HTMLSpanElement>(null);

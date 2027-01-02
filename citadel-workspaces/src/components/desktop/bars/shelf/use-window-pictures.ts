@@ -32,13 +32,13 @@ export function useWindowPictures<E, P>(taker: PictureTaker<E, P>, asked: Pictur
   const openKey: string = open.join(',');
   live.current = { open: new Set<number>(open), seen, mounted: live.current.mounted };
 
-  const apply = useCallback((change: Change<P>): void => {
+  const apply: (change: Change<P>) => void = useCallback((change: Change<P>): void => {
     held.current = change.held;
     change.dropped.forEach(taker.free);
     if (live.current.mounted) drawn();
   }, [taker]);
 
-  const photograph = useCallback(async (id: number): Promise<void> => {
+  const photograph: (id: number) => Promise<void> = useCallback(async (id: number): Promise<void> => {
     if (live.current.seen || !live.current.open.has(id)) return;
     const window: E | null = taker.find(id);
     if (window === null) return;

@@ -51,7 +51,7 @@ describe('the pictures of windows', () => {
   it('a window behind that could not be pictured at rest is not tried again at every rest', async () => {
     const f: Fake = fake();
     const found: number[] = [];
-    const find = f.taker.find;
+    const find: (id: number) => string | null = f.taker.find;
     f.taker.find = (id: number): string | null => { found.push(id); return id === 3 ? null : find(id); };
     const { rerender } = renderHook((p: PicturesAsked) => useWindowPictures(f.taker, p), { initialProps: asked({}) });
     await pass(1000);
