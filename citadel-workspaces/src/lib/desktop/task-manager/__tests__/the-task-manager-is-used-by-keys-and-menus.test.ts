@@ -4,11 +4,11 @@ import { rowsOf, type TaskRow } from '../rows';
 import { NO_GPU } from '../figure';
 import { detailsOf } from '../details';
 import { offFor, taskMenus, type RowActs } from '../menus';
-import { FIRST_VIEW, keyed, standing, viewReducer, type ViewDo, type ViewState } from '../view-state';
+import { FIRST_VIEW, keyed, standing, viewReducer, type ViewDo, type Keyed, type ViewState } from '../view-state';
 
 const ROWS: readonly TaskRow[] = rowsOf({ place: 'Here', running: [{ key: 'a', app: 'Notepad', open: 'List', elsewhere: null, openedAt: 1, suspends: true }], suspended: [{ id: 'x', app: 'Clock', open: 'Timer', holds: 'Paused at 12:40', at: 5, kept: 4096, again: 'resume' }], readings: new Map(), silent: new Map() });
 const [desktop, notepad, clock]: readonly TaskRow[] = ROWS;
-const press = (s: ViewState, ...keys: readonly string[]): ViewState => keys.reduce((now: ViewState, key: string): ViewState => { const d = keyed(key, now, ROWS); return d === null || d.kind === 'to-search' ? now : viewReducer(now, d); }, s);
+const press = (s: ViewState, ...keys: readonly string[]): ViewState => keys.reduce((now: ViewState, key: string): ViewState => { const d: Keyed | null = keyed(key, now, ROWS); return d === null || d.kind === 'to-search' ? now : viewReducer(now, d); }, s);
 
 describe('the keys', () => {
   it('go through the rows and stop at either end', () => {

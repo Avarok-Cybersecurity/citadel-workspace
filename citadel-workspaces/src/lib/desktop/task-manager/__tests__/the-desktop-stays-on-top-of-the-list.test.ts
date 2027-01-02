@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { laidOut, roomOf, stacks, type Laid } from '../columns';
 import { is, UNMEASURED } from '../figure';
-import { counted, listed, rowsOf, sortFor, type TaskRow } from '../rows';
+import { counted, listed, rowsOf, sortFor, type Running, type TaskRow } from '../rows';
 
-const run = (key: string, app: string, open: string = '') => ({ key, app, open, elsewhere: null, openedAt: 1, suspends: true });
+const run = (key: string, app: string, open: string = ''): Running => ({ key, app, open, elsewhere: null, openedAt: 1, suspends: true });
 const ROWS: readonly TaskRow[] = rowsOf({
   place: 'Technology', running: [run('a', 'Notepad', 'Budget notes'), run('b', 'Render farm'), run('c', 'Docs', 'Q1 plan'), run('d', 'Polls')],
   suspended: [{ id: 'x', app: 'Clock', open: 'Timer', holds: '', at: 5, kept: 4096, again: 'resume' }, { id: 'y', app: 'Docs', open: 'Offer', holds: '', at: 9, kept: 4096, again: 'resume' }],

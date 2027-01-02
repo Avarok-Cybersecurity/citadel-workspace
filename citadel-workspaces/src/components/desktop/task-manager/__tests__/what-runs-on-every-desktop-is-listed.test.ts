@@ -1,6 +1,6 @@
 /** What the Task Manager is told of the desktops: the real desks, windows and cards; only what a browser window would do is counted instead of done. */
 import { describe, expect, it } from 'vitest';
-import { AppWindows } from '@/lib/desktop/app-window/app-window';
+import { AppWindows, type AppWindow } from '@/lib/desktop/app-window/app-window';
 import { fileKey } from '@/lib/desktop/desk-files';
 import { desksReducer, type Desks, type DesksAction } from '@/lib/desktop/desks';
 import { EMPTY_STRIP, type StripDesk } from '@/lib/desktop/strip';
@@ -20,7 +20,7 @@ const DESKS: Desks = STEPS.reduce((s: Desks, a: DesksAction): Desks => desksRedu
 function tasks(drawn: readonly string[]): { readonly desk: TaskDesk; readonly did: string[] } {
   const did: string[] = [];
   const windows: AppWindows = new AppWindows({ suspended: null, close: (): void => undefined, another: (): void => undefined, say: (): void => undefined }, (): number => 50);
-  const of = (win: DeskWindow, desk: string) => windows.of(`${desk}#${win.id}`, { place: { desk, id: win.id }, title: '', rect: win.rect, mode: win.mode, file: null });
+  const of = (win: DeskWindow, desk: string): AppWindow => windows.of(`${desk}#${win.id}`, { place: { desk, id: win.id }, title: '', rect: win.rect, mode: win.mode, file: null });
   const entryFor = (a: WindowApp): DeskEntry => ({ app: a, name: a.kind === 'app' ? a.appId : a.kind, icon: null });
   const none = (): void => undefined;
   const entryOf = (win: DeskWindow): DeskEntry => ({ ...entryFor(win.app), name: win.app.kind === 'app' && win.app.file !== undefined ? 'List.txt' : entryFor(win.app).name });

@@ -13,7 +13,7 @@ const B = (sent: number, received: number): Moved => ({ sent, received });
 const APP: Running = { key: 'a', app: 'Notepad', open: '', elsewhere: null, openedAt: 1, suspends: true };
 
 describe('the agent is asked', () => {
-  const asker = netAsker({ timeoutMs: 1000, newRequestId: (): string => 'r1', send: async (request: AppNetRequest): Promise<void> => {
+  const asker: NetPorts['ask'] = netAsker({ timeoutMs: 1000, newRequestId: (): string => 'r1', send: async (request: AppNetRequest): Promise<void> => {
     const { cid, install_id, request_id } = request.GetAppNetUsage;
     const answers: Readonly<Record<string, unknown>> = {
       mine: { AppNetUsage: { cid, request_id, install_id, bytes_in: 300n, bytes_out: 20n, requests: 2n, refused: 0n } },
