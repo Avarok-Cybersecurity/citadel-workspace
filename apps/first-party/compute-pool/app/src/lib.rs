@@ -4,21 +4,22 @@
 //! the toolbar forces P2P or the relay to show each one, and its refusal. Everything the app
 //! decides is in `compute-pool-core`; this crate performs its actions.
 
-use citadel_app_sdk::ihttp::{self, Address, FanoutLimits, Outbound, Outcome, ServeOn, Via};
+use citadel_app_sdk::ihttp::{
+    self, Address, FanoutHandle, FanoutLimits, Outbound, Outcome, ServeOn, Via,
+};
 use citadel_app_sdk::topic::{self, Topic, TopicEvent};
 use citadel_app_sdk::types::calls::{EventKind, HttpMethod, Route};
 use citadel_app_sdk::types::{decode, encode};
 use citadel_app_sdk::SuspendReason;
-use citadel_app_sdk::{canvas, events, export_app, log, storage, ui};
+use citadel_app_sdk::{canvas, events, export_app, log, storage, ui, work};
 use citadel_app_sdk::{App, AppContext, AppEvent, CloseContext, CloseReason, InitFailure};
 use compute_pool_core::dashboard;
-use compute_pool_core::jobs::Job;
 use compute_pool_core::limits::*;
 use compute_pool_core::pool::{Action, Mode, Pool, Record};
 use compute_pool_core::wire::{self, PoolMsg, ROUTES, TOPIC};
 
 mod parts;
-use parts::{answer_of, toolbar};
+use parts::{answer_of, heard, job_of, mode_of, toolbar};
 
 const HISTORY_KEY: &str = "history";
 
@@ -27,6 +28,10 @@ struct ComputePool {
     pool: Pool,
     topic: Option<Topic>,
     size: (f32, f32),
+    /// The fan-out in flight, or the last one: ending one that is over does nothing.
+    asking: Option<FanoutHandle>,
+    /// Whether the host takes reports of the work handed out.
+    reports_work: bool,
 }
 
 /// Opens the pool's topic; the pool hears whether it is in (`joined`) or why not.
@@ -87,6 +92,11 @@ impl ComputePool {
                 Action::Save(record) => self.save(&record),
                 Action::Log(line) => drop(log::info(&line)),
                 Action::JoinTopic => open_topic(),
+                Action::Report(units) if self.reports_work => {
+                    work::report(units).then(heard::<ComputePool>)
+                }
+                Action::Report(_) => {}
+                Action::StopWaiting => self.asking.take().into_iter().for_each(|f| f.cancel()),
             }
         }
     }
@@ -133,7 +143,8 @@ impl ComputePool {
             let actions = app.pool.finish();
             app.perform(actions);
         };
-        let _running = ihttp::fanout(targets, request, transport, limits, each, done);
+        let running = ihttp::fanout(targets, request, transport, limits, each, done);
+        self.asking = Some(running);
     }
 
     fn save(&self, record: &Record) {
@@ -181,6 +192,8 @@ impl App for ComputePool {
         let _ = events::subscribe(vec![EventKind::Pointer]);
         let _ = events::request_frames(true);
         Ok(ComputePool {
+            asking: None,
+            reports_work: ctx.has_work(),
             app_id: ctx.app_id,
             pool: Pool::new(&ctx.acting_username, 1),
             topic: None,
@@ -192,31 +205,19 @@ impl App for ComputePool {
         match event {
             AppEvent::Resize { width, height, .. } => self.size = (width as f32, height as f32),
             AppEvent::UiAction { id } => {
-                let job = match id.as_str() {
-                    "run-primes" => Some(Job::Primes {
-                        lo: 0,
-                        hi: 2_000_000,
-                    }),
-                    "run-sha" => Some(Job::ShaChain {
-                        seed: self.pool.now_ms,
-                        n: 20_000,
-                    }),
-                    "mode-prefer" | "mode-p2p" | "mode-relay" => {
-                        self.pool.mode = match id.as_str() {
-                            "mode-p2p" => Mode::P2p,
-                            "mode-relay" => Mode::Relay,
-                            _ => Mode::Prefer,
-                        };
-                        None
-                    }
-                    _ => None,
-                };
-                if let Some(job) = job {
+                if let Some(mode) = mode_of(&id) {
+                    self.pool.mode = mode;
+                }
+                if let Some(job) = job_of(&id, self.pool.now_ms) {
                     match self.pool.run(job) {
                         Some(actions) => self.perform(actions),
                         None => drop(ui::toast("A job is already running")),
                     }
                 }
+            }
+            AppEvent::WorkStop { units } => {
+                let actions = self.pool.stop(&units);
+                self.perform(actions);
             }
             _ => {}
         }

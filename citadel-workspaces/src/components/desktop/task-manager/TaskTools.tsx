@@ -4,13 +4,13 @@ import { Info, Search } from 'lucide-react';
 import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 import { COLUMN_IDS, COLUMNS, type ColumnId, type Laid, type Room } from '@/lib/desktop/task-manager/columns';
 import { FILTERS } from '@/lib/desktop/task-manager/menus';
-import type { Filter, TaskRow } from '@/lib/desktop/task-manager/rows';
+import { rowWords, type Filter, type TaskRow } from '@/lib/desktop/task-manager/rows';
 import type { ViewDo, ViewState } from '@/lib/desktop/task-manager/view-state';
 import { Columns3 } from '../desktop-icons';
 import { ActButton, type RowButton } from './row-acts';
 
 export interface TaskToolsProps {
-  state: ViewState; room: Room; counts: Readonly<Record<Filter, number>>; chosen: TaskRow | null; buttons: readonly RowButton[]; laid: Laid;
+  state: ViewState; room: Room; counts: Readonly<Record<Filter, number>>; /** How many are listed. */ shown: number; chosen: TaskRow | null; buttons: readonly RowButton[]; laid: Laid;
   search: RefObject<HTMLInputElement>; act: (what: ViewDo) => void;
 }
 
@@ -34,10 +34,10 @@ function ColumnList({ laid, act }: Pick<TaskToolsProps, 'laid' | 'act'>): JSX.El
   );
 }
 
-export function TaskTools({ state, room, counts, chosen, buttons, laid, search, act }: TaskToolsProps): JSX.Element {
+export function TaskTools({ state, room, counts, shown, chosen, buttons, laid, search, act }: TaskToolsProps): JSX.Element {
   const quiet: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const tight: boolean = room === 'narrow' || room === 'phone';
-  const named: string = chosen === null ? `${counts.all} rows` : [chosen.app, chosen.open].filter((s: string): boolean => s !== '').join(' · ');
+  const named: string = chosen === null ? rowWords(shown) : [chosen.app, chosen.open].filter((s: string): boolean => s !== '').join(' · ');
   return (
     <div className="tm-tools">
       <div className="tm-segs" role="group" aria-label="Which rows">

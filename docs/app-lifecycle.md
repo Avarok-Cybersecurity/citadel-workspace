@@ -111,6 +111,35 @@ What is kept is the person's own: sealed in this browser under their account
 to their other devices. One instance at a time holds an entry, by a Web Lock, so two tabs never
 resume the same one. An app that answers `CANNOT_READ` leaves it kept, and the person can save a copy.
 
+## Work an app hands to other computers: `work.report`
+
+An app that sends units of work to other members' computers says what became of each
+(`citadel_app_sdk::work::report`, ABI minor 8, `AppContext::has_work`), and the person sees in the
+Task Manager who works for it. Nothing is sent anywhere by this: it is a report to the page. It needs
+no grant, because it says less than the app may already do.
+
+| step | when | what follows |
+|---|---|---|
+| `waiting` | the unit is cut, and at no computer yet | `sent`, `here` |
+| `sent { to, bytes }` | it was handed to a member, or to the workspace's server | `back`, `lost`, `here` |
+| `back { bytes }` | its answer came | `checked` |
+| `checked { right }` | its answer was worked out again and compared | |
+| `lost` | the computer went away or gave no answer | `sent`, `here` |
+| `here` | the app does it itself | |
+
+A step that does not follow from the last is ignored (`host/work-ledger.ts`). A report over a bound in
+`citadel-app-sdk-types/src/calls/work.rs` is refused whole.
+
+What the person is told keeps the two sources apart. How long a computer worked is the page's own
+clock: for as long as it holds a unit, the way there and back included, so it is marked as an
+estimate. What was sent, received, answered and checked is the app's own word. A member the person
+cannot see is "a volunteer". An app that could reach another computer and reports nothing is "Not
+reported"; only one that holds no such grant is "All here".
+
+The person can take work back from a computer. The app gets `AppEvent::WorkStop { units }`: it gives
+up waiting for those units, does them itself, and reports them `here`. The other computer may still
+finish what it has begun; its answer is not used.
+
 ## The close grace: a bounded-cleanup contract
 
 The grace has two values, each defined in one place:

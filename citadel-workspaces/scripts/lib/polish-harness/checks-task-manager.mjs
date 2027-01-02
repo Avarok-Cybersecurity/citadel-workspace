@@ -11,13 +11,13 @@ import { LOOKS } from './checks-desktop.mjs';
  * about first; and nothing is asked of the agent while it is not on screen.
  */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const PAGES = ['mem', 'cpu', 'disk', 'net', 'gpu'];
-const phoneOf = (viewport) => viewport.width < 768;
+const PAGES = ['mem', 'cpu', 'disk', 'net', 'gpu', 'work'];
+export const phoneOf = (viewport) => viewport.width < 768;
 const askedOf = (page) => page.evaluate(() => Number(document.documentElement.dataset.asked ?? '0'));
 const rowsOf = (page) => page.locator('.tm-rb').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
 const focusedRow = (page) => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? null);
 
-async function open(page, url, more = '') {
+export async function open(page, url, more = '') {
   await page.goto(`${url('desk-task-manager')}${more}`);
   await page.getByTestId('task-manager').waitFor();
   await page.locator('.tm-tiles, .tm-page').first().waitFor();
@@ -34,14 +34,14 @@ const measure = (phone) => {
   const name = (el) => `${el.className?.baseVal ?? el.className} "${el.textContent.slice(0, 24)}"`;
   return { out: out.map(name), small: small.map(name), sideways: Math.max(root.scrollWidth - root.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth) };
 };
-async function fits(page, phone, where) {
+export async function fits(page, phone, where) {
   await settled(page);
   const m = await page.evaluate(measure, phone);
   assert.deepEqual(m.out, [], `${where}: outside the window or cut off`);
   assert.deepEqual(m.small, [], `${where}: under 44px`);
   assert.ok(m.sideways <= 1, `${where}: scrolls sideways by ${m.sideways}px`);
 }
-async function clean(page, where) {
+export async function clean(page, where) {
   const { violations } = await new AxeBuilder({ page }).include('[data-testid="task-manager"]').withTags(WCAG).analyze();
   assert.deepEqual(violations.map((v) => `${v.id} at ${v.nodes.slice(0, 2).map((n) => n.target).join(', ')}`), [], where);
 }
@@ -53,7 +53,7 @@ async function everyPageOfTheTaskManagerReads({ page, url, viewport }) {
   for (const id of PAGES) {
     await page.getByTestId(`tm-tile-${id}`).click();
     await fits(page, phone, id);
-    if (id === 'mem' || id === 'gpu') await clean(page, id);
+    if (['mem', 'gpu', 'work'].includes(id)) await clean(page, id);
   }
   if (phone) await page.getByTestId('tm-card').nth(1).click(); else await page.locator('.tm-rb').nth(1).dblclick();
   await page.getByTestId('tm-details').waitFor();
@@ -118,7 +118,7 @@ aShortWindowStillListsItsApps.colourBlind = true;
 
 async function whatIsNotMeasuredIsNeverAZero({ page, url, viewport }) {
   await open(page, url, '&agent=older&storage=off&heap=none&apps=none');
-  await page.waitForFunction((tiles) => document.querySelectorAll('.tm-tv[data-measured="false"]').length === tiles && ![...document.querySelectorAll('.tm-tv')].some((el) => el.textContent !== 'Not measured'), PAGES.length, { timeout: 5000 });
+  await page.waitForFunction((tiles) => document.querySelectorAll('.tm-tv[data-measured="false"]').length === tiles && ![...document.querySelectorAll('.tm-tv')].some((el) => !['Not measured', 'Not reported', 'No figure yet'].includes(el.textContent)), PAGES.length, { timeout: 5000 });
   assert.equal(await askedOf(page), 0, 'an agent that cannot answer is asked');
   const cells = await page.locator(phoneOf(viewport) ? '.tm-cv' : '.tm-r:not([data-kind="suspended"]) .tm-c').allTextContents();
   // What a suspended app handed over is this page's own to know, whatever nobody else measures.

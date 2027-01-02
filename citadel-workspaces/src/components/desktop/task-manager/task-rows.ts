@@ -1,6 +1,7 @@
 /** The rows of the Task Manager out of what its desktop and its sources say. Pure. */
 import type { AppUse, AppUses } from '@/lib/citadel-apps/host/app-meters';
 import { pageCpu, pageMemory, silentFor, takenBy } from '@/lib/desktop/task-manager/app-reads';
+import { hostsOf, type Hosts, type NameOf } from '@/lib/desktop/task-manager/hosts';
 import { is, WAITING } from '@/lib/desktop/task-manager/figure';
 import { movedBy } from '@/lib/desktop/task-manager/net-reads';
 import { DESKTOP_ROW, rowsOf, suspendedRow, type Figures, type Readings, type TaskRow } from '@/lib/desktop/task-manager/rows';
@@ -35,8 +36,9 @@ export function readingsOf(desk: TaskDesk, tasks: Tasks, storage: StorageRead): 
   return new Map<string, Read>([[DESKTOP_ROW, pageRead(tasks)], ...desk.running.map((r: RunningApp): [string, Read] => [r.key, { ...stored(r), ...takenBy(apps, r.key), ...moved(r) }])]);
 }
 
-export const taskRows = (desk: TaskDesk, readings: Readings, apps: AppUses | null): readonly TaskRow[] => rowsOf({
+export const taskRows = (desk: TaskDesk, readings: Readings, apps: AppUses | null, nameOf: NameOf, at: number): readonly TaskRow[] => rowsOf({
   place: desk.place, running: desk.running, readings,
+  hosts: new Map(desk.running.map((r: RunningApp): readonly [string, Hosts] => [r.key, hostsOf(apps, r.key, nameOf, at)])),
   silent: new Map([...apps ?? []].flatMap(([key, use]: readonly [string, AppUse]): readonly (readonly [string, number])[] => { const s: number | null = silentFor(use); return s === null ? [] : [[key, s]]; })),
   suspended: desk.suspended.map(({ entry, card }: SuspendedBox) => ({ id: entry.id, app: entry.appName, open: entry.title === entry.appName ? '' : entry.title, holds: [entry.tooltip, card.said ?? ''].filter((s: string): boolean => s !== '').join('. '), at: entry.at, kept: entry.kept?.bytes.byteLength ?? null, again: card.can })),
 });

@@ -55,6 +55,7 @@ export function fakeUi(rec: Recorder): UiPort {
     RequestHeight: recordingCall(rec, 'RequestHeight', okNow({ px: 0 })),
     SetMenus: recordingCall(rec, 'SetMenus', okNow(null)),
     KeepState: recordingCall(rec, 'KeepState', okLater(null)),
+    ReportWork: recordingCall(rec, 'ReportWork', okNow(null)),
   };
 }
 

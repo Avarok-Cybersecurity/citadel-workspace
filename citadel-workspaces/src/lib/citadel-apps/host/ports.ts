@@ -30,7 +30,7 @@ export type OpHandler<N extends OpName> = (args: OpArgs[N]) => PortReply<OpRepli
 type Port<N extends OpName> = { readonly [K in N]: OpHandler<K> };
 
 export type CanvasPort = Port<'CanvasMeasure' | 'CanvasDraw' | 'MeasureText'>;
-export type UiPort = Port<'SetToolbar' | 'OpenMenu' | 'ShowDialog' | 'ShowToast' | 'RequestHeight' | 'SetMenus' | 'KeepState'>;
+export type UiPort = Port<'SetToolbar' | 'OpenMenu' | 'ShowDialog' | 'ShowToast' | 'RequestHeight' | 'SetMenus' | 'KeepState' | 'ReportWork'>;
 export type EventsPort = Port<'Subscribe' | 'RequestFrames'>;
 export type NodesPort = Port<'NodeGet' | 'NodeChildren' | 'NodeReadMdx' | 'NodeCreate' | 'NodeRename' | 'NodeMove'>;
 export type MdPort = Port<'MdReadZone' | 'MdReplaceZone' | 'MdAppend'>;

@@ -19,4 +19,4 @@ export type AppEvent = "init" | { "suspend": { reason: SuspendReason, } } | "res
  * How it is saved back (`files.opened`); absent where it cannot be: it came from a
  * message, or another person keeps it. ABI minor 4.
  */
-saves?: OpenedFileSaves | null, } } | { "opened_file_changed": { file: number, rev: string, bytes: Bytes, } } | { "session": { session: number, event: SessionEvent, } } | { "activate": { id: string, } } | { "conversation": ConversationEvent } | { "text": TextEvent } | { "people": PeopleHere } | { "menu_chosen": { menu: string, row: string, } };
+saves?: OpenedFileSaves | null, } } | { "opened_file_changed": { file: number, rev: string, bytes: Bytes, } } | { "session": { session: number, event: SessionEvent, } } | { "activate": { id: string, } } | { "conversation": ConversationEvent } | { "text": TextEvent } | { "people": PeopleHere } | { "menu_chosen": { menu: string, row: string, } } | { "work_stop": { units: Array<number>, } };

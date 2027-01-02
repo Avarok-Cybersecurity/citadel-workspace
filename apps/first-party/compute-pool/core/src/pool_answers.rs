@@ -8,7 +8,7 @@ use crate::wire::{ChunkResults, PoolMsg};
 use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
-use citadel_app_sdk_types::calls::Via;
+use citadel_app_sdk_types::calls::{Via, WorkStep};
 
 fn via_name(via: Via) -> &'static str {
     match via {
@@ -26,6 +26,14 @@ impl Pool {
         answer: Result<ChunkResults, String>,
         via: Via,
     ) -> Vec<Action> {
+        let (answer, report) = match answer {
+            _ if who == self.me => (answer, None),
+            Ok(results) => {
+                let (results, report) = self.handed_back(who, results);
+                (Ok(results), report)
+            }
+            Err(why) => (Err(why), self.handed_back(who, Vec::new()).1),
+        };
         let now = self.now_ms;
         let Some(r) = self.running.as_mut() else {
             return Vec::new();
@@ -51,7 +59,7 @@ impl Pool {
         let line = alloc::format!("answer from {who} via {}: {note}", via_name(via));
         let peer = self.peer(who);
         (peer.via, peer.rtt_ms, peer.last) = (Some(via), Some(rtt), Some(note));
-        alloc::vec![Action::Log(line)]
+        Vec::from_iter(report.into_iter().chain([Action::Log(line)]))
     }
 
     /// Every worker has answered (the fan-out's `done`): fill what is missing locally, check one
@@ -74,13 +82,19 @@ impl Pool {
         let helpers: Vec<String> = helpers.into_iter().collect();
         let mut found = Check::NothingTheirs;
         let mut results = Vec::with_capacity(chunks.len());
+        let mut steps = Vec::new();
         for (i, chunk) in chunks.iter().enumerate() {
             let own = || jobs::run(chunk).ok();
             let theirs = r.answers.remove(&(i as u32));
+            if theirs.as_ref().is_none_or(|(who, _)| *who == self.me) && !r.handed.is_back(i as u32)
+            {
+                steps.push((i as u32, WorkStep::Here));
+            }
             let result = match (theirs, check == Some(i)) {
                 (Some((who, got)), true) => {
                     let mine = own();
                     let agreed = mine.as_ref() == Some(&got);
+                    steps.push((i as u32, WorkStep::Checked { right: agreed }));
                     if !agreed {
                         self.peer(&who).last = Some("wrong answer".into());
                     }
@@ -128,6 +142,7 @@ impl Pool {
             job_id: record.job_id,
             digest,
         });
-        alloc::vec![Action::Log(line), done, Action::Save(record)]
+        let report = super::handed::report(self.seq, steps);
+        Vec::from_iter((report.into_iter()).chain([Action::Log(line), done, Action::Save(record)]))
     }
 }

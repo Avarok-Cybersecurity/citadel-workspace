@@ -14,6 +14,7 @@ pub mod system;
 pub mod text;
 pub mod ui;
 pub mod window;
+pub mod work;
 
 pub use misc::{chat, clipboard, documents, events, files, members, navigate, notify};
 pub use nodes::md;

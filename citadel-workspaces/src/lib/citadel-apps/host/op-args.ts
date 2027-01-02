@@ -14,6 +14,7 @@ import { conversationAnswer, conversationRows, conversationShow, dialogAction } 
 import { kept, setMenus } from './menu-schemas';
 import { array, bool, bytes, empty, float, literal, nullable, omittable, str, struct, u32, u64, type Parsed, type Schema } from './schema';
 import { textMark, textShow } from './text-schemas';
+import { reportWork } from './work-schemas';
 import { address, caller, drawCommand, httpRequest, ihttpFrame, kvBackend, route } from './wire-schemas';
 
 export type OpName = keyof OpArgs;
@@ -38,6 +39,7 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   RequestHeight: s<OpArgs['RequestHeight']>({ px: u32 }),
   SetMenus: setMenus,
   KeepState: s<OpArgs['KeepState']>({ kept }),
+  ReportWork: reportWork,
   Subscribe: s<OpArgs['Subscribe']>({ kinds: array(literal('pointer', 'key', 'wheel', 'focus', 'visibility')) }),
   RequestFrames: s<OpArgs['RequestFrames']>({ on: bool }),
   NavigateOpen: s<OpArgs['NavigateOpen']>({ href: str }),

@@ -94,4 +94,10 @@ impl AppContext {
     pub fn has_suspension(&self) -> bool {
         self.sdk_abi_minor >= crate::abi::ABI_MINOR_SUSPENSION
     }
+
+    /// Whether the host takes a report of work handed to other computers. An older one refuses
+    /// it as an unknown op, and the app goes on without.
+    pub fn has_work(&self) -> bool {
+        self.sdk_abi_minor >= crate::abi::ABI_MINOR_WORK
+    }
 }

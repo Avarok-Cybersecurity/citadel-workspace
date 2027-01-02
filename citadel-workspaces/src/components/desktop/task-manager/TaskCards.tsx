@@ -2,11 +2,12 @@
 import { ChevronRight } from 'lucide-react';
 import { COLUMNS, pageOf, type ColumnId, type PageId } from '@/lib/desktop/task-manager/columns';
 import { figureWords } from '@/lib/desktop/task-manager/figure';
-import type { TaskRow } from '@/lib/desktop/task-manager/rows';
+import { emptyOf, type Empty, type TaskRow } from '@/lib/desktop/task-manager/rows';
 import { openOf, silentWords, TaskGlyph, type Glyphs } from './TaskName';
 
 export function TaskCards({ rows, page, glyphs, onOpen }: { rows: readonly TaskRow[]; page: PageId; glyphs: Glyphs; onOpen: (id: string) => void }): JSX.Element {
   const main: ColumnId = pageOf(page).main;
+  const empty: Empty = emptyOf(page, '');
   return (
     <ul className="tm-cards" data-testid="tm-cards">
       {rows.map((r: TaskRow): JSX.Element => (
@@ -17,7 +18,7 @@ export function TaskCards({ rows, page, glyphs, onOpen }: { rows: readonly TaskR
           <ChevronRight aria-hidden />
         </button></li>
       ))}
-      {rows.length === 0 && <li className="tm-empty"><b>Nothing here</b><span>No app is suspended.</span></li>}
+      {rows.length === 0 && <li className="tm-empty"><b>{empty.head}</b><span>{empty.text}</span></li>}
     </ul>
   );
 }

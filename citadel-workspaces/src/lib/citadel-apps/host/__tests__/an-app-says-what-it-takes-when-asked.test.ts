@@ -6,13 +6,16 @@ import { inspectArtifact, type LoadVerdict } from '../inspect';
 import { launchAppInstance, type AppInstance, type Launch } from '../instance';
 import { InstanceSlots } from '../instance-slots';
 import { STANDARD_HOST_POLICY } from '../limits';
+import { WorkLedger } from '../work-ledger';
 import type { FromWorker } from '../worker-protocol';
 import { appModule, FIXTURE_CLOSE_GRACE_MS, fixtureContext, growOrTrap } from './app-fixtures';
 import { ManualClock } from './fakes';
 import { inProcess, realClock, until, type InProcess } from './in-process';
 import { scripted, type Scripted } from './scripted-channel';
 
-const W: Metered = { key: 'w', installId: 'i' };
+const taken: number[][] = [];
+const ledger: WorkLedger = new WorkLedger((): number => 0);
+const W: Metered = { key: 'w', installId: 'i', work: ledger, handsOut: true, takeBack: (units: number[]): void => { taken.push(units); } };
 const PAGE: number = 65_536;
 const GROW: AppEvent = { ui_action: { id: 'grow' } };
 const said = (memoryPages: number, busyMs: number = 0, atMs: number = 0): FromWorker => ({ kind: 'measured', memoryPages, busyMs, atMs });
@@ -32,7 +35,7 @@ it('a real worker says how much memory its app holds, and what it grew by', asyn
   const app: AppInstance = launch.instance;
   await until(() => app.state === 'running', 2000);
   const first: AppUses = await meters.read(['w', 'elsewhere']);
-  expect(first).toEqual(new Map([['w', { installId: 'i', memory: PAGE, busyMs: expect.any(Number), cpu: null, silentMs: 0 }]]));
+  expect(first).toEqual(new Map([['w', { installId: 'i', work: null, handsOut: true, memory: PAGE, busyMs: expect.any(Number), cpu: null, silentMs: 0 }]]));
   expect(first.get('w')?.busyMs).toBeGreaterThan(0);
   app.postEvent(GROW);
   const grown: AppUse | undefined = (await meters.read(['w'])).get('w');
@@ -61,10 +64,10 @@ describe('a worker that is asked', () => {
     const { clock, worker, meters } = start();
     const first: Promise<AppUses> = meters.read(['w']);
     worker.reply(said(2));
-    expect((await first).get('w')).toEqual({ installId: 'i', memory: 2 * PAGE, busyMs: 0, cpu: null, silentMs: 0 });
+    expect((await first).get('w')).toEqual({ installId: 'i', work: null, handsOut: true, memory: 2 * PAGE, busyMs: 0, cpu: null, silentMs: 0 });
     const second: Promise<AppUses> = meters.read(['w']);
     clock.advance(WORKERS_ANSWER_WITHIN_MS);
-    expect((await second).get('w')).toEqual({ installId: 'i', memory: 2 * PAGE, busyMs: 0, cpu: null, silentMs: WORKERS_ANSWER_WITHIN_MS });
+    expect((await second).get('w')).toEqual({ installId: 'i', work: null, handsOut: true, memory: 2 * PAGE, busyMs: 0, cpu: null, silentMs: WORKERS_ANSWER_WITHIN_MS });
     clock.advance(1000);
     const third: Promise<AppUses> = meters.read(['w']);
     clock.advance(WORKERS_ANSWER_WITHIN_MS);
@@ -73,7 +76,7 @@ describe('a worker that is asked', () => {
     worker.reply(said(3));
     const fourth: Promise<AppUses> = meters.read(['w']);
     worker.reply(said(3));
-    expect((await fourth).get('w')).toEqual({ installId: 'i', memory: 3 * PAGE, busyMs: 0, cpu: null, silentMs: 0 });
+    expect((await fourth).get('w')).toEqual({ installId: 'i', work: null, handsOut: true, memory: 3 * PAGE, busyMs: 0, cpu: null, silentMs: 0 });
   });
 
   it('takes of one core what its calls took between two answers, and nothing is said of a long pause', async () => {

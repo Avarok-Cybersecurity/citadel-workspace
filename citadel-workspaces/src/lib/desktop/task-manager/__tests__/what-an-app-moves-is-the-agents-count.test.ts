@@ -53,7 +53,7 @@ describe('how fast an app sends', () => {
   });
   it('stands once for all windows of an app', () => {
     expect(movedBy(first, 'a', false).sent).toBe(SHARED_FIGURE);
-    const [, row] = rowsOf({ place: '', running: [APP], suspended: [], readings: new Map([['a', movedBy(first, 'a', false)]]), silent: new Map() });
+    const [, row] = rowsOf({ place: '', running: [APP], suspended: [], readings: new Map([['a', movedBy(first, 'a', false)]]), silent: new Map(), hosts: new Map() });
     expect(detailsOf(row)[0].rows.find((r) => r.label === 'Sent')).toMatchObject({ words: 'Shared', source: SHARED_WHERE });
   });
   it('is not measured where nobody counts it', () => {
@@ -67,7 +67,7 @@ describe('the Network page', () => {
   const KB: number = 1024;
   const world = (up: number, dn: number): World => ({
     machine: { kind: 'asking' }, storage: { kind: 'waiting' }, net: at(0, {}), history: [{ at: 1, mem: null, cpu: null, up, dn }],
-    rows: rowsOf({ place: '', running: [APP], suspended: [], readings: new Map([['a', { up: is(up), dn: is(dn), sent: is(up), recv: is(dn) }]]), silent: new Map() }),
+    rows: rowsOf({ place: '', running: [APP], suspended: [], readings: new Map([['a', { up: is(up), dn: is(dn), sent: is(up), recv: is(dn) }]]), silent: new Map(), hosts: new Map() }),
   });
   const tile = (up: number, dn: number): string => { const { words, scale } = tilesOf(world(up, dn))[3]; return `${words} ${scale}`; };
   it('says both ways in one unit, and never rounds what moved down to nothing', () => {

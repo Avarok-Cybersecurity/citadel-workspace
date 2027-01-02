@@ -1,8 +1,12 @@
-//! The app's fixed parts: its toolbar, and what one worker's outcome tells the pool.
+//! The app's fixed parts: its toolbar and what each button means, and what an outcome tells the
+//! pool or the log.
 
 use citadel_app_sdk::ihttp::{Outcome, Via};
+use citadel_app_sdk::log;
 use citadel_app_sdk::types::calls::ToolbarItem;
-use citadel_app_sdk::types::decode;
+use citadel_app_sdk::types::{decode, Refused};
+use compute_pool_core::jobs::Job;
+use compute_pool_core::pool::Mode;
 use compute_pool_core::wire::ChunkResults;
 
 pub(crate) fn toolbar() -> Vec<ToolbarItem> {
@@ -30,5 +34,35 @@ pub(crate) fn answer_of(outcome: &Outcome, planned: Via) -> (Result<ChunkResults
         Outcome::Ok(r) => (Err(format!("status {}", r.head.status)), r.via),
         Outcome::Failed(refused) => (Err(format!("{refused:?}")), planned),
         Outcome::Skipped => (Err("skipped".into()), planned),
+    }
+}
+
+pub(crate) fn job_of(button: &str, now_ms: u64) -> Option<Job> {
+    match button {
+        "run-primes" => Some(Job::Primes {
+            lo: 0,
+            hi: 2_000_000,
+        }),
+        "run-sha" => Some(Job::ShaChain {
+            seed: now_ms,
+            n: 20_000,
+        }),
+        _ => None,
+    }
+}
+
+pub(crate) fn mode_of(button: &str) -> Option<Mode> {
+    match button {
+        "mode-prefer" => Some(Mode::Prefer),
+        "mode-p2p" => Some(Mode::P2p),
+        "mode-relay" => Some(Mode::Relay),
+        _ => None,
+    }
+}
+
+/// A refused report loses nothing but what the Task Manager shows.
+pub(crate) fn heard<A>(_: &mut A, said: Result<(), Refused>) {
+    if let Err(e) = said {
+        let _ = log::warn(&format!("work: {e:?}"));
     }
 }

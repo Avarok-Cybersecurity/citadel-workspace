@@ -94,6 +94,7 @@
 .tm[data-room='wide'] .tm-fig { min-height: 30px; align-items: center; }
 
 /* ---- little room, and a phone: the icon over its words ---- */
+.tm[data-stacked='true'] .tm-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .tm[data-stacked='true'] .tm-tile { height: 88px; }
 .tm[data-stacked='true'] .tm-ti { width: 40px; height: 40px; }
 .tm[data-stacked='true'] .tm-ti svg { width: 23px; height: 23px; }

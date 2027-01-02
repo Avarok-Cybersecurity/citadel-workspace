@@ -15,6 +15,7 @@ pub mod system;
 pub mod text;
 pub mod topic;
 mod ui;
+pub mod work;
 
 pub mod canvas_check;
 pub mod session;
@@ -42,6 +43,7 @@ pub use text::{
 };
 pub use topic::{TopicClose, TopicEvent, TopicOpen, TopicOpened, TopicPublish};
 pub use ui::*;
+pub use work::{ReportWork, WorkHost, WorkStep, WorkUnit};
 
 pub use canvas_check::{CanvasDrawError, LIMIT_CANVAS_DRAW};
 pub use session::{

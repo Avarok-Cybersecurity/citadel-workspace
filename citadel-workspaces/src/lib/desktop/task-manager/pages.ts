@@ -6,8 +6,10 @@ import { NET_MISSING_WORDS, ratesTogether, type NetAnswer, type NetNow } from '.
 import { MISSING_WORDS } from '@/lib/about/figures';
 import type { MachineNow } from '@/lib/about/watch-machine';
 import { PAGES, type ColumnId, type Page, type PageId } from './columns';
-import { figureWords, inUnit, is, NO_GPU, NOT_MEASURED, numberOf, sumOf, UNMEASURED, WAITING, type Figure, type Unit } from './figure';
+import { figureWords, inUnit, is, NO_FIGURE_YET, NO_GPU, NOT_MEASURED, numberOf, sumOf, UNMEASURED, WAITING, type Figure, type Unit } from './figure';
 import { percentTop, roundTop, type Point, type Series } from './history';
+import { NOT_REPORTED, type Hosts } from './hosts';
+import { helpersOf, helpWords, runningOn, type Helper } from './work-map';
 import type { TaskRow } from './rows';
 
 /** The person's storage on the workspace's server. */
@@ -58,11 +60,25 @@ function bothWays(up: Figure, dn: Figure): Omit<Tile, 'id' | 'label'> {
   return { words: `↑ ${of(up.n)} ↓ ${of(dn.n)}`, scale: `${mega ? 'MB/s' : 'KB/s'}${up.sign === 'least' || dn.sign === 'least' ? ', or more' : ''}`, measured: true };
 }
 
+/** Why it is not known what is out, where no app says; null where one does, or none runs. */
+function unknown(rows: readonly TaskRow[]): Extract<Graph, { kind: 'none' }> | null {
+  const apps: readonly Hosts[] = rows.filter((r: TaskRow): boolean => r.kind === 'running').map((r: TaskRow): Hosts => r.hosts);
+  if (apps.length === 0 || apps.some((h: Hosts): boolean => h.kind === 'known')) return null;
+  return apps.some((h: Hosts): boolean => h.kind === 'waiting') ? { kind: 'none', head: NO_FIGURE_YET, text: 'The first ones arrive in a moment.' } : { kind: 'none', head: NOT_REPORTED, text: 'No app that runs says what other computers do for it.' };
+}
+/** What is out at other computers; not a zero where no app says. */
+function workOut(rows: readonly TaskRow[]): Omit<Tile, 'id' | 'label'> {
+  const why: ReturnType<typeof unknown> = unknown(rows);
+  if (why !== null) return { words: why.head, scale: '', measured: false };
+  const helpers: readonly Helper[] = helpersOf(rows);
+  return { words: `${runningOn(helpers)} out`, scale: helpers.length === 0 ? 'no helpers' : `${helpers.length} ${helpers.length === 1 ? 'helper' : 'helpers'}`, measured: true };
+}
+
 export function tilesOf(world: World): readonly Tile[] {
   const pc: Computer = computerOf(world.machine);
   const { storage } = world;
   const used: Figure = storage.kind === 'is' ? is(storage.used) : storage.kind === 'waiting' ? WAITING : UNMEASURED;
-  const of: Readonly<Record<Exclude<PageId, 'net'>, { readonly figure: Figure; readonly unit: Unit; readonly scale: string }>> = {
+  const of: Readonly<Record<Exclude<PageId, 'net' | 'work'>, { readonly figure: Figure; readonly unit: Unit; readonly scale: string }>> = {
     mem: { figure: together(world.rows, APPS_AND_DESKTOP, 'mem'), unit: 'bytes', scale: pc.total.kind === 'is' ? `of ${short(pc.total, 'bytes')}` : '' },
     cpu: { figure: cpuOf(world.rows, pc), unit: 'percent', scale: `of all ${figureWords(pc.cores, 'count')} cores` },
     disk: { figure: used, unit: 'bytes', scale: storage.kind === 'is' ? `of ${short(is(storage.limit), 'bytes')}` : '' },
@@ -70,6 +86,7 @@ export function tilesOf(world: World): readonly Tile[] {
   };
   return PAGES.map(({ id, label }: Page): Tile => {
     if (id === 'net') return { id, label, ...bothWays(together(world.rows, ['running'], 'up'), together(world.rows, ['running'], 'dn')) };
+    if (id === 'work') return { id, label, ...workOut(world.rows) };
     const { figure, unit, scale } = of[id];
     const measured: boolean = figure.kind === 'is';
     return { id, label, words: figureWords(figure, unit), scale: measured ? scale : '', measured };
@@ -82,6 +99,8 @@ export interface Line { readonly series: Series; readonly words: string; readonl
 export type Graph =
   | { readonly kind: 'line'; readonly lines: readonly Line[]; readonly max: number; readonly unit: Unit; readonly top: string; readonly half: string }
   | { readonly kind: 'meter'; readonly share: number; readonly words: string; readonly of: string }
+  /** The computers that help, around this one. */
+  | { readonly kind: 'map'; readonly helpers: readonly Helper[] }
   | { readonly kind: 'none'; readonly head: string; readonly text: string };
 export interface Foot { readonly title: string; readonly about: string; readonly graph: Graph; readonly facts: readonly Facts[] }
 
@@ -133,6 +152,15 @@ export function footOf(page: PageId, world: World): Foot {
           { rows: [fact('Sent now', up, 'rate'), fact('Received now', dn, 'rate'), fact('Apps on the network', up.kind === 'is' ? is(busy) : up, 'count')], source: 'Web requests, by your agent' },
           { rows: [fact('Sent', together(rows, ['running'], 'sent'), 'bytes'), fact('Received', together(rows, ['running'], 'recv'), 'bytes')], source: 'Since your agent started' },
         ],
+      };
+    }
+    case 'work': {
+      const helpers: readonly Helper[] = helpersOf(rows);
+      const silent: number = rows.filter((r: TaskRow): boolean => r.hosts.kind === 'unreported').length;
+      const all = (label: string, column: ColumnId, unit: Unit): Fact => fact(label, sumOf(rows.filter((r: TaskRow): boolean => r.kind === 'running' && (r.hosts.kind === 'known' || unknown(rows) !== null)).map((r: TaskRow): Figure => r.figures[column])), unit);
+      return {
+        title: 'Computers that help', about: helpWords(helpers), graph: helpers.length === 0 ? unknown(rows) ?? { kind: 'none', head: 'No computer is helping right now', text: 'Work that apps send out runs on this computer, or waits.' } : { kind: 'map', helpers },
+        facts: [{ rows: [all('Running elsewhere', 'urun', 'count'), all('Done elsewhere', 'udone', 'count'), all('Waiting', 'uwait', 'count'), all('Sent', 'wsent', 'bytes'), all('Received', 'wrecv', 'bytes'), ...(silent === 0 ? [] : [fact('Apps that do not say', is(silent), 'count')])], source: 'From the apps’ own reports' }],
       };
     }
     case 'gpu': return {
