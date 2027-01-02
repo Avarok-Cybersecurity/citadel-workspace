@@ -1,6 +1,7 @@
 /** Over the list: which rows, a search in them, what can be done with the one chosen, and the columns. */
 import { useEffect, useRef, type RefObject } from 'react';
 import { Info, Search } from 'lucide-react';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 import { COLUMN_IDS, COLUMNS, type ColumnId, type Laid, type Room } from '@/lib/desktop/task-manager/columns';
 import { FILTERS } from '@/lib/desktop/task-manager/menus';
 import type { Filter, TaskRow } from '@/lib/desktop/task-manager/rows';
@@ -34,6 +35,7 @@ function ColumnList({ laid, act }: Pick<TaskToolsProps, 'laid' | 'act'>): JSX.El
 }
 
 export function TaskTools({ state, room, counts, chosen, buttons, laid, search, act }: TaskToolsProps): JSX.Element {
+  const quiet: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const tight: boolean = room === 'narrow' || room === 'phone';
   const named: string = chosen === null ? `${counts.all} rows` : [chosen.app, chosen.open].filter((s: string): boolean => s !== '').join(' · ');
   return (
@@ -41,7 +43,7 @@ export function TaskTools({ state, room, counts, chosen, buttons, laid, search, 
       <div className="tm-segs" role="group" aria-label="Which rows">
         {FILTERS.map(({ id, label }): JSX.Element => <button key={id} type="button" className="tm-seg" aria-pressed={state.filter === id} onClick={(): void => act({ kind: 'filter', to: id })} data-testid={`tm-show-${id}`}>{label}{!tight && <i>{counts[id]}</i>}</button>)}
       </div>
-      {room !== 'phone' && <label className="tm-find"><Search aria-hidden /><input ref={search} type="text" placeholder={tight ? 'Search' : 'Search apps'} aria-label="Search apps" value={state.find} onChange={(e): void => act({ kind: 'find', text: e.target.value })} data-testid="tm-search" /></label>}
+      {room !== 'phone' && <label className="tm-find"><Search aria-hidden /><input ref={search} type="text" {...quiet} placeholder={tight ? 'Search' : 'Search apps'} aria-label="Search apps" value={state.find} onChange={(e): void => act({ kind: 'find', text: e.target.value })} data-testid="tm-search" /></label>}
       {!tight && <><span className="tm-chosen" title={named}>{named}</span></>}
       {room !== 'phone' && <button type="button" className="tm-act" aria-pressed={state.details !== null} aria-disabled={chosen === null} title={chosen === null ? 'Choose a row first' : 'Details'} onClick={(): void => { if (chosen !== null) act({ kind: 'details', id: state.details === null ? chosen.id : null }); }} data-testid="tm-act-details"><Info aria-hidden /><span>Details</span></button>}
       {!tight && buttons.map((b: RowButton): JSX.Element => <ActButton key={b.id} button={b} />)}
