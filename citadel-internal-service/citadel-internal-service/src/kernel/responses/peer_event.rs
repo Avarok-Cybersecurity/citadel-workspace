@@ -24,6 +24,7 @@ use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{
     GroupEvent, NetworkError, PeerConnectionType, PeerEvent, PeerResponse, PeerSignal, Ratchet,
 };
+use web_time::Instant;
 
 mod far_side;
 #[cfg(test)]
@@ -187,8 +188,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 session_password: None,
             };
             {
-                let mut signals = this.pending_peer_connect_signals.write();
-                signals.insert((session_cid, peer_cid), pending_signal);
+                let mut signals = this.pending_peer_connects.write();
+                signals.arrived((session_cid, peer_cid), pending_signal, Instant::now());
                 info!(target: "citadel", "[PostConnect] Stored pending PeerConnect signal for (cid={}, peer_cid={}), total pending: {}", session_cid, peer_cid, signals.len());
             }
 

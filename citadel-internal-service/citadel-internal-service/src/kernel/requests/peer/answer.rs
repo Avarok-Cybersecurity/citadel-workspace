@@ -8,6 +8,7 @@ use citadel_internal_service_types::PeerTurnConfig;
 use citadel_sdk::logging::info;
 use citadel_sdk::prelude::{DrainReason, PreSharedKey, Ratchet};
 use citadel_sdk::responses;
+use web_time::Instant;
 
 #[cfg(test)]
 #[path = "answer_tests.rs"]
@@ -39,18 +40,18 @@ pub(crate) async fn answer_offer<T: IOInterface, R: Ratchet>(
         .get(&cid)
         .is_some_and(|conn| conn.peers.contains_key(&peer_cid));
     let offer_waiting = this
-        .pending_peer_connect_signals
+        .pending_peer_connects
         .read()
-        .contains_key(&(cid, peer_cid));
+        .is_waiting((cid, peer_cid), Instant::now());
     if answered_by_listed_link(accept, already_connected, offer_waiting) {
         info!(target: "citadel", "[PeerConnectAccept] Peer {peer_cid} already connected to {cid} - idempotent success");
         return Ok(());
     }
 
     let signal = this
-        .pending_peer_connect_signals
+        .pending_peer_connects
         .write()
-        .remove(&(cid, peer_cid))
+        .take((cid, peer_cid), Instant::now())
         .ok_or_else(|| format!("No pending connection request from peer {peer_cid}"))?;
 
     let remote = this.remote();

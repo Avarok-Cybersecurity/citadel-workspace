@@ -13,7 +13,7 @@ use uuid::Uuid;
 /// Handle PeerConnectAccept request - respond to an incoming P2P connection request.
 ///
 /// When a peer initiates a connection via PeerConnect, the internal service receives
-/// a PeerSignal::PostConnect which is stored in `pending_peer_connect_signals` and
+/// a PeerSignal::PostConnect which is stored in `pending_peer_connects` and
 /// forwarded to the UI as PeerConnectNotification. The UI then sends PeerConnectAccept
 /// to accept (or decline) the connection.
 ///

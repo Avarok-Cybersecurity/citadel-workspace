@@ -50,7 +50,7 @@ pub(crate) async fn peer_connection_ended<T: IOInterface + Sync, R: Ratchet>(
         crate::kernel::reconnect::carried_release::link_ended(this, session_cid, peer_cid, end);
         return Ok(());
     };
-    this.prune_cid_scoped_state(session_cid, Some(peer_cid));
+    this.prune_cid_scoped_state_of_ended_link(session_cid, peer_cid, disconnected.peer_listed());
     peer_gone(this, session_cid, peer_cid, disconnected).await
 }
 
@@ -58,9 +58,9 @@ pub(crate) async fn peer_connection_ended<T: IOInterface + Sync, R: Ratchet>(
 /// the pair pruned when it was taken out: the supervisor hears the peer is lost and the windows
 /// hear it is gone.
 ///
-/// The prune is the caller's, done with the removal and before any await. Done here, after the
-/// SDK was told (peer_link_failed.rs), it removed the pending request of the peer's next dial,
-/// which had arrived in between; the agent's answer to it then found nothing, and the dial hung.
+/// The prune is the caller's, done with the removal and before any await, so that it takes
+/// nothing of the connection that comes next. The peer's request for that one can be here even
+/// before the removal; the prune tells it by when it arrived (inbound_connect/waiting.rs).
 pub(crate) async fn peer_gone<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     session_cid: u64,
