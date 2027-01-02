@@ -191,7 +191,7 @@ In the General tab, directly under Volunteer Mode, the same row shape:
 
 One card in the existing card style.
 
-- One switch above the rows: **Keep connection records by default**, the workspace's setting,
+- One switch below the rows: **Keep connection records**, the workspace's setting,
   which every server that follows it takes ([20](20-connection-records-in-use.md), section 20.2).
   Under it, where the workspace's own server is an exit, the line that says what its operator
   then holds.

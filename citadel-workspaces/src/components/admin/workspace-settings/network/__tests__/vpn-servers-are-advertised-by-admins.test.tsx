@@ -2,25 +2,30 @@
  * The admins' VPN servers card (10 §10.9): each candidate with who runs it, what it records and
  * whether it is online; "Advertise to members" saves the whole policy, and nothing is shown as
  * advertised until the server answers; an empty list reads as true, not as an error. Stood in: the
- * VpnPolicyApi port (its wire is the-vpn-policy-port-hears-only-its-sessions-answer.test.ts).
+ * toast, for its words, and the VpnPolicyApi port (its wire is the-vpn-policy-port-hears-only-its-sessions-answer.test.ts).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { VpnAdvertisePolicy, VpnServerCandidate } from 'citadel-workspace-client-ts';
 import { VpnPolicyRefusedError, VpnUnknownToServerError, type VpnPolicyAnswer, type VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { VpnServersCard } from '../VpnServersCard';
 
+const toasts: Mock = vi.hoisted((): Mock => vi.fn());
+vi.mock('@/components/recovery-route/recovery-toast', () => ({ recoveryToast: toasts }));
+
 const FRANKFURT: VpnServerCandidate = { cid: 9001n, label: 'Frankfurt', operator: 'ops@tidewater', region: 'Germany', keeps: { by_default: 'Counts', days: 30, follows_workspace: false, cannot_write: null }, online: true };
 const LISBON: VpnServerCandidate = { cid: 9002n, label: 'Lisbon', operator: 'ops@tidewater', region: null, keeps: { by_default: { Connections: { days: 7 } }, days: 7, follows_workspace: false, cannot_write: null }, online: false };
 const NOT_KEPT: Pick<VpnPolicyAnswer, 'records_default' | 'own_server'> = { records_default: false, own_server: null };
 
-function fakeServer(start: VpnPolicyAnswer): { api: VpnPolicyApi; saved: VpnAdvertisePolicy[] } {
+function fakeServer(start: VpnPolicyAnswer): { api: VpnPolicyApi; saved: VpnAdvertisePolicy[]; kept: boolean[] } {
   let held: VpnPolicyAnswer = start;
   const saved: VpnAdvertisePolicy[] = [];
-  return { saved, api: {
+  const kept: boolean[] = [];
+  return { saved, kept, api: {
     read: async (): Promise<VpnPolicyAnswer> => held,
     save: async (policy: VpnAdvertisePolicy): Promise<VpnPolicyAnswer> => { saved.push(policy); held = { ...held, policy }; return held; },
+    keepRecords: async (records_default: boolean): Promise<VpnPolicyAnswer> => { kept.push(records_default); held = { ...held, records_default }; return held; },
   } };
 }
 
@@ -46,6 +51,28 @@ describe('the VPN servers card', () => {
     expect(relays).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(relays);
     await waitFor((): void => expect(saved).toEqual([{ advertised: [], allow_citadel_relays: true }]));
+  });
+
+  it("whether the workspace's servers keep records is a setting of its own, off until an admin turns it on", async () => {
+    const { api, saved, kept } = fakeServer({ policy: { advertised: [], allow_citadel_relays: false }, candidates: [], hosted: true, own_turn: false, ...NOT_KEPT });
+    show(api, true);
+    const records: HTMLElement = await screen.findByRole('switch', { name: 'Keep connection records' });
+    expect(records).not.toBeChecked();
+    expect(records).toHaveAccessibleDescription("This is the default for the workspace's VPN servers. A server with its own setting keeps that. Each server states how many days it keeps records.");
+    fireEvent.click(records);
+    expect(records).not.toBeChecked();
+    await waitFor((): void => expect(records).toBeChecked());
+    fireEvent.click(records);
+    await waitFor((): void => expect(records).not.toBeChecked());
+    expect([kept, saved]).toEqual([[true, false], []]);
+  });
+
+  it('a refused change of it says why, and shows what the server holds', async () => {
+    const { api } = fakeServer({ policy: { advertised: [], allow_citadel_relays: false }, candidates: [], hosted: false, own_turn: false, ...NOT_KEPT });
+    show({ ...api, keepRecords: async (): Promise<VpnPolicyAnswer> => { throw new VpnPolicyRefusedError('Permission', 'Only admins can change this.'); } });
+    fireEvent.click(await screen.findByRole('switch', { name: 'Keep connection records' }));
+    await waitFor((): void => expect(toasts).toHaveBeenCalledWith(expect.anything(), { title: 'The change was not saved', description: 'Only admins can change this.' }));
+    expect(screen.getByRole('switch', { name: 'Keep connection records' })).not.toBeChecked();
   });
 
   it('no candidates yet reads as a fact, and a hosted workspace says why its server cannot', async () => {
@@ -96,6 +123,7 @@ describe('the VPN servers card', () => {
     const api: VpnPolicyApi = {
       read: async (): Promise<VpnPolicyAnswer> => { throw new VpnPolicyRefusedError('NotBuilt', 'built without vpn'); },
       save: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
+      keepRecords: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
     };
     show(api);
     expect(await screen.findByTestId('vpn-advertise-no-vpn')).toHaveTextContent("VPN is not available on this workspace's server yet.");
@@ -109,6 +137,7 @@ describe('the VPN servers card', () => {
     const older: VpnPolicyApi = {
       read: async (): Promise<VpnPolicyAnswer> => { throw new VpnUnknownToServerError('unknown variant `WorkspaceVpn`'); },
       save: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
+      keepRecords: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
     };
     show(older);
     expect((await screen.findByTestId('vpn-advertise-no-vpn')).textContent).toBe("This workspace's server doesn't allow VPN. Update the workspace server to use it.");
@@ -122,6 +151,7 @@ describe('the VPN servers card', () => {
     const api: VpnPolicyApi = {
       read: async (): Promise<VpnPolicyAnswer> => { throw new VpnPolicyRefusedError('Internal', 'the store failed'); },
       save: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
+      keepRecords: async (): Promise<VpnPolicyAnswer> => { throw new Error('not reached'); },
     };
     show(api);
     expect(await screen.findByText(/the store failed/)).toBeInTheDocument();

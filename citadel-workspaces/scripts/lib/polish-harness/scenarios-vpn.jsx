@@ -5,6 +5,7 @@
  */
 import { MemoryRouter } from 'react-router-dom';
 import { VpnOfferCard } from '@/components/settings/vpn/offer/VpnOfferCard';
+import { VpnServersCard } from '@/components/admin/workspace-settings/network/VpnServersCard';
 import { VpnPanel } from '@/components/settings/vpn/VpnPanel';
 import { VpnTraySwitch } from '@/components/settings/vpn/VpnTraySwitch';
 import { MANY_WINDOWS, Stage } from './scenarios-desktop.jsx';
@@ -88,6 +89,7 @@ const lent = (over, offer) => ({
 const OFFERS = {
   'vpn-offer-off': lent({}),
   'vpn-offer-on': lent({ state: 'On', used_by: KNOWN.map((p) => p.cid) }, { enabled: true, to: { Chosen: { people: KNOWN.map((p) => p.cid), rooms: [] } } }),
+  'vpn-offer-recording': lent({ state: 'On' }, { enabled: true, to: 'Everybody', records: { on: true, days: 30, most_mb: 100 } }),
   'vpn-offer-cannot': lent({ cannot_lend: 'NotOnThisSystem' }),
   'vpn-offer-ended': lent({ state: { Ended: { because: 'ServerNotKnown' } } }, { enabled: true, to: 'Everybody' }),
 };
@@ -104,8 +106,21 @@ function Offer({ holds }) {
   );
 }
 
+/** @returns {import('@/lib/vpn/advertise-port').VpnPolicyAnswer} */
+const answer = (/** @type {boolean} */ records_default) => ({
+  policy: { advertised: [FRANKFURT.cid], allow_citadel_relays: false }, hosted: true, own_turn: false, own_server: null, records_default,
+  candidates: [{ cid: FRANKFURT.cid, label: 'Frankfurt production gateway', operator: 'Bartholomew Extraordinarily-Long-Surname', region: 'Frankfurt', online: true, keeps: { by_default: 'Counts', days: 365, follows_workspace: true, cannot_write: null } }],
+});
+
+/** The admins' card, with the workspace server answering each change. */
+function Servers() {
+  const api = { read: async () => answer(false), save: async () => answer(false), keepRecords: async (/** @type {boolean} */ on) => answer(on) };
+  return <MemoryRouter><div style={{ padding: 16, maxWidth: 672 }} data-testid="vpn-harness"><VpnServersCard api={api} hosted /></div></MemoryRouter>;
+}
+
 export const VPN_SCENARIOS = Object.fromEntries([
   ...Object.entries(VIEWS).map(([name, view]) => [name, () => <Panel view={view} />]),
   ...Object.entries(DESKS).map(([name, view]) => [name, () => <DeskWithVpn view={view} />]),
+  ['vpn-servers', Servers],
   ...Object.entries(OFFERS).map(([name, holds]) => [name, () => <Offer holds={holds} />]),
 ]);
