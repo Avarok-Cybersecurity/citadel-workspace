@@ -25,7 +25,7 @@ const portsNow = () => {
   /** @type {import('@/lib/desktop/task-manager/pages').StorageNow} */
   const now = storage === 'waiting' ? { kind: 'waiting' } : storage === 'off' ? { kind: 'unmeasured', why: 'Server storage is turned off on this server.' } : { kind: 'is', used: 2.24 * GB, limit: 10 * GB };
   const read = { now, sizeOf: (/** @type {string} */ path) => SIZES.get(path) ?? null };
-  return { ...PAGE_TASK_PORTS, heap: () => (heap === 'none' ? null : 212.4 * MB), apps: async (/** @type {readonly string[]} */ keys) => (asked().get('apps') === 'none' ? new Map() : new Map(keys.map((key, i) => [key, { memory: (HELD[i] ?? 6.5) * MB, silentMs: 0 }]))), useStorage: () => read };
+  return { ...PAGE_TASK_PORTS, heap: () => (heap === 'none' ? null : 212.4 * MB), apps: async (/** @type {readonly string[]} */ keys) => (asked().get('apps') === 'none' ? new Map() : new Map(keys.map((key, i) => [key, { installId: `i${i % 6}`, memory: (HELD[i] ?? 6.5) * MB, silentMs: 0 }]))), useStorage: () => read };
 };
 
 /** @param {{ apps: readonly DeskEntry[] }} props */

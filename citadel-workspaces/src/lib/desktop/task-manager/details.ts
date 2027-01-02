@@ -1,4 +1,5 @@
 /** What the details of one row say: each figure, and under it where it comes from. Pure. */
+import { SHARED_FIGURE, SHARED_WHERE } from './net-reads';
 import { COLUMNS, type ColumnId } from './columns';
 import { figureWords, NO_GPU, type Figure } from './figure';
 import type { TaskRow } from './rows';
@@ -11,11 +12,14 @@ const measuredOf = (f: Figure): boolean => f.kind !== 'unmeasured' && f.kind !==
 
 /** Said under a figure that is there; one that is not says why not. */
 interface Source { readonly id: ColumnId; readonly label: string; readonly known: string; readonly unknown: string }
+const NO_NET_HERE: string = 'No Citadel agent here counts its web requests';
 const RUNNING: readonly Source[] = [
   { id: 'mem', label: 'Memory', known: 'The app’s own memory, from its worker', unknown: 'The app runs in no worker of its own just now' },
   { id: 'cpu', label: 'CPU, of one core', known: '', unknown: 'The time in its calls is not measured yet' },
-  { id: 'up', label: 'Sent / s', known: '', unknown: 'Not read from your Citadel agent yet' },
+  { id: 'up', label: 'Sent / s', known: 'Its web requests, by your Citadel agent. What it sends to members is not in it', unknown: NO_NET_HERE },
   { id: 'dn', label: 'Received / s', known: '', unknown: '' },
+  { id: 'sent', label: 'Sent', known: 'Since your Citadel agent started', unknown: '' },
+  { id: 'recv', label: 'Received', known: '', unknown: '' },
   { id: 'disk', label: 'Stored', known: 'The file it is open on', unknown: 'It is open on no file of yours. What an app stores by itself is not measured' },
   { id: 'gpu', label: 'GPU', known: '', unknown: NO_GPU },
 ];
@@ -35,6 +39,6 @@ export function detailsOf(row: TaskRow): readonly DetailSection[] {
   }
   const sources: readonly Source[] = row.kind === 'desktop' ? DESKTOP : RUNNING;
   return [
-    { head: 'On this computer', rows: sources.map(({ id, label, known, unknown }: Source): DetailRow => one(label, id, measuredOf(row.figures[id]) ? known : unknown)) },
+    { head: 'On this computer', rows: sources.map(({ id, label, known, unknown }: Source): DetailRow => one(label, id, row.figures[id] === SHARED_FIGURE ? SHARED_WHERE : measuredOf(row.figures[id]) ? known : unknown)) },
   ];
 }

@@ -51,7 +51,7 @@ describe('a row no source knows anything of', () => {
 });
 
 describe('the large icons and their pages, with nothing known', () => {
-  const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map() }) };
+  const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, net: { kind: 'missing', why: 'older' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map() }) };
   it('hold no number at all', () => {
     expect(tilesOf(nothing).map((t) => t.words)).toEqual(Array(PAGES.length).fill('Not measured'));
     for (const { id } of PAGES) {

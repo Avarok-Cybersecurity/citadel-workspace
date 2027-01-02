@@ -8,6 +8,7 @@ import type { BrowserFigures } from '@/lib/about/figures';
 import { MACHINE_ANSWERS_WITHIN_MS, machineAsker, type MachineStatsRequest } from '@/lib/about/machine-ask';
 import type { MachinePorts } from '@/lib/about/watch-machine';
 import { pageVisibility, type BooleanSignal } from '@/lib/browser-signals';
+import type { AppNetRequest } from '@/lib/desktop/task-manager/net-ask';
 import { eventEmitter } from '@/lib/event-emitter';
 
 export interface AboutPorts {
@@ -17,7 +18,8 @@ export interface AboutPorts {
   readonly browser: () => BrowserFigures;
 }
 
-function sendToAgent(request: MachineStatsRequest, requestId: string): Promise<void> {
+/** A question to this device's agent, whose answer names the request. */
+export function sendToAgent(request: MachineStatsRequest | AppNetRequest, requestId: string): Promise<void> {
   const send: RequestSender | null = conversationSender();
   if (send === null) return Promise.reject(new Error('the websocket service is not ready'));
   return send(request, requestId);

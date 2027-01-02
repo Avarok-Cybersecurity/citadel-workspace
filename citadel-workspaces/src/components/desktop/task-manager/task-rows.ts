@@ -1,6 +1,8 @@
 /** The rows of the Task Manager out of what its desktop and its sources say. Pure. */
+import type { AppUses } from '@/lib/citadel-apps/host/app-meters';
 import { pageMemory, takenBy } from '@/lib/desktop/task-manager/app-reads';
 import { is, WAITING } from '@/lib/desktop/task-manager/figure';
+import { movedBy } from '@/lib/desktop/task-manager/net-reads';
 import { DESKTOP_ROW, rowsOf, suspendedRow, type Figures, type Readings, type TaskRow } from '@/lib/desktop/task-manager/rows';
 import type { DeskEntry } from '../desk-entries';
 import type { SuspendedBox } from '../use-app-windows';
@@ -20,7 +22,17 @@ const pageRead = ({ at, page }: Tasks): Read => ({
 
 export function readingsOf(desk: TaskDesk, tasks: Tasks, storage: StorageRead): Readings {
   const stored = ({ file }: RunningApp): Read => { const size: number | null = file === null ? null : storage.sizeOf(file); return size === null ? {} : { disk: is(size) }; };
-  return new Map<string, Read>([[DESKTOP_ROW, pageRead(tasks)], ...desk.running.map((r: RunningApp): [string, Read] => [r.key, { ...stored(r), ...takenBy(tasks.known.apps ?? null, r.key) }])]);
+  const apps: AppUses | null = tasks.known.apps ?? null;
+  const counted: Set<string> = new Set<string>();
+  // The agent counts by installed app: the first of its windows has the figure.
+  const moved = ({ key }: RunningApp): Read => {
+    if (apps === null) return movedBy(tasks.net, '', true);
+    const install: string | null = apps.get(key)?.installId ?? null;
+    const first: boolean = install === null || !counted.has(install);
+    if (install !== null) counted.add(install);
+    return movedBy(tasks.net, install, first);
+  };
+  return new Map<string, Read>([[DESKTOP_ROW, pageRead(tasks)], ...desk.running.map((r: RunningApp): [string, Read] => [r.key, { ...stored(r), ...takenBy(apps, r.key), ...moved(r) }])]);
 }
 
 export const taskRows = (desk: TaskDesk, readings: Readings): readonly TaskRow[] => rowsOf({

@@ -3,6 +3,7 @@ import type { MachineNow } from '@/lib/about/watch-machine';
 import { computerOf, footOf, pointOf, tilesOf, type Graph, type StorageNow } from '../pages';
 import { is, WAITING } from '../figure';
 import { DESKTOP_ROW, rowsOf, type Running, type TaskRow } from '../rows';
+import { NO_NET } from '../net-reads';
 import { areaOf, pathOf, percentTop, pointAt, roundTop, withPoint, type Point } from '../history';
 
 const GB: bigint = 1024n ** 3n;
@@ -17,24 +18,24 @@ describe('this computer', () => {
   const APP: Running = { key: 'a', app: 'Notepad', open: 'List', elsewhere: null, openedAt: 1000, suspends: true };
   const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [APP], suspended: [], readings: new Map([[DESKTOP_ROW, { mem: is(Number(GB), 'about') }], ['a', { mem: is(Number(GB)) }]]) });
   it('is what the apps and the desktop are measured against, and what is free is what is left', () => {
-    const world = { machine: answer(25), storage: STORED, history: [], rows };
+    const world = { machine: answer(25), storage: STORED, net: null, history: [], rows };
     expect(tilesOf(world).slice(0, 3).map((t) => `${t.words} ${t.scale}`)).toEqual(['≈ 2.00 GB of 16 GB', '25.0 % of all 8 cores', '2.00 GB of 10 GB']);
     expect(footOf('mem', world).facts[0].rows.map((r) => r.words)).toEqual(['16.00 GB', '6.00 GB', '10.00 GB']);
     expect(footOf('cpu', world).facts[1].rows.map((r) => r.words)).toEqual(['25.0 %', '75.0 %', '8']);
   });
   it('that no agent reads has no size to measure them against', () => {
-    expect(tilesOf({ machine: { kind: 'missing', why: 'older' }, storage: STORED, history: [], rows })[0]).toMatchObject({ words: '≈ 2.00 GB', scale: '' });
+    expect(tilesOf({ machine: { kind: 'missing', why: 'older' }, storage: STORED, net: null, history: [], rows })[0]).toMatchObject({ words: '≈ 2.00 GB', scale: '' });
   });
   it('has no CPU figure in its first reading, and is waited for before it', () => {
     expect(computerOf(answer(null)).cpu).toEqual(WAITING);
     expect(computerOf(answer(null)).cores).toEqual(is(8));
     expect(computerOf({ kind: 'asking' }).used).toEqual(WAITING);
-    expect(pointOf(5, { machine: answer(null), memory: is(7) })).toMatchObject({ at: 5, cpu: null, mem: 7 });
+    expect(pointOf(5, { machine: answer(null), memory: is(7), net: NO_NET })).toMatchObject({ at: 5, cpu: null, mem: 7 });
   });
 });
 
 describe('storage', () => {
-  const graphOf = (storage: StorageNow): Graph => footOf('disk', { machine: { kind: 'asking' }, storage, history: [], rows: [] }).graph;
+  const graphOf = (storage: StorageNow): Graph => footOf('disk', { machine: { kind: 'asking' }, storage, net: null, history: [], rows: [] }).graph;
   it('is a share of its limit, and full where there is none to use', () => {
     expect(graphOf(STORED)).toMatchObject({ kind: 'meter', share: 0.2, of: 'of 10 GB' });
     expect(graphOf({ kind: 'is', used: 0, limit: 0 })).toMatchObject({ kind: 'meter', share: 1, of: 'of 0 B' });

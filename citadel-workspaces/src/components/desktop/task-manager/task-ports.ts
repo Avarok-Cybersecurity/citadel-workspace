@@ -2,6 +2,7 @@
 import type { MachineAnswer } from '@/lib/about/watch-machine';
 import type { AppUses } from '@/lib/citadel-apps/host/app-meters';
 import type { BooleanSignal } from '@/lib/browser-signals';
+import type { NetAnswer } from '@/lib/desktop/task-manager/net-reads';
 import type { SamplerPorts } from '@/lib/desktop/task-manager/sampler';
 import type { StorageNow } from '@/lib/desktop/task-manager/pages';
 
@@ -11,6 +12,8 @@ export interface TaskPorts extends SamplerPorts {
   readonly machine: () => Promise<MachineAnswer>;
   /** What the apps drawn as `keys` take, as their own workers say; one that has none is left out. */
   readonly apps: (keys: readonly string[]) => Promise<AppUses>;
+  /** What the web requests of `installs` moved for `account`, as the agent counts them. */
+  readonly net: (account: bigint | null, installs: readonly string[]) => Promise<NetAnswer>;
   /** The page's own clock for short spans, in ms. */
   readonly stopwatch: () => number;
   /** The script memory of this page as its browser estimates it, in bytes; null where it does not say. */

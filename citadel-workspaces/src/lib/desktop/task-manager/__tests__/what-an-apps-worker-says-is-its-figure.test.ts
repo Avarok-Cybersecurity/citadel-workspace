@@ -3,7 +3,7 @@ import type { AppUses } from '@/lib/citadel-apps/host/app-meters';
 import { memoryTogether, pageMemory, takenBy } from '../app-reads';
 import { is, UNMEASURED, WAITING } from '../figure';
 
-const USES: AppUses = new Map([['a', { memory: 65_536, silentMs: 0 }], ['loading', { memory: null, silentMs: 0 }]]);
+const USES: AppUses = new Map([['a', { installId: 'i', memory: 65_536, silentMs: 0 }], ['loading', { installId: 'i', memory: null, silentMs: 0 }]]);
 
 it('the memory of an app is what its worker holds, which is also the most it held', () => {
   expect(takenBy(USES, 'a')).toEqual({ mem: is(65_536), peak: is(65_536) });

@@ -4,7 +4,7 @@ export type Series = Exclude<keyof Point, 'at'>;
 
 export const SPAN_MS: number = 60_000;
 /** Two readings further apart than this have nothing known between them. */
-const GAP_MS: number = 12_000;
+export const GAP_MS: number = 12_000;
 
 export const withPoint = (history: readonly Point[], point: Point): readonly Point[] => [...history.filter((p: Point): boolean => point.at - p.at <= SPAN_MS && p.at < point.at), point];
 

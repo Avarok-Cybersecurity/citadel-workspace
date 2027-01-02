@@ -2,6 +2,7 @@
  * What the large icons say, and what stands at the foot of the page each one opens: a graph
  * and two groups of figures, each group naming where it comes from. Pure.
  */
+import { NET_MISSING_WORDS, ratesTogether, type NetAnswer, type NetNow } from './net-reads';
 import { MISSING_WORDS } from '@/lib/about/figures';
 import type { MachineNow } from '@/lib/about/watch-machine';
 import { PAGES, type ColumnId, type Page, type PageId } from './columns';
@@ -15,7 +16,7 @@ export type StorageNow =
   | { readonly kind: 'unmeasured'; readonly why: string }
   | { readonly kind: 'is'; readonly used: number; /** In bytes. */ readonly limit: number };
 
-export interface World { readonly machine: MachineNow; readonly storage: StorageNow; readonly history: readonly Point[]; /** Every row there is, whatever is listed. */ readonly rows: readonly TaskRow[] }
+export interface World { readonly machine: MachineNow; readonly storage: StorageNow; /** null before the agent's first answer. */ readonly net: NetAnswer | null; readonly history: readonly Point[]; /** Every row there is, whatever is listed. */ readonly rows: readonly TaskRow[] }
 
 /** This computer, as the agent reads it: what is not known is not measured, and what is asked for is waited for. */
 export interface Computer { readonly used: Figure; readonly total: Figure; readonly free: Figure; readonly cpu: Figure; readonly idle: Figure; readonly cores: Figure; readonly busiest: Figure }
@@ -32,9 +33,9 @@ export function computerOf(view: MachineNow): Computer {
 }
 
 /** What the graph is drawn from, out of one reading. */
-export function pointOf(at: number, { machine, memory }: Pick<World, 'machine'> & { /** The apps' and the desktop's. */ readonly memory: Figure }): Point {
+export function pointOf(at: number, { machine, memory, net }: Pick<World, 'machine'> & { /** The apps' and the desktop's. */ readonly memory: Figure; readonly net: NetNow }): Point {
   const { cpu }: Computer = computerOf(machine);
-  return { at, mem: numberOf(memory), cpu: numberOf(cpu), up: null, dn: null };
+  return { at, mem: numberOf(memory), cpu: numberOf(cpu), ...ratesTogether(net) };
 }
 
 const APPS_AND_DESKTOP: readonly TaskRow['kind'][] = ['desktop', 'running'];
@@ -44,18 +45,30 @@ const together = (rows: readonly TaskRow[], kinds: readonly TaskRow['kind'][], c
 export interface Tile { readonly id: PageId; readonly label: string; readonly words: string; /** One line of scale; empty for none. */ readonly scale: string; readonly measured: boolean }
 const short = (f: Figure, unit: Unit): string => figureWords(f, unit).replace('.00 ', ' ');
 
+/** Sent and received in one short line, in the unit that suits the larger. */
+function bothWays(up: Figure, dn: Figure): Omit<Tile, 'id' | 'label'> {
+  if (up.kind !== 'is' || dn.kind !== 'is') return { words: figureWords(up, 'rate'), scale: '', measured: false };
+  const mega: boolean = Math.max(up.n, dn.n) >= 1000 * 1024;
+  const of = (n: number): string => { const v: number = n / (mega ? 1024 ** 2 : 1024); return v === 0 ? '0' : v < 10 ? v.toFixed(1) : String(Math.round(v)); };
+  return { words: `↑ ${of(up.n)} ↓ ${of(dn.n)}`, scale: `${mega ? 'MB/s' : 'KB/s'}${up.sign === 'least' || dn.sign === 'least' ? ', or more' : ''}`, measured: true };
+}
+
 export function tilesOf(world: World): readonly Tile[] {
   const pc: Computer = computerOf(world.machine);
   const { storage } = world;
   const used: Figure = storage.kind === 'is' ? is(storage.used) : storage.kind === 'waiting' ? WAITING : UNMEASURED;
-  const of: Readonly<Record<PageId, { readonly figure: Figure; readonly unit: Unit; readonly scale: string }>> = {
+  const of: Readonly<Record<Exclude<PageId, 'net'>, { readonly figure: Figure; readonly unit: Unit; readonly scale: string }>> = {
     mem: { figure: together(world.rows, APPS_AND_DESKTOP, 'mem'), unit: 'bytes', scale: pc.total.kind === 'is' ? `of ${short(pc.total, 'bytes')}` : '' },
     cpu: { figure: pc.cpu, unit: 'percent', scale: `of all ${figureWords(pc.cores, 'count')} cores` },
     disk: { figure: used, unit: 'bytes', scale: storage.kind === 'is' ? `of ${short(is(storage.limit), 'bytes')}` : '' },
-    net: { figure: UNMEASURED, unit: 'rate', scale: '' },
     gpu: { figure: UNMEASURED, unit: 'percent', scale: '' },
   };
-  return PAGES.map(({ id, label }: Page): Tile => { const { figure, unit, scale } = of[id]; const measured: boolean = figure.kind === 'is'; return { id, label, words: figureWords(figure, unit), scale: measured ? scale : '', measured }; });
+  return PAGES.map(({ id, label }: Page): Tile => {
+    if (id === 'net') return { id, label, ...bothWays(together(world.rows, ['running'], 'up'), together(world.rows, ['running'], 'dn')) };
+    const { figure, unit, scale } = of[id];
+    const measured: boolean = figure.kind === 'is';
+    return { id, label, words: figureWords(figure, unit), scale: measured ? scale : '', measured };
+  });
 }
 
 export interface Fact { readonly label: string; readonly words: string; readonly measured: boolean }
@@ -82,7 +95,7 @@ const AGENT: string = 'From your Citadel agent';
 export function footOf(page: PageId, world: World): Foot {
   const pc: Computer = computerOf(world.machine);
   const why: string = world.machine.kind === 'missing' ? MISSING_WORDS[world.machine.why] : 'Your Citadel agent does not say.';
-  const { storage, history, rows } = world;
+  const { storage, history, rows, net } = world;
   switch (page) {
     case 'mem': return {
       title: 'Memory', about: 'apps and the desktop, last minute',
@@ -103,10 +116,20 @@ export function footOf(page: PageId, world: World): Foot {
         facts: [{ rows: [fact('Your files', used, 'bytes'), fact('Free', left, 'bytes')], source: 'Counted from your own files' }, { rows: unmeasured('Read / s', 'Written / s', 'This computer’s disk'), source: 'A page cannot read a disk’s activity' }],
       };
     }
-    case 'net': return {
-      title: 'Network', about: '', graph: { kind: 'none', head: NOT_MEASURED, text: 'What apps send and receive is not read yet.' },
-      facts: [{ rows: unmeasured('Sent now', 'Received now', 'Apps on the network'), source: 'Nothing here is guessed' }, { rows: unmeasured('Sent', 'Received'), source: 'Nothing here is guessed' }],
-    };
+    case 'net': {
+      const [up, dn]: readonly [Figure, Figure] = [together(rows, ['running'], 'up'), together(rows, ['running'], 'dn')];
+      const max: number = roundTop(Math.max(0, ...history.map((p: Point): number => Math.max(p.up ?? 0, p.dn ?? 0))), 1024);
+      const line: Graph = lineOr(up, max, 'rate', net?.kind === 'missing' ? NET_MISSING_WORDS[net.why] : 'No app here reaches the web through your Citadel agent.', 'up');
+      const busy: number = rows.filter((r: TaskRow): boolean => r.kind === 'running' && (numberOf(r.figures.up) ?? 0) + (numberOf(r.figures.dn) ?? 0) > 0).length;
+      return {
+        title: 'Network', about: 'web requests of your apps, last minute',
+        graph: line.kind !== 'line' ? line : { ...line, lines: [{ ...line.lines[0], label: 'sent' }, { series: 'dn', words: figureWords(dn, 'rate'), label: 'received' }] },
+        facts: [
+          { rows: [fact('Sent now', up, 'rate'), fact('Received now', dn, 'rate'), fact('Apps on the network', up.kind === 'is' ? is(busy) : up, 'count')], source: 'Web requests, by your agent' },
+          { rows: [fact('Sent', together(rows, ['running'], 'sent'), 'bytes'), fact('Received', together(rows, ['running'], 'recv'), 'bytes')], source: 'Since your agent started' },
+        ],
+      };
+    }
     case 'gpu': return {
       title: 'GPU load', about: '', graph: { kind: 'none', head: NOT_MEASURED, text: `${NO_GPU}.` },
       facts: [{ rows: unmeasured('GPU load', 'GPU memory', 'Per app'), source: 'Nothing here is guessed' }],

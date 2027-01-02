@@ -7,7 +7,12 @@ import { PAGE_BYTES } from '../sdk/generated/AbiConstants';
 import type { DispatchClock } from './dispatch';
 import { isFromWorker, type HostChannel, type ToWorker } from './worker-protocol';
 
+/** Where an app runs, and as which installed app. */
+export interface Metered { readonly key: string; readonly installId: string }
+
 export interface AppUse {
+  /** The installed app it is: what the agent counts by. */
+  readonly installId: string;
   /** The WebAssembly memory it holds, in bytes, which never shrinks while it runs; null until it has answered. */
   readonly memory: number | null;
   /** For how long the question now open has had no answer, in ms; 0 when it answered. */
@@ -23,7 +28,7 @@ class Meter {
   private askedAt: number | null = null;
   private told: (() => void)[] = [];
 
-  constructor(readonly channel: HostChannel, private readonly clock: DispatchClock) {
+  constructor(private readonly installId: string, private readonly channel: HostChannel, private readonly clock: DispatchClock) {
     channel.addEventListener('message', ({ data }: MessageEvent<unknown>): void => {
       if (!isFromWorker(data) || data.kind !== 'measured') return;
       this.memory = data.memoryPages * PAGE_BYTES;
@@ -40,7 +45,7 @@ class Meter {
     });
   }
 
-  get use(): AppUse { return { memory: this.memory, silentMs: this.askedAt === null ? 0 : this.clock.now() - this.askedAt }; }
+  get use(): AppUse { return { installId: this.installId, memory: this.memory, silentMs: this.askedAt === null ? 0 : this.clock.now() - this.askedAt }; }
 }
 
 export class AppMeters {
@@ -49,8 +54,8 @@ export class AppMeters {
   constructor(private readonly clock: DispatchClock) {}
 
   /** The worker of the app placed as `key`, to be asked until it is ended. */
-  of(key: string, channel: HostChannel): HostChannel {
-    const meter: Meter = new Meter(channel, this.clock);
+  of({ key, installId }: Metered, channel: HostChannel): HostChannel {
+    const meter: Meter = new Meter(installId, channel, this.clock);
     this.meters.set(key, meter);
     return {
       postMessage: (message: ToWorker, transfer: Transferable[]): void => channel.postMessage(message, transfer),

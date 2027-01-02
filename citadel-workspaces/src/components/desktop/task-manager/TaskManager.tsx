@@ -37,7 +37,7 @@ export function TaskManager({ desk, ports }: TaskManagerProps & { ports: TaskPor
   const search: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
   const panel: string = useId();
   const [view, act]: [ViewState, Dispatch<ViewDo>] = useReducer(viewReducer, FIRST_VIEW);
-  const tasks: Tasks = useTasks(ports, root, view.pace, desk.running.map((r: RunningApp): string => r.key));
+  const tasks: Tasks = useTasks(ports, root, view.pace, { account: desk.account, running: desk.running.map((r: RunningApp): string => r.key) });
   const storage: StorageRead = ports.useStorage(desk.account);
   const width: number = useTaskWidth(root);
   const mobile: boolean = useIsMobile();
@@ -51,7 +51,7 @@ export function TaskManager({ desk, ports }: TaskManagerProps & { ports: TaskPor
   const laid: Laid = laidOut({ page: state.page, chosen: state.chosen, room, width, details: state.details !== null });
   const rowOf = (id: string | null): TaskRow | null => rows.find((r: TaskRow): boolean => r.id === id) ?? null;
   const [chosen, detailed, asked]: readonly (TaskRow | null)[] = [rowOf(state.selected), rowOf(state.details), rowOf(state.asking)];
-  const world: World = { machine: tasks.known.machine ?? { kind: 'asking' }, storage: storage.now, history: tasks.history, rows };
+  const world: World = { machine: tasks.known.machine ?? { kind: 'asking' }, storage: storage.now, history: tasks.history, net: tasks.net.answer, rows };
   const foot: Foot = footOf(state.page, world);
 
   const appOf = (row: TaskRow, run: (app: RunningApp) => void): void => desk.running.filter((r: RunningApp): boolean => r.key === row.id).forEach(run);
