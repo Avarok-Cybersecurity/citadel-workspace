@@ -131,6 +131,7 @@ fn a_group_the_manifest_does_not_declare_is_refused_and_declaring_it_admits_the_
     for opener in [
         Capability::NetHost,
         Capability::NetHostPrivate,
+        Capability::NetHostPublic,
         Capability::NetServer,
     ] {
         let v = check(&wasm, &policy(&[Capability::Canvas, opener]));

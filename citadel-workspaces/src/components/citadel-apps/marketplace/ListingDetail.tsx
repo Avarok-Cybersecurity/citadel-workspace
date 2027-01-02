@@ -6,7 +6,7 @@
 import { Button } from '@/components/ui/button';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
-import { CAPABILITY_COPY } from '@/lib/citadel-apps/capability-copy';
+import { CAPABILITY_COPY, OFF_UNTIL_ALLOWED } from '@/lib/citadel-apps/capability-copy';
 import { eachSees, factsOfManifest } from '@/lib/citadel-apps/who-sees';
 import { appearsAs } from '@/lib/citadel-apps/surfaces';
 import { AppIconImage } from './AppIconImage';
@@ -53,7 +53,7 @@ export function ListingDetail({ app, installs, onInstall, onAsk, reviews }: List
         <h4 className="mb-[4px] text-sm font-medium text-foreground">It asks to</h4>
         <ul className="flex list-disc flex-col gap-[4px] pl-[20px] text-sm text-foreground/80">
           {m.capabilities.map((c: ListedApp['manifest']['capabilities'][number]) => (
-            <li key={c.cap} className="break-words">{CAPABILITY_COPY[c.cap].label}{c.optional ? ' (you can turn this off)' : ''}</li>
+            <li key={c.cap} className="break-words">{CAPABILITY_COPY[c.cap].label}{!c.optional ? '' : OFF_UNTIL_ALLOWED.includes(c.cap) ? ' (off until you allow it)' : ' (you can turn this off)'}</li>
           ))}
         </ul>
       </div>

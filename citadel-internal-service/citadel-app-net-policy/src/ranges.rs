@@ -97,6 +97,15 @@ fn in_v4(ip: Ipv4Addr, net: [u8; 4], prefix: u32) -> bool {
     u32::from(ip) & mask == u32::from(Ipv4Addr::from(net)) & mask
 }
 
+/// Whether `ip` is among the addresses that share `network`'s first `prefix` bits.
+pub(crate) fn within(ip: IpAddr, network: IpAddr, prefix: u8) -> bool {
+    match (ip, network) {
+        (IpAddr::V4(ip), IpAddr::V4(net)) => in_v4(ip, net.octets(), u32::from(prefix).min(32)),
+        (IpAddr::V6(ip), IpAddr::V6(net)) => in_v6(ip, net.segments(), u32::from(prefix).min(128)),
+        _ => false,
+    }
+}
+
 fn classify_v4(ip: Ipv4Addr) -> AddressClass {
     use AddressClass::{Forbidden, Private};
     use ForbiddenRange as F;

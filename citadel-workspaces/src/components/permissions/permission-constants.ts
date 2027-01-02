@@ -79,6 +79,7 @@ const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   AppInstallAllowNotifications: 'Can let an app they install show short notices',
   AppInstallAllowHostNetwork: 'Can let an app they install reach the websites it names, from the member’s own computer',
   AppInstallAllowPrivateNetwork: 'Can let an app they install reach machines on the member’s own network, such as company servers',
+  AppInstallAllowPublicWeb: 'Can let an app they install open any public web site, from the member’s own computer, never their own network or this workspace',
   AppInstallAllowServerNetwork: 'Can let an app they install reach the websites it names, from the workspace server',
   AppInstallAllowInternalServe: 'Can let an app they install answer requests from the same app used by other members',
   AppInstallAllowInternalCall: 'Can let an app they install send requests to apps other members are running',

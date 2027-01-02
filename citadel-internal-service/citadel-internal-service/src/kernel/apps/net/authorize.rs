@@ -5,6 +5,7 @@
 //! - The page may narrow the server's hosts, never widen them.
 //! - Private addresses need the page to ask, the server to allow it (the installer still holds
 //!   the right to grant it), and this member's own grant on this agent.
+//! - Any public web site needs the page to ask and the server to allow it.
 //! - No answer from the server is no fetch: `Unavailable(Authority)`.
 
 use super::{AppNet, FetchInput};
@@ -16,6 +17,8 @@ pub(super) struct Reach {
     pub app_id: String,
     pub hosts: Vec<String>,
     pub private: bool,
+    /// Any public web site, besides the hosts.
+    pub public: bool,
 }
 
 /// The page's hosts that the server's list names too.
@@ -54,6 +57,7 @@ impl AppNet {
             hosts: narrowed(&input.grant.hosts, &server.hosts),
             app_id: server.app_id,
             private,
+            public: input.grant.public && server.public,
         })
     }
 }

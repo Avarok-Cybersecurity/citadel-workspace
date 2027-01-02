@@ -34,7 +34,7 @@ describe('permission-constants', () => {
     it('puts every app permission, and only those, under Apps', () => {
       const apps: Permission[] = PERMISSION_CATEGORIES['Apps'].map((p) => p.id);
       const appVariants: Permission[] = ALL_PERMISSIONS.filter((p: Permission) => p.startsWith('App'));
-      expect(appVariants).toHaveLength(21);
+      expect(appVariants).toHaveLength(22);
       expect([...apps].sort()).toEqual([...appVariants].sort());
     });
 

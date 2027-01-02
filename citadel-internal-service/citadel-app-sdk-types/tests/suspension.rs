@@ -26,7 +26,8 @@ fn kept() -> Kept {
 
 #[test]
 fn it_is_abi_minor_6_and_every_app_may_call_it() {
-    assert_eq!((ABI_MINOR, ABI_MINOR_SUSPENSION), (6, 6));
+    assert_eq!(ABI_MINOR_SUSPENSION, 6);
+    assert_eq!(ABI_MINOR.max(ABI_MINOR_SUSPENSION), ABI_MINOR);
     assert!(Capability::Ui.is_intrinsic());
     assert_eq!((SetMenus::OP, KeepState::OP), (6, 7));
     assert_eq!(KeepState { kept: kept() }.granted_by(), [Capability::Ui]);

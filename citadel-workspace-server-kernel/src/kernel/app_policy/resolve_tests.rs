@@ -161,3 +161,20 @@ fn what_no_rule_may_be() {
         "a standing one may wait"
     );
 }
+
+/// Every site there is: allowed by name or with an app that asks for it, and blocked by any rule.
+#[test]
+fn the_public_web_is_allowed_by_name_only() {
+    let public = || grant("net.host.public");
+    let has = |effect, selector| made(effect, selector).unwrap().grants.contains(&public());
+    for wide in [
+        || pattern("net.*", false),
+        || pattern(".*", false),
+        || DraftSelector::Category(Network),
+    ] {
+        assert!(!has(Allow, wide()), "{:?}", wide());
+        assert!(has(Block, wide()), "{:?}", wide());
+    }
+    let named = DraftSelector::Grants([public()].into());
+    assert!(has(Allow, named.clone()) && has(Block, named));
+}

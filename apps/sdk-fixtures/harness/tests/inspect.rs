@@ -15,7 +15,7 @@ fn policy(declared: Vec<Capability>) -> Policy {
     }
 }
 
-const EXPECTED: [&str; 15] = [
+const EXPECTED: [&str; 19] = [
     "hello-canvas",
     "linker-start",
     "undeclared-import",
@@ -24,6 +24,10 @@ const EXPECTED: [&str; 15] = [
     "slow-frame",
     "ungranted-calls",
     "panics",
+    "pixels",
+    "pixels-hostile",
+    "redirects",
+    "roomy",
     "huge-reply",
     "exfil-attempts",
     "ihttp-stream-client",

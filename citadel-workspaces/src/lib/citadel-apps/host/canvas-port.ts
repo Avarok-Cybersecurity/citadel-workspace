@@ -1,7 +1,8 @@
 /**
  * The worker's CanvasPort: draws an app's commands (generated `DrawCommand`, already schema-checked)
  * on the OffscreenCanvas the page transferred (the cdoc attachCanvas pattern). Colours are u32
- * RGBA; text is drawn as text. No images, no paths from strings, nothing that reads pixels back.
+ * RGBA; text is drawn as text. An app's own pixels are
+ * canvas-pixels.ts's. No images, no paths from strings, nothing that reads pixels back.
  * The CW-5 commands (circles, paths, arcs) interleave with ABI-1's in order; a frame breaking a
  * CW-5 limit (canvas-limits.ts) is refused before any of it is painted. A `Region` paints nothing:
  * each frame's list goes to `regions` (the page's accessibility overlay), only when it changed.
@@ -9,6 +10,7 @@
 import type { OpReplies } from '../sdk/generated/AbiConstants';
 import type { DrawCommand } from '../sdk/generated/DrawCommand';
 import { CANVAS_DRAW_REFUSAL, checkCanvasDraw, sameRegions, type CanvasDrawVerdict, type CanvasRegion } from './canvas-limits';
+import type { PixelRows } from './canvas-pixels';
 import type { CanvasPort, PortAnswer } from './ports';
 
 /** The slice of a 2D context the port draws with (an OffscreenCanvasRenderingContext2D). */
@@ -16,6 +18,8 @@ export interface CanvasSurface {
   readonly width: number;
   readonly height: number;
   readonly dpr: number;
+  /** The bitmap itself, in device pixels: an app's own pixels go here, past the scale. */
+  readonly pixels: { readonly width: number; readonly height: number; readonly put: (rows: PixelRows) => void };
   fillStyle: string | CanvasGradient | CanvasPattern;
   strokeStyle: string | CanvasGradient | CanvasPattern;
   lineWidth: number;

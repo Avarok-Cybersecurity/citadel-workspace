@@ -11,6 +11,7 @@ use crate::mailbox_support::{path_of, ClientNode, Run, Session, PASSWORD};
 use citadel_internal_service_test_common as common;
 use citadel_multipath::{Cid, DeviceId};
 use citadel_sdk::prelude::*;
+use citadel_sdk::test_common::loopback_udp;
 use std::net::{SocketAddr, TcpListener, UdpSocket};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -90,16 +91,11 @@ fn closed_tcp_port() -> u16 {
     listener.local_addr().expect("its address").port()
 }
 
-fn free_udp_port() -> u16 {
-    let socket = UdpSocket::bind("127.0.0.1:0").expect("a loopback UDP port");
-    socket.local_addr().expect("its address").port()
-}
-
 /// The server's WebTransport identity: a self-signed certificate for this run only.
-fn listen(addr: SocketAddr) -> WebTransportListen {
+fn listen(socket: UdpSocket) -> WebTransportListen {
     let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).expect("cert");
     WebTransportListen {
-        addr,
+        socket: WebTransportSocket::Bound(socket),
         certificate_chain_der: vec![cert.cert.der().to_vec()],
         private_key_pkcs8_der: cert.signing_key.serialize_der(),
         timings: TIMINGS,
@@ -111,11 +107,11 @@ pub fn serve<K: NetKernel<StackedRatchet> + 'static>(kernel: K) -> Listening {
     let websocket = TcpListener::bind("127.0.0.1:0").expect("a WebSocket port");
     websocket.set_nonblocking(true).expect("nonblocking");
     let websocket_addr = websocket.local_addr().expect("its address");
-    let webtransport = SocketAddr::from(([127, 0, 0, 1], free_udp_port()));
+    let (webtransport_socket, webtransport) = loopback_udp();
     let (server, _tcp) = common::server_test_node_skip_cert_verification(kernel, |builder| {
         let _ = builder
             .with_bound_websocket_listener(websocket)
-            .with_webtransport_listener(listen(webtransport));
+            .with_webtransport_listener(listen(webtransport_socket));
     });
     tokio::spawn(server);
     Listening {

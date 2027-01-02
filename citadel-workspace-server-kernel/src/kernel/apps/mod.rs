@@ -180,6 +180,8 @@ mod md_header_tests;
 #[cfg(test)]
 mod peer_rules_tests;
 #[cfg(test)]
+mod public_web_rules_tests;
+#[cfg(test)]
 mod reviews_tests;
 #[cfg(test)]
 mod rules_tests;

@@ -75,6 +75,7 @@ const TABLE: [(GrantCategory, &[&str], &[&str]); 6] = [
         &[
             "net.host",
             "net.host.private",
+            "net.host.public",
             "net.server",
             "citadel.session",
         ],

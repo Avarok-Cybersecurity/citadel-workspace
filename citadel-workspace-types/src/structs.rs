@@ -212,6 +212,8 @@ pub enum Permission {
     AppInstallAllowHostNetwork,
     /// Grant an app `net.host.private`: http, and private and loopback addresses, from the member's machine
     AppInstallAllowPrivateNetwork,
+    /// Grant an app `net.host.public`: any public web site, over https, from the member's machine
+    AppInstallAllowPublicWeb,
     /// Grant an app `net.server`: HTTPS from the workspace server to the hosts it lists
     AppInstallAllowServerNetwork,
     /// Grant an app `ihttp.serve`: serve internal HTTP to other members
@@ -248,7 +250,7 @@ impl Permission {
     /// when reporting a user's effective permissions. `exhaustiveness_guard`
     /// below stops compiling when a variant is added to the enum, which is what
     /// keeps this list honest.
-    pub const ALL_VARIANTS: [Permission; 58] = [
+    pub const ALL_VARIANTS: [Permission; 59] = [
         Self::All,
         Self::CreateNode,
         Self::DeleteNode,
@@ -296,6 +298,7 @@ impl Permission {
         Self::AppInstallAllowNotifications,
         Self::AppInstallAllowHostNetwork,
         Self::AppInstallAllowPrivateNetwork,
+        Self::AppInstallAllowPublicWeb,
         Self::AppInstallAllowServerNetwork,
         Self::AppInstallAllowInternalServe,
         Self::AppInstallAllowInternalCall,
@@ -361,6 +364,7 @@ impl Permission {
             Self::AppInstallAllowNotifications => (),
             Self::AppInstallAllowHostNetwork => (),
             Self::AppInstallAllowPrivateNetwork => (),
+            Self::AppInstallAllowPublicWeb => (),
             Self::AppInstallAllowServerNetwork => (),
             Self::AppInstallAllowInternalServe => (),
             Self::AppInstallAllowInternalCall => (),
@@ -698,6 +702,7 @@ impl DomainPermissions {
             | Permission::AppInstallAllowNotifications
             | Permission::AppInstallAllowHostNetwork
             | Permission::AppInstallAllowPrivateNetwork
+            | Permission::AppInstallAllowPublicWeb
             | Permission::AppInstallAllowServerNetwork
             | Permission::AppInstallAllowInternalServe
             | Permission::AppInstallAllowInternalCall

@@ -152,9 +152,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// accumulated stale video until the connection ended.
     pub media_lanes: Arc<RwLock<HashMap<Uuid, MediaLaneTx>>>,
     pub orphan_sessions: Arc<RwLock<HashMap<Uuid, bool>>>, // Maps TCP connection ID to orphan mode
-    /// Stores pending PeerConnect signals awaiting UI acceptance.
-    /// Key is (session_cid, peer_cid), value is the original PeerSignal for responding.
-    pub pending_peer_connect_signals: Arc<RwLock<HashMap<(u64, u64), PeerSignal>>>,
+    /// Peers' connect requests awaiting an answer.
+    pub(crate) pending_peer_connects: Arc<RwLock<inbound_connect::waiting::WaitingConnects>>,
     /// Stores pending PeerRegister signals awaiting UI acceptance.
     /// Key is (session_cid, peer_cid), value is the original PostRegister PeerSignal for responding.
     pub pending_peer_registrations: Arc<RwLock<HashMap<(u64, u64), PeerSignal>>>,
@@ -309,7 +308,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             tx_to_localhost_clients: self.tx_to_localhost_clients.clone(),
             media_lanes: self.media_lanes.clone(),
             orphan_sessions: self.orphan_sessions.clone(),
-            pending_peer_connect_signals: self.pending_peer_connect_signals.clone(),
+            pending_peer_connects: self.pending_peer_connects.clone(),
             pending_peer_registrations: self.pending_peer_registrations.clone(),
             peer_username_cache: self.peer_username_cache.clone(),
             connecting_usernames: self.connecting_usernames.clone(),
@@ -400,7 +399,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             tx_to_localhost_clients: clients,
             media_lanes: Arc::new(RwLock::new(Default::default())),
             orphan_sessions: Arc::new(RwLock::new(Default::default())),
-            pending_peer_connect_signals: Arc::new(RwLock::new(Default::default())),
+            pending_peer_connects: Arc::new(RwLock::new(Default::default())),
             pending_peer_registrations: Arc::new(RwLock::new(Default::default())),
             peer_username_cache: Arc::new(RwLock::new(Default::default())),
             connecting_usernames: Arc::new(Mutex::new(HashSet::new())),
@@ -799,6 +798,8 @@ pub struct PeerConnection<R: Ratchet> {
     /// The SDK's P2P connection the sink is; a disconnect report of another is not this
     /// peer's. See kernel/reconnect/instance.rs.
     pub(crate) instance: Option<reconnect::instance::Instance>,
+    /// When `instance` was listed: what its end takes with it is older (inbound_connect/waiting.rs).
+    pub(crate) listed: web_time::Instant,
     /// Optional PeerRemote for advanced operations (file transfers, etc.)
     /// May be None for acceptor-side connections where we only have the channel.
     remote: Option<PeerRemote<R>>,
@@ -933,7 +934,10 @@ impl<R: Ratchet> Connection<R> {
                 let peer = entry.get_mut();
                 // A new link may reach another of the peer's devices.
                 peer.device = device;
-                peer.instance = sink.connection_id();
+                let replaced = std::mem::replace(&mut peer.instance, sink.connection_id());
+                if replaced != peer.instance {
+                    peer.listed = web_time::Instant::now();
+                }
                 peer.sink = Arc::new(tokio::sync::Mutex::new(sink));
                 if remote.is_some() {
                     peer.remote = remote;
@@ -954,6 +958,7 @@ impl<R: Ratchet> Connection<R> {
                 entry.insert(PeerConnection {
                     device,
                     instance,
+                    listed: web_time::Instant::now(),
                     sink: Arc::new(tokio::sync::Mutex::new(sink)),
                     remote,
                     handler_map: HashMap::new(),

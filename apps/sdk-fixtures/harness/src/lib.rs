@@ -4,6 +4,7 @@ pub mod host;
 mod remote;
 mod respond;
 mod state;
+mod web;
 
 use citadel_app_sdk_types::Capability;
 use serde_json::Value;
@@ -62,6 +63,6 @@ pub fn context(granted: &[Capability], close_grace_ms: u32) -> citadel_app_sdk_t
         acting_username: "alice".into(),
         node_id: "root".into(),
         close_grace_ms,
-        sdk_abi_minor: 0,
+        sdk_abi_minor: citadel_app_sdk_types::abi::ABI_MINOR,
     }
 }

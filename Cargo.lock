@@ -946,6 +946,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hex",
  "hmac",
+ "if-addrs",
  "if-watch",
  "image",
  "intersession-layer-messaging",
@@ -1106,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "citadel-workspace-internal-service"
-version = "0.15.48"
+version = "0.15.49"
 dependencies = [
  "async-trait",
  "citadel-internal-service",

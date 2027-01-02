@@ -110,7 +110,9 @@ pub fn pinned_identity_toml(dir: &Path, canonical_domain: &str, names: &str) -> 
     )
 }
 
-fn free_addr() -> SocketAddr {
+/// A loopback address no other live test process has been or will be handed, for a server that
+/// binds it later, or again after a restart.
+pub fn free_addr() -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], get_free_port()))
 }
 

@@ -3,10 +3,11 @@
 //! members' grants as the test sets them.
 
 use super::super::ports::{
-    Clock, Connector, PinnedRequest, Resolver, Upstream, UpstreamBody, UpstreamHead,
+    Attached, Clock, Connector, PinnedRequest, Resolver, Upstream, UpstreamBody, UpstreamHead,
 };
 use crate::kernel::apps::settings::MemberGrants;
 use async_trait::async_trait;
+use citadel_app_net_policy::Network;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use std::collections::{HashMap, VecDeque};
@@ -141,5 +142,20 @@ impl MemberGrants for FakeSettings {
     fn private_network(&self, cid: u64) -> BoxFuture<'_, Result<Option<bool>, String>> {
         let granted = self.0.lock().get(&cid).copied();
         Box::pin(async move { Ok(granted) })
+    }
+}
+
+/// The networks the computer is attached to, as the test sets them; `None` cannot be read.
+pub(crate) struct FakeAttached(pub Mutex<Option<Vec<Network>>>);
+
+impl Default for FakeAttached {
+    fn default() -> Self {
+        Self(Mutex::new(Some(Vec::new())))
+    }
+}
+
+impl Attached for Arc<FakeAttached> {
+    fn networks(&self) -> Result<Vec<Network>, String> {
+        self.0.lock().clone().ok_or_else(|| "unread".to_string())
     }
 }

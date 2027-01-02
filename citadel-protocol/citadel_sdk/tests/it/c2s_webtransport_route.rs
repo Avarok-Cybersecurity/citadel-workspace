@@ -5,7 +5,7 @@
 //!
 //! - The WebSocket URL names a port nothing listens on, so a session that works at all was
 //!   carried by WebTransport: registration, an echo, and a later login that dials again.
-//! - The WebTransport route names a UDP port nothing listens on, so the WebSocket started at
+//! - The WebTransport route names a UDP port nothing answers on, so the WebSocket started at
 //!   the head start carries the session instead.
 //!
 //! - Through the edge: a WebSocket-only server behind a `WebEdge`, the client's WebSocket URL
@@ -21,9 +21,11 @@ mod tests {
     use citadel_io::{WebSocketEndpoint, WebTransportEndpoint};
     use citadel_sdk::prefabs::server::client_connect_listener::ClientConnectListenerKernel;
     use citadel_sdk::prelude::*;
-    use citadel_sdk::test_common::{server_test_node, server_test_node_with_websocket};
+    use citadel_sdk::test_common::{
+        loopback_udp, server_test_node, server_test_node_with_websocket,
+    };
     use futures::StreamExt;
-    use std::net::{SocketAddr, TcpListener, UdpSocket};
+    use std::net::{TcpListener, UdpSocket};
     use std::sync::Arc;
     use std::time::Duration;
     use uuid::Uuid;
@@ -36,14 +38,6 @@ mod tests {
     };
     const HEAD_START: Duration = Duration::from_millis(500);
 
-    fn free_udp_port() -> u16 {
-        UdpSocket::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
-    }
-
     fn closed_tcp_port() -> u16 {
         TcpListener::bind("127.0.0.1:0")
             .unwrap()
@@ -52,10 +46,10 @@ mod tests {
             .port()
     }
 
-    fn webtransport_listen(port: u16) -> WebTransportListen {
+    fn webtransport_listen(socket: UdpSocket) -> WebTransportListen {
         let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
         WebTransportListen {
-            addr: SocketAddr::from(([127, 0, 0, 1], port)),
+            socket: WebTransportSocket::Bound(socket),
             certificate_chain_der: vec![cert.cert.der().to_vec()],
             private_key_pkcs8_der: cert.signing_key.serialize_der(),
             timings: TIMINGS,
@@ -159,15 +153,15 @@ mod tests {
     #[citadel_io::tokio::test(flavor = "multi_thread")]
     async fn a_session_rides_the_webtransport_route_when_the_websocket_is_closed() {
         citadel_logging::setup_log();
-        let wt_port = free_udp_port();
+        let (wt_socket, wt_addr) = loopback_udp();
         let (server, _tcp) = server_test_node(echo_server(), |builder| {
             let _ = builder
                 .with_backend(BackendType::InMemory)
-                .with_webtransport_listener(webtransport_listen(wt_port));
+                .with_webtransport_listener(webtransport_listen(wt_socket));
         });
         let closed = closed_tcp_port();
         let endpoint = WebSocketEndpoint::parse(&format!("ws://127.0.0.1:{closed}/acme")).unwrap();
-        session_over(server, endpoint, routes_to(Some(wt_port)))
+        session_over(server, endpoint, routes_to(Some(wt_addr.port())))
             .await
             .expect("the WebTransport route carried the session");
     }
@@ -180,7 +174,8 @@ mod tests {
         });
         let endpoint =
             WebSocketEndpoint::parse(&format!("ws://127.0.0.1:{}/acme", ws_addr.port())).unwrap();
-        session_over(server, endpoint, routes_to(Some(free_udp_port())))
+        let (_silent, silent_addr) = loopback_udp();
+        session_over(server, endpoint, routes_to(Some(silent_addr.port())))
             .await
             .expect("the WebSocket carried the session after the head start");
     }
@@ -193,8 +188,9 @@ mod tests {
         });
         let behind =
             WebSocketEndpoint::parse(&format!("ws://127.0.0.1:{}/acme", ws_addr.port())).unwrap();
+        let (edge_socket, edge_addr) = loopback_udp();
         let edge = WebEdge {
-            listen: webtransport_listen(0),
+            listen: webtransport_listen(edge_socket),
             upstream: Arc::new(move |_authority: &str| Some(behind.clone())),
             max_sessions: 4,
             upstream_client: NativeClientConfig::accepting_any_certificate(),
@@ -202,11 +198,10 @@ mod tests {
         }
         .bind()
         .unwrap();
-        let edge_port = edge.local_addr().unwrap().port();
         let _edge = tokio::spawn(edge.run());
         let closed = closed_tcp_port();
         let endpoint = WebSocketEndpoint::parse(&format!("ws://127.0.0.1:{closed}/acme")).unwrap();
-        session_over(server, endpoint, routes_to(Some(edge_port)))
+        session_over(server, endpoint, routes_to(Some(edge_addr.port())))
             .await
             .expect("the session crossed the edge");
     }

@@ -14,6 +14,7 @@ fn grant(servers: &[&str], session: Option<SessionLimits>) -> KernelGrant {
         app_id: APP.into(),
         hosts: vec![],
         private: false,
+        public: false,
         servers: servers.iter().map(|s| s.to_string()).collect(),
         session,
     }

@@ -74,6 +74,8 @@ pub struct CloseContext {
 /// `suspend`/`resume` while its surface is out of sight -> `close`, exactly once. Every method
 /// is required except `frame` and what suspension needs, so an app states what each step means.
 pub trait App: Sized + 'static {
+    /// Make the app's state. Its canvas is not there yet: a picture drawn or put here reaches nobody,
+    /// so draw the first one on `AppEvent::Init`.
     fn init(ctx: AppContext) -> Result<Self, InitFailure>;
     /// The start of an app the person resumes: in place of `init`, with what it handed over in
     /// [`App::suspension_state`] or last gave [`suspension::keep`]. An app that keeps nothing is
@@ -166,5 +168,9 @@ pub mod fs;
 /// LatticeDB (graph, vectors, text) over the folders of [`fs`]; see [`lattice::Db`].
 #[cfg(all(feature = "lattice", target_arch = "wasm32"))]
 pub use citadel_app_data::lattice;
+/// The rectangles [`pixels::put`] takes.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+#[path = "pixels.rs"]
+mod pixel_parts;
 #[cfg(feature = "fs")]
 pub mod task;

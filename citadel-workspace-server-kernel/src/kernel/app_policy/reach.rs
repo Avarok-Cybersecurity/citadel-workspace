@@ -2,7 +2,7 @@
 //! nothing at all; one they may keeps what it requires, and of the rest what is allowed.
 
 use super::effects::Person;
-use super::resolve::grown;
+use super::grown::grown;
 use citadel_workspace_types::app_grant::AppGrant;
 use citadel_workspace_types::app_needs::{grants_of_entry, AppNeeds};
 use citadel_workspace_types::app_policy::AppPolicy;

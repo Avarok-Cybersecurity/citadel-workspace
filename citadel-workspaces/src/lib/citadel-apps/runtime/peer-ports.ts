@@ -12,7 +12,7 @@ import { readAppsAnswer, type AppsAnswer } from '../wire/apps-answer';
 import { effectiveForMember } from '../consent-model';
 import type { IhttpPort } from '../host/ports';
 import type { HostPolicy } from '../host/limits';
-import type { AgentLink } from './agent-link';
+import type { AgentLink, AgentSession } from './agent-link';
 import { p2pIhttpPort } from './ihttp-p2p-port';
 import { transportRouter } from './ihttp-transport-router';
 import type { PlaneSeat } from './install-plane-registry';
@@ -28,7 +28,7 @@ export interface PeerWorld {
   readonly transport: AppsTransport;
   readonly agent: AgentLink;
   /** This tab's session CID and whether its agent serves apps; null when either is not so. */
-  readonly agentSession: { readonly cid: bigint } | null;
+  readonly agentSession: AgentSession | null;
   readonly pushes: (listener: (answer: unknown) => void) => () => void;
   readonly sha256Hex: (bytes: Uint8Array) => Promise<string>;
   readonly nowMs: () => number;

@@ -4,9 +4,10 @@
  * overlay guard's rule. Each guard sits beside its control.
  */
 import { describe, expect, it } from 'vitest';
-import type { AppInstall, AppManifest } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppManifest, Capability } from 'citadel-workspace-client-ts';
 import { canNever, consentRows, grantOf, grantProblem, keyTrust, keyTrustCopy, type ConsentRow } from '../consent-model';
 import { gateOpen, gateReducer, HIDDEN_GATE, msUntilElapsed, type GateState } from '../consent-gate';
+import { flowReducer, type FlowState } from '../install-flow';
 import { scopeSentence } from '../scope-sentence';
 import type { Authority, Tri } from '../scope-options';
 import { readManifestBytes, type ManifestReading } from '../manifest/manifest-rules';
@@ -46,6 +47,35 @@ describe('consent rows', () => {
     const rows: ConsentRow[] = consentRows(m, new Set(), only('AppInstall', 'AppInstallAllowNodeRead'), 'root');
     expect(rows[2]).toMatchObject({ cap: 'storage.user', on: false });
     expect(grantOf(rows)).toEqual(['canvas', 'nodes.read']);
+  });
+
+  it('any public web site is said in full, and is off until its switch is turned on, by someone who may', () => {
+    const web: AppManifest = manifest([['canvas'], ['net.host.public', true]]);
+    const scope: FlowState = { step: 'scope', choice: null, people: [] };
+    const first: FlowState = flowReducer(scope, { kind: 'consent', scope: 'Workspace' });
+    if (first.step !== 'consent') throw new Error(first.step);
+    const rows: ConsentRow[] = consentRows(web, new Set(first.turnedOff), all, 'root');
+    expect(rows[1]).toMatchObject({ on: false, risk: 'high', blocked: null });
+    expect(rows[1].detail).toBe('This app can open any public web site you ask it to. Pages travel through your own Citadel agent, from your own address. It cannot reach your own computer, your home or work network, or this workspace.');
+    expect(rows[0].detail).toBeNull();
+    const on: FlowState = flowReducer(first, { kind: 'toggle', cap: 'net.host.public', on: true });
+    if (on.step !== 'consent') throw new Error(on.step);
+    expect(grantOf(consentRows(web, new Set(on.turnedOff), all, 'root'))).toEqual(['canvas', 'net.host.public']);
+    const others: Authority = only('AppInstall', 'AppInstallAllowHostNetwork', 'AppInstallAllowPrivateNetwork');
+    expect(consentRows(web, new Set(on.turnedOff), others, 'root')[1]).toMatchObject({ on: false, blocked: 'You need “Let an app open any public web site” to allow this.' });
+  });
+
+  it('the public web beside what reads the workspace says what it could send; controls: either alone, and a reader turned off', () => {
+    const said = (caps: Parameters<typeof cap>[], off: readonly Capability[]): (string | null)[] =>
+      consentRows(manifest(caps), new Set(off), all, 'root').map((r: ConsentRow) => r.couldSend);
+    const web: Parameters<typeof cap> = ['net.host.public', true];
+    const both: string = 'It can also read pages and what they contain and who is a member, and could send that to any site.';
+    // Said before its switch is turned on, and after; and wherever the rows stand in the list.
+    expect(said([['canvas'], ['nodes.read'], web, ['members.list', true]], ['net.host.public'])).toEqual([null, null, both, null]);
+    expect(said([['canvas'], ['nodes.read'], web, ['members.list', true]], [])).toEqual([null, null, both, null]);
+    expect(said([['canvas'], ['nodes.read'], web, ['members.list', true]], ['members.list'])[2]).toBe('It can also read pages and what they contain, and could send that to any site.');
+    expect(said([['canvas'], ['storage.user'], web], [])).toEqual([null, null, null]);
+    expect(said([['canvas'], ['nodes.read'], ['net.host', true, ['api.acme.com']]], [])).toEqual([null, null, null]);
   });
 
   it('documents is first-party only, whatever the installer holds', () => {

@@ -106,7 +106,7 @@ fn acme_only(max_sessions: usize) -> WebEdge {
 fn admission_relays_a_mapped_authority_to_its_upstream_and_holds_a_session() {
     let settings = acme_only(1);
     let sessions = Arc::new(Semaphore::new(settings.max_sessions));
-    let (upstream, held) = admit(&settings, "acme.example", sessions.clone()).unwrap();
+    let (upstream, held) = admit(&*settings.upstream, "acme.example", sessions.clone()).unwrap();
     assert_eq!(upstream.as_str(), "wss://acme.work.example/");
     assert_eq!(sessions.available_permits(), 0);
     drop(held);
@@ -121,7 +121,7 @@ fn admission_relays_a_mapped_authority_to_its_upstream_and_holds_a_session() {
 fn admission_refuses_an_unmapped_authority_without_taking_a_session() {
     let settings = acme_only(1);
     let sessions = Arc::new(Semaphore::new(settings.max_sessions));
-    let refused = admit(&settings, "evil.example", sessions.clone()).unwrap_err();
+    let refused = admit(&*settings.upstream, "evil.example", sessions.clone()).unwrap_err();
     assert_eq!(refused.kind(), ErrorKind::PermissionDenied);
     assert!(refused.to_string().contains("evil.example"), "{refused}");
     assert_eq!(sessions.available_permits(), 1);
@@ -131,7 +131,7 @@ fn admission_refuses_an_unmapped_authority_without_taking_a_session() {
 fn admission_refuses_one_session_more_than_the_limit() {
     let settings = acme_only(1);
     let sessions = Arc::new(Semaphore::new(settings.max_sessions));
-    let _first = admit(&settings, "acme.example", sessions.clone()).unwrap();
-    let refused = admit(&settings, "acme.example", sessions).unwrap_err();
+    let _first = admit(&*settings.upstream, "acme.example", sessions.clone()).unwrap();
+    let refused = admit(&*settings.upstream, "acme.example", sessions).unwrap_err();
     assert_eq!(refused.kind(), ErrorKind::QuotaExceeded);
 }

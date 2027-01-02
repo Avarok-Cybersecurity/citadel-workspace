@@ -4,6 +4,7 @@
  */
 import type { AppInstall, AppSurface, Capability, InstallScope } from 'citadel-workspace-client-ts';
 import type { AppsFailure } from '@/lib/workspace-service/apps-operations';
+import { OFF_UNTIL_ALLOWED } from './capability-copy';
 import type { ScopeChoice } from './scope-options';
 
 export type FlowState =
@@ -31,7 +32,7 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
   switch (event.kind) {
     case 'choose-scope': return state.step === 'detail' ? { step: 'scope', choice: null, people: [] } : state;
     case 'select': return state.step === 'scope' ? { step: 'scope', choice: event.choice, people: event.people } : state;
-    case 'consent': return state.step === 'scope' ? { step: 'consent', scope: event.scope, turnedOff: [], surfacesOff: [] } : state;
+    case 'consent': return state.step === 'scope' ? { step: 'consent', scope: event.scope, turnedOff: [...OFF_UNTIL_ALLOWED], surfacesOff: [] } : state;
     case 'toggle': {
       if (state.step !== 'consent') return state;
       const rest: Capability[] = state.turnedOff.filter((c: Capability) => c !== event.cap);

@@ -158,6 +158,61 @@ match window::people().await {
 An `id` is the same for a person each time in this install and different in every other; no call
 takes it. Check `AppContext::has_people()` when `min_sdk_minor` is below 5.
 
+## Your own pixels
+
+An app that draws its own picture puts rectangles of it on the canvas, straight from its memory:
+RGBA8, not premultiplied, in device pixels (`size().scale` of them to a CSS pixel).
+
+```rust
+let size = pixels::size()?;
+let frame = Frame::new(&self.rgba, size.width, size.height).expect("a picture of that size");
+pixels::put(&[frame.part(0, 0, size.width, size.height).expect("all of it")])?;  // then only what changed
+```
+
+To scroll, keep the picture, move it in your own memory and draw the rows that are left. Then put the
+whole canvas: there is no call to move what is on it, which is slower in the browsers than a put.
+
+```rust
+let left = FrameBuf::new(&mut self.rgba, size.width, size.height).expect("as above").scroll(rows);
+self.draw_rows(left);  // the strip the scroll uncovered; all of it for a screenful or more
+```
+
+A call is painted whole or refused whole: `policy: pixels_memory | pixels_row | pixels_place`, or
+`limit: pixels_parts | pixels_area` past 256 rectangles or 33,554,432 pixels (one 8K screen) in one
+`event` or `frame`. `AppEvent::Resize` empties the canvas and may bring another scale: ask for the
+size again. Lay `Region`s over the picture with `canvas::draw`, or a keyboard and a screen reader
+find nothing in it. Check `AppContext::has_pixels()` when `min_sdk_minor` is below 7.
+
+## Redirects you judge yourself
+
+`net::host_fetch` follows a redirect to the same host. With `host_fetch_with(request,
+Redirects::HandBack)` the redirect is the answer, its status and its `location` header, and you ask
+for the next address yourself. Every address you ask for is judged as the first was: the hosts the
+manifest names, never a private or loopback one unless granted, by name and by what the name
+resolves to. An agent too old to do it answers `unavailable: redirects`.
+
+## Any public web site
+
+An app that opens the addresses its user types asks for `net.host.public`, which takes no `hosts` and
+stands beside `net.host` or without it. Whoever installs it is asked for that by name; it is off until
+they allow it. The same calls reach any site, and the member's agent refuses, by name and by the
+address it connects to, at every hop:
+
+- anything but `https`, on port 443 or 8443;
+- private, loopback, link-local, carrier and unique-local addresses, whatever `net.host.private` says,
+  and any address of the member's computer or of a network it is attached to;
+- the workspace's own hosts, and the agent.
+
+Of your request headers it sends `accept`, `accept-language`, `cache-control`, `content-type`, `if-match`,
+`if-modified-since`, `if-none-match`, `if-range`, `pragma`, `range` and `user-agent`, and refuses a
+request with any other. There is no cookie and no sign-in. A redirect to another host is followed only
+by you (`Redirects::HandBack`). An agent too old to do it answers `unavailable: public_web`.
+
+## Memory
+
+`limits.memory_pages` may be up to 4096 (256 MiB); above 1024 (64 MiB) the install screen says how
+much. A phone gives at most 2048, and then `memory.grow` fails: have a smaller way to work.
+
 ## A database: the `lattice` feature
 
 [LatticeDB](https://crates.io/crates/latticedb-core): a graph, vectors and text in one database, in

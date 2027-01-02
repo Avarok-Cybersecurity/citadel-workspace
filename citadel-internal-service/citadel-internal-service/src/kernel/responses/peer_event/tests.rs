@@ -56,7 +56,7 @@ async fn a_declined_answer_is_not_stored_as_an_incoming_offer() {
         .await
         .unwrap();
     assert!(
-        svc.pending_peer_connect_signals.read().is_empty(),
+        svc.pending_peer_connects.read().len() == 0,
         "the peer's refusal was stored as a pending offer from it"
     );
 }
@@ -75,7 +75,7 @@ async fn an_offer_is_stored_for_acceptance() {
     );
     handle(&svc, post_connect_to_dialler(None)).await.unwrap();
     assert!(svc
-        .pending_peer_connect_signals
+        .pending_peer_connects
         .read()
-        .contains_key(&(DIALLER, DECLINER)));
+        .is_waiting((DIALLER, DECLINER), web_time::Instant::now()));
 }

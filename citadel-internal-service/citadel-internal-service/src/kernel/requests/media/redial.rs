@@ -107,7 +107,7 @@ async fn redial<T: IOInterface + Sync, R: Ratchet>(
         if let Some(removed) = cleanup_state(&this.server_connection_map, cid, Some(peer_cid)) {
             // The link's per-peer state goes with it, as at any peer teardown; the re-dial's own
             // record is not part of it (peer_paths.rs).
-            this.prune_cid_scoped_state(cid, Some(peer_cid));
+            this.prune_cid_scoped_state_of_ended_link(cid, peer_cid, removed.peer_listed());
             if let Err(err) = redial_begins(&this, cid, peer_cid, &removed).await {
                 warn!(target: "citadel", "[Media] {cid}: telling the windows the link to {peer_cid} ended: {err:?}");
             }

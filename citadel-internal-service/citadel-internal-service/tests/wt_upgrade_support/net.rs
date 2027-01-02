@@ -60,11 +60,11 @@ pub async fn edge_before(
     let identity = wtransport::Identity::self_signed(["127.0.0.1"])?;
     let certificate = identity.certificate_chain().as_slice()[0].clone();
     let hash = base64::engine::general_purpose::STANDARD.encode(certificate.hash().as_ref());
-    let edge_addr = SocketAddr::from(([127, 0, 0, 1], free_udp_port()));
+    let (edge_socket, edge_addr) = citadel_sdk::test_common::loopback_udp();
     let upstream = WebSocketEndpoint::parse(&format!("ws://127.0.0.1:{}/acme", websocket.port()))?;
     let edge = WebEdge {
         listen: WebTransportListen {
-            addr: edge_addr,
+            socket: WebTransportSocket::Bound(edge_socket),
             certificate_chain_der: vec![certificate.der().to_vec()],
             private_key_pkcs8_der: identity.private_key().secret_der().to_vec(),
             timings: TIMINGS,
@@ -140,11 +140,6 @@ async fn echo(identity: wtransport::Identity) -> Result<SocketAddr, Box<dyn Erro
         }
     }));
     Ok(addr)
-}
-
-fn free_udp_port() -> u16 {
-    let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a loopback UDP port");
-    socket.local_addr().expect("its address").port()
 }
 
 /// A UDP relay to `to`, holding each datagram for the shared delay and counting it; the client

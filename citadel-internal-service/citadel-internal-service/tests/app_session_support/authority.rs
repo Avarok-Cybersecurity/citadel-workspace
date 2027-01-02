@@ -31,6 +31,7 @@ impl HostNetAuthority for JsonAuthority {
                 app_id: APP_ID.to_string(),
                 hosts: Vec::new(),
                 private: false,
+                public: false,
                 servers: servers
                     .filter_map(|s| s.as_str().map(String::from))
                     .collect(),

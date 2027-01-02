@@ -34,6 +34,7 @@ async fn an_agent_with_no_page_origin_refuses_to_configure_host_egress() {
         resolver: Box::new(Arc::new(FakeResolver::default())),
         connector: Box::new(Arc::new(FakeConnector::default())),
         clock: Box::new(Arc::new(FakeClock::default())),
+        attached: Box::new(Arc::new(FakeAttached::default())),
     };
     let config = AppNetConfig {
         page_origin_hosts: vec![],

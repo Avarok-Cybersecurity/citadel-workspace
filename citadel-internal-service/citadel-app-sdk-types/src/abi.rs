@@ -38,9 +38,12 @@ pub const ABI_MINOR_PEOPLE: u32 = 5;
 /// The minor that added the menus of a window, `NewFileSave`, and suspension: `app_stop`,
 /// `AppContext::suspension`, `KeepState` and `CloseReason::Suspended`.
 pub const ABI_MINOR_SUSPENSION: u32 = 6;
+/// The minor that added `CanvasPixels`, `CanvasPixelSize`, `HostFetchHop` and
+/// `HostFetchHopOpen`.
+pub const ABI_MINOR_PIXELS: u32 = 7;
 /// The ABI minor this crate defines: additive changes within `ABI_ID`. A host sends it as
 /// `AppContext::sdk_abi_minor`.
-pub const ABI_MINOR: u32 = ABI_MINOR_SUSPENSION;
+pub const ABI_MINOR: u32 = ABI_MINOR_PIXELS;
 /// The memory import's field name. The module must import it, never define it.
 pub const MEMORY: &str = "memory";
 /// `(handle: i32) -> i32`: the reply's length, or an [`AbiError`].

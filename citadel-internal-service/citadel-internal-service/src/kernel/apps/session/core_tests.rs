@@ -50,6 +50,7 @@ fn granted(servers: &[&str]) -> Result<Option<KernelGrant>, GrantFault> {
         app_id: APP.into(),
         hosts: vec![],
         private: false,
+        public: false,
         servers: servers.iter().map(|s| s.to_string()).collect(),
         session: Some(SessionLimits {
             max_msg_bytes: 64,

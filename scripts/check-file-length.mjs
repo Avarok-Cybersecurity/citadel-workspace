@@ -101,8 +101,8 @@ const SKIP = new Map([
   // 536: `ui.text` and saving back an opened file: their ops, events and limits (docs/contracts/ui-text-abi.md).
   // 506: the limits are a file of their own now (AbiLimits.ts), and `window.people` is in (docs/contracts/window-people-abi.md).
   // 522: menus, `app_stop`, a new file's first save and what a suspended app keeps (docs/app-lifecycle.md).
-  ['lib/citadel-apps/sdk/generated/AbiConstants.ts', 522],
-]);
+  // 540: an app's own pixels, redirects handed back and `net.host.public`.
+  ['lib/citadel-apps/sdk/generated/AbiConstants.ts', 540],]);
 
 /**
  * The agent's own crate, held to the same cap with no exemption, tests excluded as above

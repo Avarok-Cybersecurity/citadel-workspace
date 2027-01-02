@@ -71,6 +71,7 @@ fn the_seeds_are_the_roles_every_workspace_had() {
         AppInstallAllowNotifications,
         AppInstallAllowHostNetwork,
         AppInstallAllowPrivateNetwork,
+        AppInstallAllowPublicWeb,
         AppInstallAllowServerNetwork,
         AppInstallAllowInternalServe,
         AppInstallAllowInternalCall,

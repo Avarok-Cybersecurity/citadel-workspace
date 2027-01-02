@@ -19,6 +19,10 @@
 
 ### Added
 
+- **A server's WebTransport listener can be given its bound socket.** `WebTransportListen.socket` is
+  `WebTransportSocket::Addr`, bound when the node starts as before, or `::Bound`, as a WebSocket
+  listener already could: a port told to others beforehand stays this server's. It replaces
+  `WebTransportListen.addr`.
 - **A resumed session sends without waiting a round trip (protocol 0.12.16).** A resuming client
   writes its journal's resends and new data straight after its `Resume`, before the server's
   answer, and confirms with a sealed raw frame among them; the server reads them after its
