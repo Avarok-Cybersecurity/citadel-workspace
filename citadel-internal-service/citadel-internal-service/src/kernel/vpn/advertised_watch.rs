@@ -17,7 +17,7 @@ use citadel_identity::{parse_username, MlDsa65Pk, Username};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
 use citadel_sdk::prelude::{Ratchet, ServerId};
-use citadel_sdk::vpn::citadel_vpn::{AdvertisedList, ServerSays, VpnHelloBody};
+use citadel_sdk::vpn::citadel_vpn::{AdvertisedList, VpnHelloBody};
 
 const LOG: &str = "citadel";
 
@@ -61,8 +61,12 @@ pub(crate) fn watch<T: IOInterface + Sync, R: Ratchet>(
                     return;
                 }
                 conn.vpn_servers = servers;
-                if let Some(says) = says(&hello) {
-                    conn.vpn_standings.heard(&says);
+                let body = body(&hello);
+                if let Some(says) = &body.server {
+                    conn.vpn_standings.heard(says);
+                }
+                if let Some(on) = body.workspace_records {
+                    conn.hellos.workspace_records(&conn.vpn_offering.host, on);
                 }
             }
             super::records_follow::follow(&this, cid).await;
@@ -71,11 +75,12 @@ pub(crate) fn watch<T: IOInterface + Sync, R: Ratchet>(
     }));
 }
 
-/// The server's answer to this session, with its word on each account that asked to be confirmed
-/// to this computer (07 §7.10).
-fn says(hello: &Hello) -> Option<ServerSays> {
-    let body = hello.body(SettingId::VPN)?;
-    VpnHelloBody::decode(body).ok()?.server
+/// What the server says to this session: its word on each account that asked to be confirmed to
+/// this computer (07 §7.10), and the workspace's setting for records.
+fn body(hello: &Hello) -> VpnHelloBody {
+    let body = hello.body(SettingId::VPN);
+    body.and_then(|body| VpnHelloBody::decode(body).ok())
+        .unwrap_or_default()
 }
 
 /// The servers in `hello` this session accepts.

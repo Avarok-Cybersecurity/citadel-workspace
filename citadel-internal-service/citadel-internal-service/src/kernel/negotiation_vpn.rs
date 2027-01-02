@@ -9,6 +9,7 @@ use citadel_sdk::citadel_negotiation::{ConnectionId, Hello, SettingId};
 use citadel_sdk::logging::debug;
 use citadel_sdk::prelude::Ratchet;
 use citadel_sdk::vpn::citadel_vpn::VpnHelloBody;
+use citadel_sdk::vpn::ExitHost;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -53,6 +54,18 @@ impl<R: Ratchet> Hellos<R> {
     pub(crate) fn set_exit(&mut self, exit: Option<ExitSays>) {
         self.says.exit = exit;
         self.say_again();
+    }
+
+    /// The workspace's setting for connection records: an exit that follows it goes by it, and its
+    /// offer is said again where that changed it.
+    pub(crate) fn workspace_records(&mut self, host: &ExitHost<()>, on: bool) {
+        if !host.workspace_records(on) {
+            return;
+        }
+        if let (Some(exit), Some(offer)) = (&mut self.says.exit, host.offer()) {
+            exit.offer = offer;
+            self.say_again();
+        }
     }
 
     /// The computers the workspace server is asked to confirm this account to, all of them.

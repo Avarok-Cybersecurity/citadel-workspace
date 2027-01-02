@@ -100,14 +100,16 @@ pub struct SentList<'a> {
 /// The server's `Hello` to one member holding `UseVpn`: the signed list and, when the server is
 /// itself an exit, its own offer with the `SERVER` role, in one body. Any other member is told
 /// neither, and hears the server's role as off. What the server `says` to an account that spoke is
-/// sent whatever it holds itself (07 §7.10). A body over the limit is dropped whole where it
-/// arrives, so a list too long for one is left out here, and the rest still reaches the member.
+/// sent whatever it holds itself (07 §7.10), and the workspace's setting for records with it. A
+/// body over the limit is dropped whole where it arrives, so a list too long for one is left out
+/// here, and the rest still reaches the member.
 pub fn member_hello(
     protocol: u32,
     list: Option<SentList<'_>>,
     own: Option<&ServerOffer>,
     uses_vpn: bool,
     says: Option<ServerSays>,
+    workspace_records: Option<bool>,
 ) -> Hello {
     let hello = Hello::new(protocol, Vec::new());
     let (list, own) = match uses_vpn {
@@ -123,6 +125,7 @@ pub fn member_hello(
         account: None,
         server: says,
         server_key: list.map(|list| list.key.as_bytes().to_vec()),
+        workspace_records,
     };
     let encoded = within_limit(body);
     let roles = VpnRoles {

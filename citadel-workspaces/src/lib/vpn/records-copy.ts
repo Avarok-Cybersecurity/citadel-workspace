@@ -36,3 +36,20 @@ export const KEEPS_COPY = {
   counts: 'By default, keeps only how much data each member uses each day',
   connections: (days: number): string => `By default, keeps a record of where members connect, for ${inDays(days)}`,
 } as const;
+
+/** Whoever runs a server decides whether it keeps records: a lender for their own, an admin for the workspace's. */
+export const KEEP_COPY = {
+  title: 'Keep connection records',
+  off: 'Only how much data each person uses each day is kept.',
+  on: 'For each connection, this computer keeps who made it, the time, the address and port, and how much data passed. Never what was sent.',
+  theirChoice: 'People can choose for themselves, and their choice comes first.',
+  days: { label: 'Keep for', unit: 'days' },
+  mostMb: { label: 'Use at most', unit: 'MB' },
+  save: 'Save days and size',
+  askTitle: 'Keep records about the people who use your connection?',
+  ask: 'They are told, and must agree first. The records stay on this computer, and you are responsible for them. Some countries have rules for this.',
+  agree: 'Keep records',
+  turnedOff: (days: number): string => `No new records are kept. Older ones are deleted after ${inDays(days)}.`,
+  workspace: "This is the default for the workspace's VPN servers. A server with its own setting keeps that. Each server states how many days it keeps records.",
+  notSaved: 'The change was not saved',
+} as const;

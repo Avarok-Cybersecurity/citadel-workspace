@@ -1,6 +1,6 @@
 /**
  * "Share this computer's connection" (10 §10.12): off by default; who may use it, how much of it,
- * and who does right now. Letting anybody new in is asked about first (lib/vpn/offer.ts). Where this
+ * who does right now, and whether records of it are kept. Letting anybody new in is asked about first (lib/vpn/offer.ts). Where this
  * computer cannot, the reason stands in place of the choices.
  */
 import { useCallback, useState } from 'react';
@@ -19,6 +19,7 @@ import { SETTING_BLOCK } from '../../setting-row';
 import { useVpnOffer, type OfferHeld } from './use-vpn-offer';
 import { VpnOfferConsent } from './VpnOfferConsent';
 import { VpnOfferLimitsForm } from './VpnOfferLimitsForm';
+import { VpnOfferRecords } from './VpnOfferRecords';
 import { VpnOfferWho } from './VpnOfferWho';
 
 interface Props {
@@ -92,6 +93,7 @@ export function VpnOfferCard({ cid, workspace, known, network, spacesLabel, onAl
             onChange={(limits): void => held.save({ ...offer, limits })} />
           <p className="text-xs text-muted-foreground">{OFFER_COPY.protected}</p>
           <p className="text-xs text-muted-foreground">{OFFER_COPY.reach}</p>
+          <VpnOfferRecords records={offer.records} saving={held.saving} onChange={(records): void => held.save({ ...offer, records })} />
         </>
       )}
       <VpnOfferConsent whom={asking?.whom ?? null} workspace={workspace} onCancel={(): void => setAsking(null)}

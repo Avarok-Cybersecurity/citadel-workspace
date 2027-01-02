@@ -109,6 +109,10 @@ pub struct VpnHelloBody {
     /// member that pinned no key checks it against the id the server named at sign-in.
     #[serde(default, deserialize_with = "crate::confirm::appended")]
     pub server_key: Option<Vec<u8>>,
+    /// The workspace's setting for connection records, beside `server`'s answer: an exit that
+    /// follows it goes by it (19 §19.5).
+    #[serde(default, deserialize_with = "crate::confirm::appended")]
+    pub workspace_records: Option<bool>,
 }
 
 impl VpnHelloBody {

@@ -23,16 +23,29 @@ on with the tunnel. It is the owner's override, offered at the moment it matters
 
 ## 20.2 What the admin and the operator see
 
-**The admin's card** (Settings → Network, VPN servers) gains one switch above its rows: the
-workspace's setting ([19](19-connection-records.md), section 19.5).
+**The admin's card** (Settings → Network, VPN servers) has one switch below its rows: the
+workspace's setting ([19](19-connection-records.md), section 19.5). The words are the owner's.
 
 | Part | Words |
 |---|---|
-| The switch | **Keep connection records by default** |
-| Under it | "Servers that follow this setting record each connection: the time, the member, the address and port, and how much data passed. Each server keeps its records for the time it states, in files on that server. Each member can turn records on or off for themselves." |
-| Turning it on, once | "**Keep connection records by default?** Members who use each server's setting are disconnected from the servers that follow this one, and asked before they continue. These records are personal data. Whoever runs each server holds them, and must keep them lawfully." *Keep records* · *Cancel* |
-| After turning it off | "Records already kept stay for the time they were kept under." |
-| No server follows it | "No server follows this setting yet. A server follows it when its configuration says so." |
+| The switch | **Keep connection records** |
+| Under it | "This is the default for the workspace's VPN servers. A server with its own setting keeps that. Each server states how many days it keeps records." |
+
+It has no days and no size: those are always the server file's. When it is turned on, members who
+go by each server's setting are disconnected from the servers that follow it, and hear what is
+kept before they continue (section 20.1).
+
+**The lender's card** (Settings → VPN, *Share this computer's connection*) has the same switch for
+that person's own computer, with the days and the size. The records stay on that computer.
+
+| Part | Words |
+|---|---|
+| Off | "Only how much data each person uses each day is kept." |
+| On | "For each connection, this computer keeps who made it, the time, the address and port, and how much data passed. Never what was sent." |
+| Always | "People can choose for themselves, and their choice comes first." |
+| The fields | **Keep for** 30 **days** · **Use at most** 100 **MB**, where nobody chose yet |
+| Turning it on | "**Keep records about the people who use your connection?** They are told, and must agree first. The records stay on this computer, and you are responsible for them. Some countries have rules for this." *Keep records* · *Not now* |
+| After turning it off | "No new records are kept. Older ones are deleted after {days} days." |
 
 Each row of the card, with the workspace's own server first where it is an exit:
 

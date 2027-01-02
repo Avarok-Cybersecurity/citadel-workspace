@@ -8,14 +8,16 @@ use super::machine_networks::MachineNetworks;
 use super::open_tunnels::OpenTunnels;
 use super::records::Recording;
 use super::Ended;
-use citadel_vpn::Audience;
+use citadel_vpn::ServerOffer;
 use futures::future::BoxFuture;
 use futures::stream::BoxStream;
 use std::io;
 
 /// What a ready egress is run with. No field has a default.
 pub struct ExitRun {
-    pub audience: Audience,
+    /// What is offered, and each change of whether those who follow it are recorded.
+    pub offer: ServerOffer,
+    pub records_by_default: BoxStream<'static, bool>,
     pub clients: BoxStream<'static, ExitClient>,
     /// Told of each client's tunnel, as the exit answers its asks.
     pub open: OpenTunnels,

@@ -107,6 +107,9 @@ pub enum CloseReason {
     CouldNotCheck,
     /// The account's connections are recorded, and the exit cannot write them (19 §19.8).
     CannotRecord,
+    /// The exit records by default from now on those who follow its setting: whoever is asks again,
+    /// and hears what it keeps before anything is recorded (19 §19.4).
+    RecordsChanged,
 }
 
 /// One VPN frame.

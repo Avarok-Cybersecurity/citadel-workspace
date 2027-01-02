@@ -30,6 +30,8 @@ mod send;
 mod wishes;
 
 #[cfg(test)]
+mod exec_changed_default_tests;
+#[cfg(test)]
 mod exec_connections_rig;
 #[cfg(test)]
 mod exec_connections_tests;

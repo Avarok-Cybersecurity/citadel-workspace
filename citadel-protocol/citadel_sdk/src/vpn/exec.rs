@@ -8,20 +8,21 @@
 use super::link::Budget;
 use super::open_tunnels::OpenTunnels;
 use super::records::{Kept, Recording};
-use super::send::{send_frame, send_packet};
 use super::Ended;
 use bytes::BytesMut;
 use citadel_io::time::Instant;
 use citadel_vpn::ip::addresses;
 use citadel_vpn::{
-    Ask, CanRecord, CloseReason, Counted, ExitTable, Frame, Meter, Packet, PacketSink,
-    PacketSource, Reassembler, RefuseReason, Serve, ServerOffer, Standing, Way,
+    ExitTable, Frame, Meter, Packet, PacketSink, PacketSource, Reassembler, Serve, ServerOffer,
+    Standing, Way,
 };
 use futures::stream::{self, BoxStream, SelectAll};
 use futures::{SinkExt, StreamExt};
 use std::collections::HashMap;
 use std::io;
-use std::time::Duration;
+
+mod clients;
+use clients::{Client, Clients};
 
 /// One client of the exit: its authenticated CID, how it stands with the offer (the caller's
 /// check), and its connection's VPN ends.
@@ -38,101 +39,8 @@ pub struct ExecPolicy {
     pub offer: ServerOffer,
     pub block_internal: bool,
     pub open: OpenTunnels,
-}
-
-struct Client<K> {
-    /// Which join this is: a client that joins again replaces its first stream, whose end and
-    /// late packets are then not its own.
-    joined: u64,
-    standing: Standing,
-    sink: K,
-    reassembler: Reassembler,
-    next_id: u16,
-}
-
-/// The exit's clients, and what it holds of each.
-struct Clients<K> {
-    table: ExitTable,
-    open: OpenTunnels,
-    kept: Kept,
-    live: HashMap<u64, Client<K>>,
-}
-
-impl<K: PacketSink + Budget> Clients<K> {
-    fn join(&mut self, cid: u64, client: Client<K>) {
-        self.table.joined(cid);
-        if client.standing != Standing::Served {
-            self.close(cid);
-        }
-        let _ = self.live.insert(cid, client);
-    }
-
-    /// `cid`'s tunnel is over: nothing passes, and its open connections end.
-    fn close(&mut self, cid: u64) {
-        self.table.close(cid);
-        self.open.closed(cid);
-        self.kept.end_connections(cid);
-    }
-
-    async fn answer(&mut self, cid: u64, ask: Ask, now: Duration) {
-        let Some(client) = self.live.get_mut(&cid) else {
-            return;
-        };
-        // Half a packet of an earlier tunnel is not completed by this one's.
-        if !self.table.is_open(cid) {
-            client.reassembler = Reassembler::default();
-        }
-        let can_record = self.kept.can_record(cid);
-        let answer = self
-            .table
-            .answer(cid, ask, client.standing, can_record, now);
-        let Some(answer) = answer else { return };
-        match &answer {
-            Frame::Grant(_) => self.open.granted(cid),
-            _ => self.open.closed(cid),
-        }
-        if !self.table.is_recorded(cid) {
-            self.kept.end_connections(cid);
-        }
-        if answer == Frame::Refuse(RefuseReason::CannotRecord) {
-            self.kept.try_again();
-        }
-        if let Err(why) = send_frame(&mut client.sink, &answer).await {
-            log::debug!(target: "citadel", "vpn exit: {cid}'s ask is not answered now: {why:?}");
-        }
-    }
-
-    /// Whether `packet` crosses for `cid`, which has a grant, within the exit's limit.
-    fn passes(
-        &mut self,
-        meter: &mut Meter,
-        cid: u64,
-        packet: &[u8],
-        way: Way,
-        now: Duration,
-    ) -> bool {
-        meter.count(cid, packet.len(), now) == Counted::Pass
-            && self
-                .kept
-                .carry(cid, packet, way, self.table.is_recorded(cid))
-    }
-
-    /// Ends each tunnel whose connections cannot be recorded, and says why.
-    async fn end_unrecordable(&mut self) {
-        for cid in self.table.recorded() {
-            if self.kept.can_record(cid) != CanRecord::No {
-                continue;
-            }
-            self.close(cid);
-            let Some(client) = self.live.get_mut(&cid) else {
-                continue;
-            };
-            let why = Frame::Close(CloseReason::CannotRecord);
-            if let Err(lost) = send_frame(&mut client.sink, &why).await {
-                log::debug!(target: "citadel", "vpn exit: {cid} was not told {why:?}: {lost:?}");
-            }
-        }
-    }
+    /// Whether the clients that follow the exit's setting are recorded, each time that changes.
+    pub records_by_default: BoxStream<'static, bool>,
 }
 
 type Arrival = (u64, u64, Option<io::Result<Packet>>);
@@ -159,6 +67,7 @@ where
     let days = policy.offer.records.days;
     let mut writing = citadel_io::time::interval(recording.every);
     let mut recording_connections = citadel_io::time::interval(recording.connections.every);
+    let mut records_by_default = policy.records_by_default;
     let mut clients = Clients {
         table: ExitTable::new(policy.offer, policy.block_internal),
         open: policy.open,
@@ -176,6 +85,7 @@ where
                 clients.end_unrecordable().await;
             }
             () = clients.kept.answered() => clients.end_unrecordable().await,
+            Some(on) = records_by_default.next() => clients.records_by_default(on).await,
             client = joined.next(), if joining => match client {
                 None => joining = false,
                 Some(c) => {
@@ -227,15 +137,7 @@ where
                 if !clients.passes(&mut meter, cid, &packet.0, Way::ToMember, now()) {
                     continue;
                 }
-                let Some(client) = clients.live.get_mut(&cid) else { continue };
-                match send_packet(&mut client.sink, packet, &mut client.next_id).await {
-                    Ok(()) => {}
-                    // The client was told, and may ask again on a wider path.
-                    Err(Ended::PathTooNarrow { .. }) => clients.close(cid),
-                    Err(why) => {
-                        log::trace!(target: "citadel", "vpn exit: a response to {cid} is lost: {why:?}");
-                    }
-                }
+                clients.respond(cid, packet).await;
             },
         }
     }

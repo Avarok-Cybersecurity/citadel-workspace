@@ -33,6 +33,8 @@ pub type ExitAdmitted<A> = Admitted<ExitSource, Box<dyn ExitSink>, A>;
 /// The exit while it runs.
 struct Running {
     offer: ServerOffer,
+    /// Where a change of the workspace's setting goes, for an exit that follows it.
+    follows_workspace: Option<UnboundedSender<bool>>,
     /// Where each join goes to it.
     joins: UnboundedSender<ExitClient>,
     open: OpenTunnels,
@@ -42,8 +44,16 @@ struct Running {
 
 struct Inner<A> {
     clients: ExitClients<ExitSource, Box<dyn ExitSink>, A>,
+    runs: Mutex<Runs>,
+}
+
+struct Runs {
     /// With which start it is, so an old one's end takes no newer one down.
-    running: Mutex<(u64, Option<Running>)>,
+    #[cfg(not(target_family = "wasm"))]
+    start: u64,
+    now: Option<Running>,
+    /// The workspace's setting for records, as the node was last told.
+    workspace_records: bool,
 }
 
 /// A node's exit, shared by its clones. `A` is what the node knows a client's account as.
@@ -59,7 +69,13 @@ impl<A> Default for ExitHost<A> {
     fn default() -> Self {
         Self(Arc::new(Inner {
             clients: ExitClients::default(),
-            running: Mutex::new((0, None)),
+            runs: Mutex::new(Runs {
+                #[cfg(not(target_family = "wasm"))]
+                start: 0,
+                now: None,
+                // Until a node is told the setting, it records nobody by it (19 §19.5).
+                workspace_records: false,
+            }),
         }))
     }
 }
@@ -67,14 +83,42 @@ impl<A> Default for ExitHost<A> {
 impl<A: Clone + Send + 'static> ExitHost<A> {
     /// What the node offers now; `None` while its exit is off.
     pub fn offer(&self) -> Option<ServerOffer> {
-        let running = self.0.running.lock();
-        running.1.as_ref().map(|running| running.offer.clone())
+        let runs = self.0.runs.lock();
+        runs.now.as_ref().map(|running| running.offer.clone())
+    }
+
+    /// Whether the exit that runs now records as the workspace's setting says.
+    pub fn follows_workspace(&self) -> bool {
+        let runs = self.0.runs.lock();
+        let now = runs.now.as_ref();
+        now.is_some_and(|running| running.follows_workspace.is_some())
+    }
+
+    /// The workspace's setting for connection records, as the node is told it: an exit that
+    /// follows it goes by it from now on, and from its next start. Whether what is offered changed.
+    pub fn workspace_records(&self, on: bool) -> bool {
+        let mut runs = self.0.runs.lock();
+        runs.workspace_records = on;
+        let Some(running) = &mut runs.now else {
+            return false;
+        };
+        let Some(changed) = &running.follows_workspace else {
+            return false;
+        };
+        if running.offer.records.on == on {
+            return false;
+        }
+        running.offer.records.on = on;
+        // It ended a moment ago: its next start goes by it.
+        let _ = changed.unbounded_send(on);
+        log::info!(target: "citadel", "vpn exit: the workspace's setting for connection records is now {}", if on { "on" } else { "off" });
+        true
     }
 
     /// Whether `cid` has a tunnel through this exit now.
     pub fn serves(&self, cid: u64) -> bool {
-        let running = self.0.running.lock();
-        running.1.as_ref().is_some_and(|run| run.open.has(cid))
+        let runs = self.0.runs.lock();
+        runs.now.as_ref().is_some_and(|run| run.open.has(cid))
     }
 
     /// Admits connection `cid` of `account` as it stands now: its asks are answered so until
@@ -110,12 +154,12 @@ impl<A: Clone + Send + 'static> ExitHost<A> {
     /// Turns the exit off: every stream ends at once, and each client is told that it is no
     /// longer offered. The connections stay known.
     pub async fn stop(&self) {
-        drop(self.0.running.lock().1.take());
+        drop(self.0.runs.lock().now.take());
         self.0.clients.no_longer_offered().await;
     }
 
     fn join(&self, client: ExitClient) {
-        if let Some(running) = &self.0.running.lock().1 {
+        if let Some(running) = &self.0.runs.lock().now {
             // It ended a moment ago: its end is on its way.
             let _ = running.joins.unbounded_send(client);
         }
@@ -125,3 +169,6 @@ impl<A: Clone + Send + 'static> ExitHost<A> {
 #[cfg(test)]
 #[path = "host_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "host_workspace_records_tests.rs"]
+mod workspace_records_tests;

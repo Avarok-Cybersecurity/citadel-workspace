@@ -10,6 +10,9 @@
 use citadel_io::tokio::sync::{mpsc, watch};
 use citadel_types::proto::MessageGroupKey;
 
+/// What this process seals to send, before it is sealed.
+pub use citadel_crypt::test_hooks as sealing;
+
 #[path = "test_hooks_send.rs"]
 mod send;
 pub use send::*;

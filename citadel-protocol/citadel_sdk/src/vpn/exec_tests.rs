@@ -63,6 +63,7 @@ async fn a_client_opens_sends_and_hears_back_and_spoofing_never_reaches_the_egre
         offer: offer(),
         block_internal: true,
         open: Default::default(),
+        records_by_default: Box::pin(futures::stream::pending()),
     };
     let _exit = tokio::spawn(exec(
         clients,

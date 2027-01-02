@@ -1,7 +1,7 @@
 //! A person who lends their computer's line from a window, and one more window of the same
 //! account that only listens.
 
-use super::person::{nobody_signed_in_to, signs_in, Person, Window};
+use super::person::{nobody_signed_in_to, signs_in, unread, Person, Window};
 use super::{password, MemoryEgress};
 use crate::vpn_members::WITHIN;
 use citadel_internal_service_test_common::open_localhost_connection;
@@ -38,15 +38,24 @@ pub async fn sets(
     enabled: bool,
     to: VpnOfferedTo,
 ) -> Result<VpnOfferView, VpnOfferFailure> {
+    let offer = VpnOffer {
+        enabled,
+        to,
+        ..VpnOffer::unchosen()
+    };
+    sets_offer(person, offer).await
+}
+
+/// As [`sets`], the whole of it.
+pub async fn sets_offer(
+    person: &mut Person,
+    offer: VpnOffer,
+) -> Result<VpnOfferView, VpnOfferFailure> {
     let id = Uuid::new_v4();
     person.asks(Ask::SetVpnOffer {
         request_id: id,
         cid: person.cid,
-        offer: VpnOffer {
-            enabled,
-            to,
-            ..VpnOffer::unchosen()
-        },
+        offer,
     });
     person
         .answer(|answer| match answer {
@@ -83,6 +92,11 @@ impl Listens {
         };
         timeout(WITHIN, joined).await.expect("joined");
         Self(window)
+    }
+
+    /// Everything it was told since it joined and did not read, as text.
+    pub fn heard(&mut self) -> String {
+        unread(&mut self.0)
     }
 
     /// The next offer it is told of.

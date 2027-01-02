@@ -103,7 +103,7 @@ impl Tunnel {
             }
             Ending::Unusable(reason) => self.over(Phase::Stopped(reason)),
             // The pipeline that saw it is spent: ask again under the rules that hold.
-            Ending::GrantChanged(_) => {
+            Ending::GrantChanged(_) | Ending::Closed(CloseReason::RecordsChanged) => {
                 let (next, mut commands) = self.open(server, 0);
                 commands.splice(0..0, self.hold_if_blocking());
                 (next, commands)

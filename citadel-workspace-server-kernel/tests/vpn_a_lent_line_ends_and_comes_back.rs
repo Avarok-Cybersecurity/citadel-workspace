@@ -24,7 +24,7 @@ use tokio::time::timeout;
 use vpn_members::WITHIN;
 use vpn_workspace_exit_support::lender::{lender, sets, Listens};
 use vpn_workspace_exit_support::member_machine::{helper, Watch};
-use vpn_workspace_exit_support::person::{nobody_signed_in, signs_in, Person};
+use vpn_workspace_exit_support::person::{are_contacts, nobody_signed_in, signs_in, Person};
 use vpn_workspace_exit_support::{password, MemoryEgress};
 
 struct Place {
@@ -61,17 +61,6 @@ impl Place {
         let line = MemoryEgress::default();
         lender(&self.store(name), self.server.addr, name, &line).await
     }
-}
-
-/// Each asks for the other: both are contacts without a click.
-async fn are_contacts(one: &Person, other: &Person) {
-    let met = async {
-        tokio::join!(
-            one.agent.connect_to_person(one.cid, other.cid),
-            other.agent.connect_to_person(other.cid, one.cid),
-        )
-    };
-    timeout(WITHIN, met).await.expect("contacts");
 }
 
 fn is(state: VpnState) -> impl Fn(&[VpnState]) -> bool {

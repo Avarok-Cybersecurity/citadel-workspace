@@ -41,12 +41,21 @@ pub struct Person {
     pub addr: SocketAddr,
     runs_on: OwnRuntime,
     window: Window,
+    /// What the window was told and read.
+    told: String,
 }
 
 pub type Window = (
     mpsc::UnboundedSender<InternalServiceRequest>,
     mpsc::UnboundedReceiver<InternalServiceResponse>,
 );
+
+/// What `window` was told and did not read yet, as text.
+pub fn unread(window: &mut Window) -> String {
+    std::iter::from_fn(|| window.1.try_recv().ok())
+        .map(|response| format!("{response:?}\n"))
+        .collect()
+}
 
 impl Person {
     /// What the window is answered to `ask` about the VPN.
@@ -106,6 +115,7 @@ impl Person {
         let answered = async {
             loop {
                 let response = self.window.1.recv().await.expect("the window stays open");
+                self.told.push_str(&format!("{response:?}\n"));
                 if let Some(answer) = is(response) {
                     return answer;
                 }
@@ -114,6 +124,13 @@ impl Person {
         timeout(crate::vpn_members::WITHIN, answered)
             .await
             .expect("answered")
+    }
+
+    /// Everything the window was told, as text.
+    pub fn heard(&mut self) -> String {
+        let unread = unread(&mut self.window);
+        self.told.push_str(&unread);
+        self.told.clone()
     }
 
     /// The agent ends.
@@ -158,6 +175,7 @@ pub async fn nobody_signed_in_to(
         addr,
         runs_on: OwnRuntime(Some(runtime)),
         window,
+        told: String::new(),
     }
 }
 
@@ -193,4 +211,17 @@ pub async fn signs_in(person: &mut Person, server: SocketAddr, username: &str) {
             _ => None,
         })
         .await;
+}
+
+/// Each asks for the other: both are contacts without a click.
+pub async fn are_contacts(one: &Person, other: &Person) {
+    let met = async {
+        tokio::join!(
+            one.agent.connect_to_person(one.cid, other.cid),
+            other.agent.connect_to_person(other.cid, one.cid),
+        )
+    };
+    timeout(crate::vpn_members::WITHIN, met)
+        .await
+        .expect("contacts");
 }

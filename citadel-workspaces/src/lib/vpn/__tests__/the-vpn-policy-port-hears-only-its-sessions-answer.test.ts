@@ -52,6 +52,13 @@ describe("the admins' VPN policy port", () => {
     expect((failed as VpnPolicyRefusedError).refusal).toBe('Permission');
   });
 
+  it('the setting for connection records is a request of its own', async () => {
+    const sent: VpnWireRequest[] = [];
+    const answer: VpnPolicyAnswer = await port((): Array<[bigint, string]> => [[CID, POLICY.replace('"records_default":false', '"records_default":true')]], sent).keepRecords(true);
+    expect(sent).toEqual([{ WorkspaceVpn: { SetRecordsDefault: { on: true } } }]);
+    expect(answer.records_default).toBe(true);
+  });
+
   it("a server from before VPN is told apart at once, by its error naming this request on this session", async () => {
     const failed: unknown = await port((): Array<[bigint, string]> => [[CID, olderServer('WorkspaceVpn')]], []).read().catch((e: unknown): unknown => e);
     expect(failed).toBeInstanceOf(VpnUnknownToServerError);

@@ -2585,7 +2585,8 @@ jobs:
     # The server kernel's whole suite again with the `vpn` feature on: its VPN tests compile only
     # there, and the rest must hold in that build too. A job of its own because linking the ~220
     # test binaries a second time took 14 of `rust-tests`' 45 minutes (84 s was testing) and ran it
-    # out of time (run 51789578847), after filling its disk (run 51767588852).
+    # out of time (run 51789578847), after filling its disk (run 51767588852). No debug info: with the
+    # line tables its binaries filled this job's own 111 GB too (run 53256705094).
     name: Rust Tests - server kernel (vpn)
     timeout-minutes: 45
     # GitHub-hosted for the same reason as `rust-tests`.
@@ -2605,7 +2606,7 @@ jobs:
         # Every binary, whichever is red: one failure must not keep the rest from being run.
         run: cargo test -p citadel-workspace-server-kernel --features vpn --no-fail-fast
         env:
-          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          CARGO_PROFILE_DEV_DEBUG: 0
       # Built as the runner user; only the test binary runs as root, so nothing under target/ becomes
       # root's. Its alarm (perl's) kills it if it hangs.
       - name: An exit run from a start-up file is offered in the page (root)
@@ -2621,7 +2622,7 @@ jobs:
           cd citadel-workspace-server-kernel
           sudo perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 400 "$bin" --ignored --test-threads=1
         env:
-          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          CARGO_PROFILE_DEV_DEBUG: 0
 
   rust-tests-vpn-macos:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]

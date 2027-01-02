@@ -122,9 +122,10 @@ impl ExitRole {
             mtu: VPN_MTU,
             profile: self.profile,
             policy: super::ExecPolicy {
-                offer: self.offer(run.audience),
+                offer: run.offer,
                 block_internal: self.rules.block_private_destinations,
                 open: run.open,
+                records_by_default: run.records_by_default,
             },
             own: run.own,
             recording: run.recording,

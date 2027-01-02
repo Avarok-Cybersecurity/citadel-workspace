@@ -39,6 +39,7 @@ fn setup() -> ExitSetup {
             offer: offer(),
             block_internal: true,
             open: Default::default(),
+            records_by_default: Box::pin(futures::stream::pending()),
         },
         recording: crate::vpn::exec_records_tests::recording(0).0,
         own: Box::new(ThisMachine),

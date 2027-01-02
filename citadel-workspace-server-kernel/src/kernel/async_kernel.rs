@@ -1919,7 +1919,7 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
         }
 
         #[cfg(feature = "vpn")]
-        crate::kernel::workspace_vpn::apply_stored_relay_choice(self).await?;
+        crate::kernel::workspace_vpn::apply_stored_choices(self).await?;
 
         // Schema version check and migration infrastructure
         if !self.domain_operations.backend_tx_manager.is_test_mode() {

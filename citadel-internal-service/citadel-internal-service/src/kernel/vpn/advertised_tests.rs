@@ -54,6 +54,7 @@ fn hello_with(list: &AdvertisedList, by: &ServerKey) -> Hello {
         account: None,
         server: None,
         server_key: None,
+        workspace_records: None,
     };
     Hello::new(1, Vec::new()).with_body(SettingId::VPN, body.encode())
 }

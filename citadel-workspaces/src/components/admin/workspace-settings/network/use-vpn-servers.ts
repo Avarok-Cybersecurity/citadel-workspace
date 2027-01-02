@@ -8,6 +8,7 @@ import type { VpnAdvertisePolicy } from 'citadel-workspace-client-ts';
 import { describeFailure } from '@/lib/failure-message';
 import { VpnPolicyRefusedError, VpnUnknownToServerError, type VpnPolicyAnswer, type VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { ADVERTISE_COPY } from '@/lib/vpn/copy';
+import { KEEP_COPY } from '@/lib/vpn/records-copy';
 
 export interface VpnServersState {
   answer: VpnPolicyAnswer | undefined;
@@ -19,6 +20,8 @@ export interface VpnServersState {
   reload: () => void;
   /** Resolves with why the save failed, or null when the server answered with the policy. */
   save: (policy: VpnAdvertisePolicy) => Promise<string | null>;
+  /** Likewise, for whether connection records are kept. */
+  keepRecords: (on: boolean) => Promise<string | null>;
 }
 
 export function useVpnServers(api: VpnPolicyApi): VpnServersState {
@@ -46,17 +49,19 @@ export function useVpnServers(api: VpnPolicyApi): VpnServersState {
     return (): void => { generation.current += 1; };
   }, [reload]);
 
-  const save: (policy: VpnAdvertisePolicy) => Promise<string | null> = useCallback(async (policy: VpnAdvertisePolicy): Promise<string | null> => {
+  const change: (sent: Promise<VpnPolicyAnswer>, failed: string) => Promise<string | null> = useCallback(async (sent: Promise<VpnPolicyAnswer>, failed: string): Promise<string | null> => {
     setSaving(true);
     try {
-      setAnswer(await api.save(policy));
+      setAnswer(await sent);
       return null;
     } catch (e: unknown) {
-      return describeFailure(e, ADVERTISE_COPY.saveFailed);
+      return describeFailure(e, failed);
     } finally {
       setSaving(false);
     }
-  }, [api]);
+  }, []);
+  const save = (policy: VpnAdvertisePolicy): Promise<string | null> => change(api.save(policy), ADVERTISE_COPY.saveFailed);
+  const keepRecords = (on: boolean): Promise<string | null> => change(api.keepRecords(on), KEEP_COPY.notSaved);
 
-  return { answer, problem, noVpn, saving, reload, save };
+  return { answer, problem, noVpn, saving, reload, save, keepRecords };
 }
