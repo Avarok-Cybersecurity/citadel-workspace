@@ -40,6 +40,7 @@ export const AGENT_INPUTS = [
   "scripts/build-macos-agent-app.sh",
   // The compile itself: the remapped source paths and the macOS version the binary declares.
   "scripts/build-agent-unix.sh",
+  "scripts/build-vpn-helper.sh",
   "scripts/build-agent-windows.ps1",
   "scripts/remap-path-env.mjs",
   "scripts/lib/remap-paths.mjs",
