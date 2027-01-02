@@ -94,7 +94,7 @@ Section: net
 Priority: optional
 Homepage: https://github.com/Avarok-Cybersecurity/citadel-workspace
 Installed-Size: $(du -sk "$deb/usr" | cut -f1)
-${VPN_HELPER:+Recommends: libnotify-bin
+${VPN_HELPER:+Recommends: libnotify-bin, iproute2, nftables, pkexec | policykit-1
 }Description: The local agent Citadel Workspaces connects to
  Runs on your own machine and holds your Citadel protocol connections. The
  browser talks to it over a WebSocket on 127.0.0.1; it starts when you log in.
@@ -139,10 +139,31 @@ POSTINST
 #!/bin/sh
 set -e
 if [ -d /run/systemd/system ] && [ "$1" = remove ]; then
-  systemctl disable --now citadel-vpn-helper.service || true
+  helper=/usr/libexec/citadel-agent/citadel-vpn-helper
+  state=/var/lib/citadel-vpn-helper
+  # The running service turns the VPN off first: it tells the agent, which then leaves it off.
+  if systemctl is-active --quiet citadel-vpn-helper.service; then
+    "$helper" stop --journal-dir "$state" || true
+  fi
+  systemctl disable --now citadel-vpn-helper.service
+  # After this nothing on the computer could undo a VPN's changes. If they cannot be undone the
+  # package stays, and dpkg runs postinst, which starts the service again.
+  if ! "$helper" put-back --journal-dir "$state"; then
+    echo "The VPN could not be turned off, so Citadel was not removed. Restart this computer, then remove it again." >&2
+    exit 1
+  fi
 fi
 PRERM
-  chmod 0755 "$deb/DEBIAN/postinst" "$deb/DEBIAN/prerm"
+  cat > "$deb/DEBIAN/postrm" <<'POSTRM'
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+if [ "$1" = purge ]; then
+  rm -rf /etc/citadel-vpn-helper /var/lib/citadel-vpn-helper
+  if getent group citadel-vpn-agent >/dev/null; then groupdel citadel-vpn-agent; fi
+fi
+POSTRM
+  chmod 0755 "$deb/DEBIAN/postinst" "$deb/DEBIAN/prerm" "$deb/DEBIAN/postrm"
 fi
 dpkg-deb --root-owner-group -Zxz --build "$deb" "$DEB" >/dev/null
 echo "built: $DEB"

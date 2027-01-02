@@ -38,10 +38,13 @@ fn whatever_did_not_make_the_helper_answer_is_said() {
     let after = |asked| outcome(asked, VpnSupport::NeedsHelper);
     assert_eq!(outcome(Approval::Given, VpnSupport::Ready), Ok(()));
     assert_eq!(after(Approval::Given), Err(VpnFailureReason::Unavailable));
-    assert_eq!(
-        after(Approval::NotGiven),
-        Err(VpnFailureReason::HelperNotAllowed)
-    );
+    for (asked, reason) in [
+        (Approval::Closed, VpnFailureReason::HelperPromptClosed),
+        (Approval::Refused, VpnFailureReason::HelperNotAllowed),
+        (Approval::CannotAsk, VpnFailureReason::HelperCannotAsk),
+    ] {
+        assert_eq!(after(asked), Err(reason));
+    }
     assert_eq!(after(Approval::Failed), Err(VpnFailureReason::Unavailable));
     assert_eq!(after(Approval::AlreadyAsking), Ok(()));
 }

@@ -5,7 +5,7 @@ from pathlib import Path
 
 STEPS = ["starts-with-the-vpn-in-it", "signs-up", "may-use-the-helper", "the-server-is-offered", "the-server-is-listed-to-the-member",
          "turns-on", "all-traffic-leaves-from-the-server", "citadel-works-after-a-minute", "citadel-works-after-a-reconnect",
-         "nothing-goes-round-the-tunnel", "off-puts-everything-back", "on-and-off-again"]
+         "nothing-goes-round-the-tunnel", "off-puts-everything-back", "on-and-off-again", "removing-the-package-puts-everything-back"]
 
 
 class Report:

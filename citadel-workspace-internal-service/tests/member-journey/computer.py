@@ -7,6 +7,7 @@ from window import Failed
 
 NAME = os.environ["COMPUTER"]
 HELPER = "/usr/libexec/citadel-agent/citadel-vpn-helper"
+CALLERS = "/etc/citadel-vpn-helper/callers"
 SETTINGS = {
     "links": "ip -o link show | cut -d: -f2",
     "rules": "ip rule show; ip -6 rule show",
@@ -70,11 +71,11 @@ def agent_pid():
 
 
 class Administrator:
-    """The person at the computer, who types their password when the system asks for one in a window."""
+    """The person at the computer, who types a password when the system asks for one in a window: theirs, or a wrong one."""
 
-    def __init__(self):
+    def __init__(self, knows_it=True):
         self.asked = False
-        self.password = Path(os.environ["PASSWORD_FILE"]).read_text().strip()
+        self.password = Path(os.environ["PASSWORD_FILE"]).read_text().strip() + ("" if knows_it else "-wrong")
         self.terminal, theirs = pty.openpty()
         self.agent = subprocess.Popen(["systemd-run", f"--machine={NAME}", "--quiet", "--pty", "--wait", "--collect", "--uid=member",
                                        "pkttyagent", "--process", agent_pid()], stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
@@ -98,6 +99,16 @@ class Administrator:
         self.agent.terminate()
         self.agent.wait(20)
         os.close(self.terminal)
+
+
+def who_may_use_it():
+    """The users of the helper's own list, as it reads it."""
+    return re.findall(r"^linux_user=(\d+)$", on_computer(f"cat {CALLERS}"), re.M)
+
+
+def somebody_else_installed_it():
+    """The list as it is where another person installed the package: this one is not in it."""
+    on_computer(f"sed -i '/^linux_user=/d' {CALLERS}")
 
 
 def let_the_person_in_by_hand():

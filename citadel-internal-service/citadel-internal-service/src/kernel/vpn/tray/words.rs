@@ -91,7 +91,10 @@ pub(super) fn refusal(why: VpnFailureReason) -> Said<&'static str> {
             "Choose a server in Citadel once. Then this switch works",
             OPEN,
         ),
-        Why::NeedsHelper | Why::HelperNotAllowed => Said(
+        Why::NeedsHelper
+        | Why::HelperNotAllowed
+        | Why::HelperPromptClosed
+        | Why::HelperCannotAsk => Said(
             "Allow VPN support on this computer first",
             Some(TrayVpnAction::AllowSupport),
         ),

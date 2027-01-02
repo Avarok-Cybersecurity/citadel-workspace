@@ -44,6 +44,7 @@ vpn_helper_is_right() {
 
 vpn_helper_is_gone() {
   local f
-  for f in "${VPN_FILES[@]}" /run/citadel-vpn-helper; do [ ! -e "$f" ] || fail "removing the .deb left $f behind"; done
+  for f in "${VPN_FILES[@]}" /run/citadel-vpn-helper /var/lib/citadel-vpn-helper /etc/citadel-vpn-helper; do [ ! -e "$f" ] || fail "removing the .deb left $f behind"; done
   ! pgrep -f '^/usr/libexec/citadel-agent/citadel-vpn-helper ' >/dev/null || fail "removing the .deb left the VPN helper running"
+  ! getent group citadel-vpn-agent >/dev/null || fail "removing the .deb left the agent's group"
 }

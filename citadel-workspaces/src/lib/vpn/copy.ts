@@ -62,6 +62,8 @@ export const BLOCKED_COPY = {
   notBuilt: 'This version of the Citadel app has no VPN.',
   needsHelper: 'Citadel needs your permission to manage VPN connections.',
   notAllowed: "An administrator of this computer didn't allow it. Nothing was changed.",
+  promptClosed: 'The password prompt was closed. Nothing was changed.',
+  cannotAsk: "This computer could not show a prompt for an administrator's password. Nothing was changed.",
   needsPackage: 'On Linux, VPN needs the installed Citadel package (.deb).',
   linuxTooOld: (running: string): string => `VPN needs Linux 5.7 or newer. This computer runs Linux ${running}.`,
   helperOutdated: 'VPN support needs updating.',
@@ -168,6 +170,8 @@ export function failureSentence(reason: VpnFailureReason, workspace: string): st
     case 'NeedsHelper': return BLOCKED_COPY.needsHelper;
     case 'HelperInUse': return BLOCKED_COPY.helperInUse;
     case 'HelperNotAllowed': return BLOCKED_COPY.notAllowed;
+    case 'HelperPromptClosed': return BLOCKED_COPY.promptClosed;
+    case 'HelperCannotAsk': return BLOCKED_COPY.cannotAsk;
     case 'NeedsPackage': return BLOCKED_COPY.needsPackage;
     case 'NotOffered': return BLOCKED_COPY.notOffered(workspace);
     case 'OfferChanged': return 'What this person offers has changed. Check it, then agree again.';

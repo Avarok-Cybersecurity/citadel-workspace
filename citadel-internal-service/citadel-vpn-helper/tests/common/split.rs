@@ -31,7 +31,7 @@ fn net(a: &str, p: u8) -> IpNet {
     IpNet::new(a.parse().unwrap(), p).unwrap()
 }
 
-fn apply(gone: OnAgentGone) -> Apply {
+pub fn apply(gone: OnAgentGone) -> Apply {
     let nets = vec![net("198.51.100.0", 24), net("2001:db8:77::", 48)];
     let grant = Grant {
         v4: Some(("10.77.0.9".parse().unwrap(), 16)),

@@ -3,7 +3,8 @@ or is promised. One that fails is done by hand where that is possible, and every
 does not need what is missing is judged too, so one run names every fault; it is red either way."""
 import json, os, sys, time
 from pathlib import Path
-from computer import Administrator, asked_of_the_old_resolver, differences, let_the_person_in_by_hand, on_computer, on_wire, run, settings, visit
+from computer import (Administrator, asked_of_the_old_resolver, differences, let_the_person_in_by_hand, on_computer, on_wire, run, settings,
+                      somebody_else_installed_it, visit, who_may_use_it)
 from people import ADMIN, EXIT as EXIT_NODE, WORK, Person
 from report import Report
 from servers import KINDS
@@ -69,19 +70,22 @@ def signs_up():
 
 
 def may_use_the_helper():
-    """The page shows "Allow..." only to a person the install did not let in."""
-    if member.vpn("GetVpnSettings")["support"] == "Ready":
-        return "installing the package let this person in"
-    person = Administrator()
-    try:
-        member.vpn("VpnAct", action="PrepareHelper")
-        person.look(30)
-        member.vpn_until("ready", lambda v: v["support"] == "Ready", 30)
-    except Failed as why:
-        raise Failed(f"{why}; the system asked for a password: {'yes' if person.asked else 'no'}") from why
-    finally:
-        person.leave()
-    return "one password, and the helper answers this person"
+    """Whoever installed the package is let in by that. Anybody else presses "Allow..."."""
+    installer = who_may_use_it()
+    if member.vpn("GetVpnSettings")["support"] != "Ready":
+        raise Failed(f"installing the package did not let this person in, only {installer}")
+    somebody_else_installed_it()
+    other = Person("mia", 12345, None, "cvft-A")
+    other.open(30)
+    other.attach()
+    member.vpn_until("asked to allow it", lambda v: v["support"] == "NeedsHelper", 10)
+    for knows_it, wanted, may in ((False, "HelperNotAllowed", []), (True, "Ready", installer)):
+        said = member.presses_allow(Administrator(knows_it))
+        if (said, who_may_use_it()) != (wanted, may):
+            raise Failed(f"the {'right' if knows_it else 'wrong'} password: {said}, and {who_may_use_it()} may use it")
+    other.window.wait("word of it in the other window", lambda k, b: k == "VpnNotification" and b["support"] == "Ready", 30)
+    other.window.s.close()
+    return "a wrong password changes nothing; the right one, once, and the helper answers this person in every window"
 
 
 def allow_by_hand():
@@ -178,22 +182,35 @@ def nothing_round_it():
     return "no packet and no name since the VPN came on"
 
 
-def turns_off():
-    member.vpn("SetVpnSettings", settings={**member.vpn("GetVpnSettings")["settings"], "enabled": False})
-    member.vpn_until("off", lambda v: v["status"]["state"] == "Off", 30)
+def all_as_before():
     until = time.monotonic() + 15
     while left := differences(untouched, settings()):
         if time.monotonic() > until:
             raise Failed(f"not as it was before the VPN: {'; '.join(left[:12])}")
         time.sleep(1)
-    member.workspace_answers()
     return f"links, rules, routes, firewall and resolver as before; {must_be_seen_as(MEMBER)}"
+
+
+def turns_off():
+    member.vpn("SetVpnSettings", settings={**member.vpn("GetVpnSettings")["settings"], "enabled": False})
+    member.vpn_until("off", lambda v: v["status"]["state"] == "Off", 30)
+    back = all_as_before()
+    member.workspace_answers()
+    return back
 
 
 def on_and_off_again():
     turn_on(chosen["server"])
     must_be_seen_as(THROUGH)
     return f"carried again; {turns_off()}"
+
+
+def removes_the_package():
+    """With the VPN on. Nothing of Citadel is left to put the network back afterwards."""
+    turn_on(chosen["server"])
+    must_be_seen_as(THROUGH)
+    on_computer("dpkg --purge citadel-agent")
+    return all_as_before()
 
 
 def keep_the_computer(step):
@@ -219,4 +236,5 @@ report.step("citadel-works-after-a-reconnect", after_a_reconnect, needs=["turns-
 report.step("nothing-goes-round-the-tunnel", nothing_round_it, needs=["turns-on"])
 report.step("off-puts-everything-back", turns_off, needs=CAN_TURN_ON)
 report.step("on-and-off-again", on_and_off_again, needs=["turns-on"])
+report.step("removing-the-package-puts-everything-back", removes_the_package, needs=["turns-on"])
 sys.exit(report.finish())

@@ -6,8 +6,8 @@
  * carries. Real: the panel, its hook and requests; stood in: the socket (fake-vpn-agent.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { VpnView } from 'citadel-internal-service-wasm-client';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { VpnFailureReason, VpnView } from 'citadel-internal-service-wasm-client';
 import { MemoryRouter } from 'react-router-dom';
 import { VpnPanel } from '../VpnPanel';
 import { KNOWN } from './fake-policy-api';
@@ -42,15 +42,29 @@ describe('Settings → VPN: actions through the agent', () => {
     await waitFor((): void => expect(acts(asked).at(-1)).toBe('PrepareHelper'));
   });
 
-  it('a permission nobody gave is said beside Allow…, and a copy the package did not install offers the app instead', async () => {
-    const needsHelper: VpnView = offView({ support: 'NeedsHelper' });
-    fakeVpnAgent({ holds: needsHelper, refuseActs: 'HelperNotAllowed' });
+  it.each<[VpnFailureReason, string]>([
+    ['HelperNotAllowed', "An administrator of this computer didn't allow it. Nothing was changed."],
+    ['HelperPromptClosed', 'The password prompt was closed. Nothing was changed.'],
+    ['HelperCannotAsk', "This computer could not show a prompt for an administrator's password. Nothing was changed."],
+  ])('a permission nobody gave is said beside Allow…, which stays: %s', async (reason: VpnFailureReason, sentence: string) => {
+    fakeVpnAgent({ holds: offView({ support: 'NeedsHelper' }), refuseActs: reason });
     panel();
     fireEvent.click(await screen.findByRole('button', { name: 'Allow…' }));
-    expect(await screen.findByText("An administrator of this computer didn't allow it. Nothing was changed.")).toBeInTheDocument();
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(vpnSwitch()).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Allow…' })).toBeEnabled();
-    cleanup();
+  });
+
+  it('a window that did not ask follows the permission given through another', async () => {
+    fakeVpnAgent({ holds: offView({ support: 'NeedsHelper' }) });
+    panel();
+    await screen.findByRole('button', { name: 'Allow…' });
+    notify(offView());
+    await waitFor((): void => expect(vpnSwitch()).not.toBeDisabled());
+    expect(screen.queryByRole('button', { name: 'Allow…' })).toBeNull();
+  });
+
+  it('a copy the package did not install offers the app instead', async () => {
     fakeVpnAgent({ holds: offView({ support: 'NeedsPackage' }) });
     panel();
     expect(await screen.findByText('On Linux, VPN needs the installed Citadel package (.deb).')).toBeInTheDocument();

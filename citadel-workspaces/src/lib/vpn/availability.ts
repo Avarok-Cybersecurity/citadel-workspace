@@ -34,6 +34,9 @@ export interface AvailabilityInput {
   refusal: VpnFailureReason | null;
 }
 
+/** What an "Allow…" can come to, other than the permission. */
+const ALLOW_FAILED: ReadonlySet<VpnFailureReason> = new Set<VpnFailureReason>(['HelperNotAllowed', 'HelperPromptClosed', 'HelperCannotAsk', 'Unavailable']);
+
 const blocked = (sentence: string, action: BlockedAction | null = null, more: string | null = null): Blocked => ({ sentence, more, action });
 
 export function whyBlocked({ support, offeredCount, serverVpn, hosted, workspace, managesNetwork, refusal }: AvailabilityInput): Blocked | null {
@@ -44,7 +47,7 @@ export function whyBlocked({ support, offeredCount, serverVpn, hosted, workspace
   if (support === 'NeedsPackage') return blocked(BLOCKED_COPY.needsPackage, 'get-app');
   if (support === 'NeedsHelper') {
     // An "Allow…" that came to nothing says why beside the button, which stays.
-    const why: string | null = refusal === 'HelperNotAllowed' || refusal === 'Unavailable' ? failureSentence(refusal, workspace) : null;
+    const why: string | null = refusal !== null && ALLOW_FAILED.has(refusal) ? failureSentence(refusal, workspace) : null;
     return blocked(BLOCKED_COPY.needsHelper, 'allow', why);
   }
   if (support === 'HelperInUse' || refusal === 'HelperInUse') return blocked(BLOCKED_COPY.helperInUse);

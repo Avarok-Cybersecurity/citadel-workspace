@@ -5009,7 +5009,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            tests: linux_root linux_lan linux_split linux_service linux_turn_off linux_callers linux_appimage linux_own_sockets linux_inbound linux_restarted_agent linux_package linux_share linux_share_kill linux_share_ways linux_share_service
+            tests: linux_root linux_lan linux_split linux_service linux_turn_off linux_callers linux_appimage linux_own_sockets linux_inbound linux_restarted_agent linux_package linux_package_removed linux_share linux_share_kill linux_share_ways linux_share_service
           - os: macos-15
             tests: macos_root macos_lan macos_split
     defaults:

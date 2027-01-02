@@ -42,9 +42,10 @@ fn only_a_granted_prompt_is_allowed() {
     let dir = Dir::new("outcome");
     let outcome = |code: i32| ask_with(&dir.script(&format!("exit {code}")), &helper());
     assert_eq!(outcome(0), Asked::Allowed);
-    assert_eq!(outcome(126), Asked::NotAllowed);
-    assert_eq!(outcome(127), Asked::NotAllowed);
-    assert!(matches!(outcome(1), Asked::Failed(_)));
+    assert_eq!(outcome(126), Asked::Closed);
+    assert_eq!(outcome(127), Asked::Refused);
+    let helper_failed = ask_with(&dir.script("echo 'no space left' >&2; exit 1"), &helper());
+    assert!(matches!(helper_failed, Asked::Failed(why) if why.contains("no space left")));
     let killed = ask_with(&dir.script("kill -9 $$"), &helper());
     assert!(matches!(killed, Asked::Failed(_)));
 }
@@ -69,8 +70,11 @@ fn it_asks_for_this_person_only_and_passes_nothing_on() {
 }
 
 #[test]
-fn a_computer_without_pkexec_says_so() {
+fn a_computer_that_cannot_ask_for_a_password_says_so() {
     let dir = Dir::new("no-pkexec");
-    let said = ask_with(&dir.0.join("none"), &helper());
-    assert!(matches!(said, Asked::Failed(why) if why.contains("none")));
+    assert_eq!(ask_with(&dir.0.join("none"), &helper()), Asked::CannotAsk);
+    // pkexec(1)'s words where no program shows its prompt.
+    let words = "Error executing command as another user: No authentication agent found.";
+    let nobody_shows_it = dir.script(&format!("echo '{words}' >&2; exit 127"));
+    assert_eq!(ask_with(&nobody_shows_it, &helper()), Asked::CannotAsk);
 }

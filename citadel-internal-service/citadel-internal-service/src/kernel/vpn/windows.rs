@@ -42,6 +42,16 @@ pub(crate) async fn tell_offered<T: IOInterface + Sync, R: Ratchet>(
     tell_of(this, cid, super::drive::tunnel_status(this, cid)).await;
 }
 
+/// Tells every signed-in account's windows, where something changed for this computer's person.
+pub(crate) async fn tell_everyone<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+) {
+    let accounts: Vec<u64> = this.server_connection_map.read().keys().copied().collect();
+    for cid in accounts {
+        tell_offered(this, cid).await;
+    }
+}
+
 async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,

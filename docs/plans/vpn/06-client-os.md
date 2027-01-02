@@ -246,6 +246,9 @@ platform trait the owner asked to be designed before any mobile code. `get_from_
 
 ## 6.9 Open: VPN from an AppImage
 
+Removing the `.deb` turns a VPN off first. With the service stopped, the removal then undoes
+whatever is left (`citadel-vpn-helper put-back`); if it cannot, the package stays and says so.
+
 On Linux the helper answers only the agent the `.deb` installed. An AppImage's agent is refused
 as "not the installed agent", and the page says that VPN needs the package.
 

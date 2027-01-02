@@ -18,6 +18,8 @@ pub mod lan_child;
 #[cfg(target_os = "linux")]
 pub mod lend;
 #[cfg(target_os = "linux")]
+pub mod package;
+#[cfg(target_os = "linux")]
 pub mod service;
 pub mod split;
 
