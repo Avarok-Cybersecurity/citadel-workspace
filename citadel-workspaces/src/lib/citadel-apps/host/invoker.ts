@@ -4,13 +4,14 @@
  * re-check of calls arriving from a worker: it looks the op up in the same table, re-checks its arguments and
  * refuses one the grant does not cover, so a confused worker still cannot reach an ungranted port.
  */
+import type { OpArgs } from '../sdk/generated/AbiConstants';
 import type { AbiGroup } from './abi';
 import type { CborMap } from './cbor';
 import { effectiveGrant, type Capability } from './capabilities';
 import type { PortInvoker } from './dispatch';
 import { parseArgs } from './op-args';
 import { findOp, invokePort, type OpEntry } from './ops';
-import type { HostPorts, LogPort, PortReply } from './ports';
+import type { HostPorts, LogPort, PortAnswer, PortReply } from './ports';
 import type { WorkerChannel } from './worker-protocol';
 
 export function directInvoker(ports: HostPorts): PortInvoker {
@@ -36,7 +37,7 @@ export function regrantedCall(ports: HostPorts, granted: ReadonlySet<Capability>
 /** A log line is answered in the worker, and the page is told of it. */
 export function logToPage(channel: Pick<WorkerChannel, 'post'>): LogPort {
   return {
-    LogWrite: ({ level, message }) => {
+    LogWrite: ({ level, message }: OpArgs['LogWrite']): PortAnswer<null> => {
       channel.post({ kind: 'log', level, message });
       return { ok: null };
     },
