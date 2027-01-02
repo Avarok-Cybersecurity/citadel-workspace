@@ -100,7 +100,8 @@ async function whatIsNotMeasuredIsNeverAZero({ page, url, viewport }) {
   await open(page, url, '&agent=older&storage=off&heap=none&apps=none');
   await page.waitForFunction((tiles) => document.querySelectorAll('.tm-tv[data-measured="false"]').length === tiles && ![...document.querySelectorAll('.tm-tv')].some((el) => el.textContent !== 'Not measured'), PAGES.length, { timeout: 5000 });
   assert.equal(await askedOf(page), 0, 'an agent that cannot answer is asked');
-  const cells = await page.locator(phoneOf(viewport) ? '.tm-cv' : '.tm-c').allTextContents();
+  const cells = await page.locator(phoneOf(viewport) ? '.tm-cv' : '.tm-r:not([data-kind="suspended"]) .tm-c').allTextContents();
+  // What a suspended app handed over is this page's own to know, whatever nobody else measures.
   const wrong = cells.filter((c) => /\d/.test(c) && !c.startsWith('≥'));
   assert.ok(cells.length > 6, 'there are no cells');
   assert.deepEqual(wrong, [], 'a figure stands where nothing was measured');

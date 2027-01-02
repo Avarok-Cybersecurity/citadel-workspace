@@ -44,12 +44,12 @@ export function TaskStage({ apps }) {
     one(board, 'Site visit', at(9, 14), { elsewhere: 'Halden Works' }), one(white, 'Supplier letter', at(9, 40), { file: '/Technology/analytical-engine-notes-final-v3.pdf' }), one(long, 'The second look back at the first half of the year, with everyone', at(9, 2)),
     ...(asked().has('many') ? Array.from({ length: 40 }, (_, i) => one(apps[i % apps.length], `Window ${i + 1}`, at(10, i))) : []),
   ];
-  const left = (/** @type {string} */ id, /** @type {DeskEntry} */ app, /** @type {string} */ title, /** @type {string} */ tooltip, /** @type {number} */ since, /** @type {readonly string[]} */ versions = ['1.0.0']) => {
+  const left = (/** @type {string} */ id, /** @type {DeskEntry} */ app, /** @type {string} */ title, /** @type {string} */ tooltip, /** @type {number} */ since, /** @type {number} */ size, /** @type {readonly string[]} */ versions = ['1.0.0']) => {
     /** @type {import('@/lib/desktop/suspended/suspended').SuspendedEntry} */
-    const entry = { id, place: { desk: 'room', id: 90 }, appId: app.app.kind === 'app' ? app.app.appId : '', appName: app.name, appVersion: '1.0.0', file: null, title, tooltip, kept: { version: 1, bytes: new Uint8Array(4096) }, at: since, rect: { x: 60, y: 40, w: 480, h: 320 }, mode: 'normal', trouble: null };
+    const entry = { id, place: { desk: 'room', id: 90 }, appId: app.app.kind === 'app' ? app.app.appId : '', appName: app.name, appVersion: '1.0.0', file: null, title, tooltip, kept: { version: 1, bytes: new Uint8Array(size) }, at: since, rect: { x: 60, y: 40, w: 480, h: 320 }, mode: 'normal', trouble: null };
     return { entry, app: { ...app, name: title }, card: cardOf(entry, { versions }) };
   };
-  const suspended = asked().has('alone') ? [] : [left('offer', calendar, 'Offer letter', '4 changes not saved', at(9, 8)), left('call', kanban, 'Call Pedro back', '1 line not saved', at(9, 12)), left('old', board, 'Timer', 'Paused at 12:40', at(8, 51), [])];
+  const suspended = asked().has('alone') ? [] : [left('offer', calendar, 'Offer letter', '4 changes not saved', at(9, 8), 212 * 1024), left('call', kanban, 'Call Pedro back', '1 line not saved', at(9, 12), 4096), left('old', board, 'Timer', 'Paused at 12:40', at(8, 51), 1024, [])];
   const dropped = (/** @type {{ id: string }} */ entry) => setGone((all) => [...all, entry.id]);
   const desk = {
     account: 7n, place: 'Incident desk', running: running.filter((r) => !gone.includes(r.key)), suspended: suspended.filter((b) => !gone.includes(b.entry.id)),

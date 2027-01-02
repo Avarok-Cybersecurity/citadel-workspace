@@ -34,7 +34,7 @@ export function detailsOf(row: TaskRow): readonly DetailSection[] {
   const one = (label: string, id: ColumnId, source: string): DetailRow => ({ label, words: wordsOf(row, id), measured: measuredOf(row.figures[id]), source });
   if (row.kind === 'suspended') {
     return [{ head: 'Suspended', rows: [
-      one('Memory', 'mem', 'The app is stopped. Nothing of it is in memory'), one('Kept on disk', 'kept', 'What it handed over when it stopped, kept encrypted on this device'),
+      one('Memory', 'mem', 'The app is stopped. Nothing of it is in memory'), one('Kept on disk', 'kept', row.figures.kept.kind === 'none' ? 'It had nothing unsaved, and opens from its start' : 'What it handed over when it stopped, kept encrypted on this device'),
       ...(row.holds === '' ? [] : [{ label: 'It says', words: row.holds, measured: true, source: 'The app’s own line' }]), one('Since', 'opened', ''),
     ] }];
   }

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { figureWords, is, NO_GPU, NONE, said, sumOf, UNMEASURED, WAITING } from '../figure';
 import { rowsOf, suspendedRow, DESKTOP_ROW, type Running, type SuspendedOne, type TaskRow } from '../rows';
 import { footOf, tilesOf, type World } from '../pages';
+import { detailsOf } from '../details';
 import { PAGES } from '../columns';
 
 const MB: number = 1024 * 1024;
 const RUNNING: Running = { key: 'a', app: 'Notepad', open: 'List', elsewhere: null, openedAt: 1000, suspends: true };
-const LEFT: SuspendedOne = { id: 's', app: 'Clock', open: 'Timer', holds: 'Paused', at: 2000, again: 'resume' };
+const LEFT: SuspendedOne = { id: 's', app: 'Clock', open: 'Timer', holds: 'Paused', at: 2000, kept: 4096, again: 'resume' };
 
 describe('a figure', () => {
   it('is written in its unit, with the sign for an estimate', () => {
@@ -41,8 +42,13 @@ describe('a row no source knows anything of', () => {
     expect(desktop.id).toBe(DESKTOP_ROW);
     expect(suspended.id).toBe(suspendedRow('s'));
     expect(suspended.figures.mem).toEqual(said('Freed'));
-    expect(suspended.figures.kept).toEqual(UNMEASURED);
+    expect(suspended.figures.kept).toEqual(is(4096));
     expect(suspended.figures.cpu).toEqual(NONE);
+  });
+  it('that handed nothing over when it stopped has nothing on disk, and no zero either', () => {
+    const [, row] = rowsOf({ place: '', running: [], suspended: [{ ...LEFT, kept: null }], readings: new Map(), silent: new Map() });
+    expect(row.figures.kept).toEqual(NONE);
+    expect(detailsOf(row)[0].rows[1]).toMatchObject({ label: 'Kept on disk', words: '–', source: 'It had nothing unsaved, and opens from its start' });
   });
   it('has what a source read of it, by its id', () => {
     const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map([['a', { mem: is(5) }], [suspendedRow('s'), { kept: is(7) }]]), silent: new Map() });
@@ -51,13 +57,13 @@ describe('a row no source knows anything of', () => {
 });
 
 describe('the large icons and their pages, with nothing known', () => {
-  const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, net: { kind: 'missing', why: 'older' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map(), silent: new Map() }) };
+  const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, net: { kind: 'missing', why: 'older' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [{ ...LEFT, kept: null }], readings: new Map(), silent: new Map() }) };
   it('hold no number at all', () => {
     expect(tilesOf(nothing).map((t) => t.words)).toEqual(Array(PAGES.length).fill('Not measured'));
     for (const { id } of PAGES) {
       const foot: ReturnType<typeof footOf> = footOf(id, nothing);
       expect(foot.graph.kind).toBe('none');
-      expect(foot.facts.flatMap((f) => f.rows).every((r) => !r.measured && !/\d/.test(r.words))).toBe(true);
+      expect(foot.facts.flatMap((f) => f.rows).every((r) => (!r.measured || r.words === '–') && !/\d/.test(r.words))).toBe(true);
     }
   });
   it('say why where the agent said why', () => {

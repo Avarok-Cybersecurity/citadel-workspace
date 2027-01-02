@@ -38,7 +38,7 @@ export function readingsOf(desk: TaskDesk, tasks: Tasks, storage: StorageRead): 
 export const taskRows = (desk: TaskDesk, readings: Readings, apps: AppUses | null): readonly TaskRow[] => rowsOf({
   place: desk.place, running: desk.running, readings,
   silent: new Map([...apps ?? []].flatMap(([key, use]: readonly [string, AppUse]): readonly (readonly [string, number])[] => { const s: number | null = silentFor(use); return s === null ? [] : [[key, s]]; })),
-  suspended: desk.suspended.map(({ entry, card }: SuspendedBox) => ({ id: entry.id, app: entry.appName, open: entry.title === entry.appName ? '' : entry.title, holds: [entry.tooltip, card.said ?? ''].filter((s: string): boolean => s !== '').join('. '), at: entry.at, again: card.can })),
+  suspended: desk.suspended.map(({ entry, card }: SuspendedBox) => ({ id: entry.id, app: entry.appName, open: entry.title === entry.appName ? '' : entry.title, holds: [entry.tooltip, card.said ?? ''].filter((s: string): boolean => s !== '').join('. '), at: entry.at, kept: entry.kept?.bytes.byteLength ?? null, again: card.can })),
 });
 
 export const glyphsOf = (desk: TaskDesk): Glyphs => new Map<string, DeskEntry>([...desk.running.map((r: RunningApp): [string, DeskEntry] => [r.key, r.entry]), ...desk.suspended.map(({ entry, app }: SuspendedBox): [string, DeskEntry] => [suspendedRow(entry.id), app])]);

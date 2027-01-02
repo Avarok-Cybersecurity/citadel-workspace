@@ -36,7 +36,7 @@ export type Again = 'resume' | 'save' | 'install';
 export const AGAIN: Readonly<Record<Again, string>> = { resume: 'Resume', save: 'Save a copy', install: 'Install again' };
 
 export interface Running { readonly key: string; readonly app: string; readonly open: string; readonly elsewhere: string | null; readonly openedAt: number | null; readonly suspends: boolean }
-export interface SuspendedOne { readonly id: string; readonly app: string; readonly open: string; readonly holds: string; readonly at: number; readonly again: Again }
+export interface SuspendedOne { readonly id: string; readonly app: string; readonly open: string; readonly holds: string; readonly at: number; /** The size of what it handed over, in bytes; null when it had nothing unsaved. */ readonly kept: number | null; readonly again: Again }
 
 /** The id of the desktop's own row, and where its readings stand. */
 export const DESKTOP_ROW: string = 'desktop';
@@ -56,7 +56,7 @@ export function rowsOf({ place, running, suspended, readings, silent }: Asked): 
     ...suspended.map((s: SuspendedOne): TaskRow => {
       const id: string = suspendedRow(s.id);
       const read: Partial<Figures> = readings.get(id) ?? {};
-      return { id, kind: 'suspended', app: s.app, open: s.open, elsewhere: null, holds: s.holds, at: s.at, silent: null, suspends: false, again: s.again, figures: all((c: ColumnId): Figure => read[c] ?? (c === 'mem' ? said('Freed') : c === 'kept' ? UNMEASURED : c === 'opened' ? is(s.at) : NONE)) };
+      return { id, kind: 'suspended', app: s.app, open: s.open, elsewhere: null, holds: s.holds, at: s.at, silent: null, suspends: false, again: s.again, figures: all((c: ColumnId): Figure => read[c] ?? (c === 'mem' ? said('Freed') : c === 'kept' ? (s.kept === null ? NONE : is(s.kept)) : c === 'opened' ? is(s.at) : NONE)) };
     }),
   ];
 }
