@@ -70,8 +70,8 @@ export type FromWorker =
   /** What app_stop answered, and the end of its `busy`; null for an answer that does not read, and `has` says whether the module has one. */
   | { readonly kind: 'stopped'; readonly seq: number; readonly has: boolean; readonly answer: StopAnswer | null }
   | { readonly kind: 'closing'; readonly result: number }
-  /** Answers `measure`: the guest memory's size now, in 64 KiB pages (app-meters.ts). */
-  | { readonly kind: 'measured'; readonly memoryPages: number }
+  /** Answers `measure` (app-meters.ts): the guest memory's size now, in 64 KiB pages, and the time spent in guest code so far, both it and `atMs` by the worker's own clock. */
+  | { readonly kind: 'measured'; readonly memoryPages: number; readonly busyMs: number; readonly atMs: number }
   /** The last painted frame's `Region`s in draw order (an empty list clears), sent when they change. */
   | { readonly kind: 'regions'; readonly regions: readonly CanvasRegion[] }
   | { readonly kind: 'settled' };

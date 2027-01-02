@@ -22,6 +22,8 @@ export interface TaskRow {
   readonly holds: string;
   /** When it opened or was suspended, in wall-clock ms; null where that is not known. */
   readonly at: number | null;
+  /** For how many seconds it has not answered; null for one that does. */
+  readonly silent: number | null;
   /** Whether it can be suspended: a running app that is asked before it stops. */
   readonly suspends: boolean;
   /** What can be done with a suspended one; null for a row that runs. */
@@ -42,19 +44,19 @@ export const suspendedRow = (id: string): string => `suspended:${id}`;
 
 const all = (of: (column: ColumnId) => Figure): Figures => Object.fromEntries(COLUMN_IDS.map((c: ColumnId): [ColumnId, Figure] => [c, of(c)])) as Figures;
 
-export interface Asked { readonly place: string; readonly running: readonly Running[]; readonly suspended: readonly SuspendedOne[]; readonly readings: Readings }
-export function rowsOf({ place, running, suspended, readings }: Asked): readonly TaskRow[] {
+export interface Asked { readonly place: string; readonly running: readonly Running[]; readonly suspended: readonly SuspendedOne[]; readonly readings: Readings; /** For how many seconds each has not answered, by row; one that answers is left out. */ readonly silent: ReadonlyMap<string, number> }
+export function rowsOf({ place, running, suspended, readings, silent }: Asked): readonly TaskRow[] {
   const measured = (id: string, known: Partial<Figures>): Figures => { const read: Partial<Figures> = readings.get(id) ?? {}; return all((c: ColumnId): Figure => read[c] ?? known[c] ?? UNMEASURED); };
   return [
-    { id: DESKTOP_ROW, kind: 'desktop', app: 'The desktop', open: place, elsewhere: null, holds: '', at: null, suspends: false, again: null, figures: measured(DESKTOP_ROW, { kept: NONE, disk: NONE, opened: NONE }) },
+    { id: DESKTOP_ROW, kind: 'desktop', app: 'The desktop', open: place, elsewhere: null, holds: '', at: null, silent: null, suspends: false, again: null, figures: measured(DESKTOP_ROW, { kept: NONE, disk: NONE, opened: NONE }) },
     ...running.map((r: Running): TaskRow => ({
-      id: r.key, kind: 'running', app: r.app, open: r.open, elsewhere: r.elsewhere, holds: '', at: r.openedAt, suspends: r.suspends, again: null,
+      id: r.key, kind: 'running', app: r.app, open: r.open, elsewhere: r.elsewhere, holds: '', at: r.openedAt, silent: silent.get(r.key) ?? null, suspends: r.suspends, again: null,
       figures: measured(r.key, { kept: NONE, opened: r.openedAt === null ? UNMEASURED : is(r.openedAt) }),
     })),
     ...suspended.map((s: SuspendedOne): TaskRow => {
       const id: string = suspendedRow(s.id);
       const read: Partial<Figures> = readings.get(id) ?? {};
-      return { id, kind: 'suspended', app: s.app, open: s.open, elsewhere: null, holds: s.holds, at: s.at, suspends: false, again: s.again, figures: all((c: ColumnId): Figure => read[c] ?? (c === 'mem' ? said('Freed') : c === 'kept' ? UNMEASURED : c === 'opened' ? is(s.at) : NONE)) };
+      return { id, kind: 'suspended', app: s.app, open: s.open, elsewhere: null, holds: s.holds, at: s.at, silent: null, suspends: false, again: s.again, figures: all((c: ColumnId): Figure => read[c] ?? (c === 'mem' ? said('Freed') : c === 'kept' ? UNMEASURED : c === 'opened' ? is(s.at) : NONE)) };
     }),
   ];
 }

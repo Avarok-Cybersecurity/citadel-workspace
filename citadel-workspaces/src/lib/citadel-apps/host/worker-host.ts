@@ -53,6 +53,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
   let memoryPages: number = 0;
   let nextCall: number = 0;
   let selfSeq: number = 0;
+  let busyMs: number = 0;
   const life: Lifecycle = new Lifecycle();
   const waiting: Map<number, (answer: PortAnswer) => void> = new Map<number, (answer: PortAnswer) => void>();
   const queue: Uint8Array[] = [];
@@ -85,6 +86,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
   /** Runs guest code, then every event it queued; false if it trapped. */
   const run = (seq: number, body: (g: Guest) => void): boolean => {
     if (dead || guest === null) return false;
+    const from: number = clock.now();
     try {
       body(guest);
       while (queue.length > 0) deliver(guest, queue.shift() as Uint8Array);
@@ -92,7 +94,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     } catch (error: unknown) {
       trap(seq, error);
       return false;
-    }
+    } finally { busyMs += clock.now() - from; }
   };
 
   const quiet = (): boolean => queue.length === 0 && (replies?.pendingCount ?? 0) === 0;
@@ -225,7 +227,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
         return;
       case 'resize': resize(msg.seq, msg.width, msg.height, msg.dpr); return;
       case 'stop': stop.asked(msg.afterMs); return;
-      case 'measure': channel.post({ kind: 'measured', memoryPages: pagesNow() }); return;
+      case 'measure': channel.post({ kind: 'measured', memoryPages: pagesNow(), busyMs, atMs: clock.now() }); return;
       case 'close': close(msg.reason); return;
       case 'port_reply': {
         const resolve: ((a: PortAnswer) => void) | undefined = waiting.get(msg.id);

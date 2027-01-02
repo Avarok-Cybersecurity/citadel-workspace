@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AppEvent } from '../../sdk/generated/AppEvent';
 import type { Capability } from '../capabilities';
-import { AppMeters, WORKERS_ANSWER_WITHIN_MS, type AppUses, type Metered } from '../app-meters';
+import { AppMeters, WORKERS_ANSWER_WITHIN_MS, type AppUse, type AppUses, type Metered } from '../app-meters';
 import { inspectArtifact, type LoadVerdict } from '../inspect';
 import { launchAppInstance, type AppInstance, type Launch } from '../instance';
 import { InstanceSlots } from '../instance-slots';
 import { STANDARD_HOST_POLICY } from '../limits';
+import type { FromWorker } from '../worker-protocol';
 import { appModule, FIXTURE_CLOSE_GRACE_MS, fixtureContext, growOrTrap } from './app-fixtures';
 import { ManualClock } from './fakes';
 import { inProcess, realClock, until, type InProcess } from './in-process';
@@ -14,6 +15,7 @@ import { scripted, type Scripted } from './scripted-channel';
 const W: Metered = { key: 'w', installId: 'i' };
 const PAGE: number = 65_536;
 const GROW: AppEvent = { ui_action: { id: 'grow' } };
+const said = (memoryPages: number, busyMs: number = 0, atMs: number = 0): FromWorker => ({ kind: 'measured', memoryPages, busyMs, atMs });
 let rig: InProcess | null = null;
 afterEach(() => { rig?.close(); rig = null; });
 
@@ -29,9 +31,14 @@ it('a real worker says how much memory its app holds, and what it grew by', asyn
   if (!launch.ok) throw new Error('no slot');
   const app: AppInstance = launch.instance;
   await until(() => app.state === 'running', 2000);
-  expect(await meters.read(['w', 'elsewhere'])).toEqual(new Map([['w', { installId: 'i', memory: PAGE, silentMs: 0 }]]));
+  const first: AppUses = await meters.read(['w', 'elsewhere']);
+  expect(first).toEqual(new Map([['w', { installId: 'i', memory: PAGE, busyMs: expect.any(Number), cpu: null, silentMs: 0 }]]));
+  expect(first.get('w')?.busyMs).toBeGreaterThan(0);
   app.postEvent(GROW);
-  expect((await meters.read(['w'])).get('w')?.memory).toBe(4 * PAGE);
+  const grown: AppUse | undefined = (await meters.read(['w'])).get('w');
+  expect(grown?.memory).toBe(4 * PAGE);
+  expect(grown?.busyMs).toBeGreaterThan(first.get('w')?.busyMs ?? Infinity);
+  expect(grown?.cpu).toBeGreaterThan(0);
   app.terminate();
   expect(await meters.read(['w'])).toEqual(new Map());
 });
@@ -53,20 +60,26 @@ describe('a worker that is asked', () => {
   it('and is busy keeps what it said before, with how long it has been silent, and is not asked twice', async () => {
     const { clock, worker, meters } = start();
     const first: Promise<AppUses> = meters.read(['w']);
-    worker.reply({ kind: 'measured', memoryPages: 2 });
-    expect((await first).get('w')).toEqual({ installId: 'i', memory: 2 * PAGE, silentMs: 0 });
+    worker.reply(said(2));
+    expect((await first).get('w')).toEqual({ installId: 'i', memory: 2 * PAGE, busyMs: 0, cpu: null, silentMs: 0 });
     const second: Promise<AppUses> = meters.read(['w']);
     clock.advance(WORKERS_ANSWER_WITHIN_MS);
-    expect((await second).get('w')).toEqual({ installId: 'i', memory: 2 * PAGE, silentMs: WORKERS_ANSWER_WITHIN_MS });
+    expect((await second).get('w')).toEqual({ installId: 'i', memory: 2 * PAGE, busyMs: 0, cpu: null, silentMs: WORKERS_ANSWER_WITHIN_MS });
     clock.advance(1000);
     const third: Promise<AppUses> = meters.read(['w']);
     clock.advance(WORKERS_ANSWER_WITHIN_MS);
     expect((await third).get('w')?.silentMs).toBe(1000 + 2 * WORKERS_ANSWER_WITHIN_MS);
     expect(worker.sent).toHaveLength(2);
-    worker.reply({ kind: 'measured', memoryPages: 3 });
+    worker.reply(said(3));
     const fourth: Promise<AppUses> = meters.read(['w']);
-    worker.reply({ kind: 'measured', memoryPages: 3 });
-    expect((await fourth).get('w')).toEqual({ installId: 'i', memory: 3 * PAGE, silentMs: 0 });
+    worker.reply(said(3));
+    expect((await fourth).get('w')).toEqual({ installId: 'i', memory: 3 * PAGE, busyMs: 0, cpu: null, silentMs: 0 });
+  });
+
+  it('takes of one core what its calls took between two answers, and nothing is said of a long pause', async () => {
+    const { worker, meters } = start();
+    const after = async (busyMs: number, atMs: number): Promise<number | null | undefined> => { const reading: Promise<AppUses> = meters.read(['w']); worker.reply(said(1, busyMs, atMs)); return (await reading).get('w')?.cpu; };
+    expect([await after(100, 1000), await after(350, 2000), await after(350, 3000), await after(4000, 63_000), await after(5100, 64_000)]).toEqual([null, 25, 0, null, 100]);
   });
 
   it('is forgotten when it ends, but not for one started in its place', async () => {

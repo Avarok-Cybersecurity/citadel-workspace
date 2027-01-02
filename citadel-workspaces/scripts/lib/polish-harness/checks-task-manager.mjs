@@ -145,6 +145,22 @@ async function theTaskManagerGoesByKeys({ page, url, viewport }) {
 }
 theTaskManagerGoesByKeys.colourBlind = true;
 
+async function anAppThatDoesNotAnswerSaysSo({ page, url, viewport }) {
+  const phone = phoneOf(viewport);
+  for (const look of LOOKS) {
+    await open(page, url, `&silent&look=${look}`);
+    await page.getByTestId('tm-tile-cpu').click();
+    const said = phone ? page.locator('.tm-card[data-silent="true"]') : page.locator('.tm-flag[data-silent]');
+    await said.waitFor();
+    assert.ok((await said.textContent()).includes('Not answering · 1 s'));
+    assert.equal(await said.count(), 1, 'an app that answers is said not to');
+    await fits(page, phone, `not answering in ${look}`);
+    await clean(page, `not answering in ${look}`);
+  }
+  if (phone) await page.locator('.tm-card[data-silent="true"]').click(); else await page.locator('.tm-rb[aria-label$="Not answering · 1 s"]').dblclick();
+  await page.getByTestId('tm-details').getByText('It has been inside one call for 1 s').waitFor();
+}
+
 async function throwingAwayIsAskedAboutFirst({ page, url, viewport }) {
   const phone = phoneOf(viewport);
   await open(page, url, '&look=ledge');
@@ -193,4 +209,4 @@ async function theTaskManagerAsksOnlyWhileItIsOnScreen({ page, url }) {
 }
 theTaskManagerAsksOnlyWhileItIsOnScreen.colourBlind = true;
 
-export const TASK_MANAGER_CHECKS = { everyPageOfTheTaskManagerReads, theTaskManagersLinesStandOut, theTaskManagerFitsEveryWidth, whatIsNotMeasuredIsNeverAZero, theTaskManagerGoesByKeys, throwingAwayIsAskedAboutFirst, theTaskManagerAsksOnlyWhileItIsOnScreen };
+export const TASK_MANAGER_CHECKS = { everyPageOfTheTaskManagerReads, theTaskManagersLinesStandOut, theTaskManagerFitsEveryWidth, whatIsNotMeasuredIsNeverAZero, theTaskManagerGoesByKeys, anAppThatDoesNotAnswerSaysSo, throwingAwayIsAskedAboutFirst, theTaskManagerAsksOnlyWhileItIsOnScreen };

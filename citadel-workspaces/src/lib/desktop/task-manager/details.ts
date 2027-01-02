@@ -15,7 +15,8 @@ interface Source { readonly id: ColumnId; readonly label: string; readonly known
 const NO_NET_HERE: string = 'No Citadel agent here counts its web requests';
 const RUNNING: readonly Source[] = [
   { id: 'mem', label: 'Memory', known: 'The app’s own memory, from its worker', unknown: 'The app runs in no worker of its own just now' },
-  { id: 'cpu', label: 'CPU, of one core', known: '', unknown: 'The time in its calls is not measured yet' },
+  { id: 'cpu', label: 'CPU, of one core', known: 'The time inside its calls, as the app’s host measures it', unknown: 'The app runs in no worker of its own just now' },
+  { id: 'cput', label: 'CPU time', known: 'Since it opened', unknown: '' },
   { id: 'up', label: 'Sent / s', known: 'Its web requests, by your Citadel agent. What it sends to members is not in it', unknown: NO_NET_HERE },
   { id: 'dn', label: 'Received / s', known: '', unknown: '' },
   { id: 'sent', label: 'Sent', known: 'Since your Citadel agent started', unknown: '' },
@@ -39,6 +40,6 @@ export function detailsOf(row: TaskRow): readonly DetailSection[] {
   }
   const sources: readonly Source[] = row.kind === 'desktop' ? DESKTOP : RUNNING;
   return [
-    { head: 'On this computer', rows: sources.map(({ id, label, known, unknown }: Source): DetailRow => one(label, id, row.figures[id] === SHARED_FIGURE ? SHARED_WHERE : measuredOf(row.figures[id]) ? known : unknown)) },
+    { head: 'On this computer', rows: sources.map(({ id, label, known, unknown }: Source): DetailRow => one(label, id, id === 'cpu' && row.silent !== null ? `It has been inside one call for ${row.silent} s` : row.figures[id] === SHARED_FIGURE ? SHARED_WHERE : measuredOf(row.figures[id]) ? known : unknown)) },
   ];
 }

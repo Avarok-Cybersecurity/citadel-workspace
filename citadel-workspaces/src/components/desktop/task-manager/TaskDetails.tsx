@@ -5,7 +5,7 @@ import { detailsOf, type DetailRow, type DetailSection } from '@/lib/desktop/tas
 import { timeOfDay } from '@/lib/desktop/time-of-day';
 import type { TaskRow } from '@/lib/desktop/task-manager/rows';
 import { ActButton, type RowButton } from './row-acts';
-import { openOf, TaskGlyph, type Glyphs } from './TaskName';
+import { openOf, silentWords, TaskGlyph, type Glyphs } from './TaskName';
 
 interface TaskDetailsProps { row: TaskRow; glyphs: Glyphs; buttons: readonly RowButton[]; whole: boolean; onClose: () => void }
 
@@ -19,7 +19,7 @@ export function TaskDetails({ row, glyphs, buttons, whole, onClose }: TaskDetail
       <div className="tm-dh">
         {whole && <button ref={back} type="button" className="tm-back" aria-label="Back to all rows" onClick={onClose}><ChevronLeft aria-hidden /></button>}
         <TaskGlyph row={row} glyphs={glyphs} size={34} />
-        <span className="tm-dn"><b>{row.app}</b><span>{[openOf(row), since].filter((s: string): boolean => s !== '').join(' · ')}</span></span>
+        <span className="tm-dn"><b>{row.app}</b><span>{[silentWords(row), openOf(row), since].filter((s: string): boolean => s !== '').join(' · ')}</span></span>
         {!whole && <button type="button" className="tm-act tm-only-icon" aria-label="Close details" title="Close details" onClick={onClose}><X aria-hidden /></button>}
       </div>
       {buttons.length > 0 && <div className="tm-dacts">{buttons.map((b: RowButton): JSX.Element => <ActButton key={b.id} button={b} />)}</div>}

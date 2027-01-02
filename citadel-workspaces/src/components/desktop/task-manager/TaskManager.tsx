@@ -43,7 +43,7 @@ export function TaskManager({ desk, ports }: TaskManagerProps & { ports: TaskPor
   const mobile: boolean = useIsMobile();
   const room: Room = roomOf(width, mobile);
 
-  const rows: readonly TaskRow[] = taskRows(desk, readingsOf(desk, tasks, storage));
+  const rows: readonly TaskRow[] = taskRows(desk, readingsOf(desk, tasks, storage), tasks.known.apps ?? null);
   const state: ViewState = standing(view, rows);
   const sort: Sort = sortFor(state.page, state.sort);
   const shown: readonly TaskRow[] = listed(rows, { filter: state.filter, find: state.find, sort });

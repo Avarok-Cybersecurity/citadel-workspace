@@ -8,12 +8,16 @@ import { DesktopIcon } from './task-icons';
 export type Glyphs = ReadonlyMap<string, DeskEntry>;
 export const openOf = ({ open, elsewhere }: TaskRow): string => [open, elsewhere === null ? '' : `on ${elsewhere}`].filter((s: string): boolean => s !== '').join(' · ');
 
+/** Said of a row whose app answers nothing; empty for one that does. */
+export const silentWords = ({ silent }: TaskRow): string => (silent === null ? '' : `Not answering · ${silent} s`);
+
 export function TaskGlyph({ row, glyphs, size }: { row: TaskRow; glyphs: Glyphs; size: number }): JSX.Element {
   const entry: DeskEntry | undefined = glyphs.get(row.id);
   return (
     <span className="tm-plate" data-suspended={row.kind === 'suspended'} style={{ width: `${size}px`, height: `${size}px` }}>
       {entry === undefined ? <DesktopIcon /> : <DeskGlyph entry={entry} size={size} />}
       {row.kind === 'suspended' && <span className="tm-badge" aria-hidden="true"><Pause /></span>}
+      {row.silent !== null && <span className="tm-badge" data-silent aria-hidden="true">!</span>}
     </span>
   );
 }

@@ -7,7 +7,7 @@ const run = (key: string, app: string, open: string = '') => ({ key, app, open, 
 const ROWS: readonly TaskRow[] = rowsOf({
   place: 'Technology', running: [run('a', 'Notepad', 'Budget notes'), run('b', 'Render farm'), run('c', 'Docs', 'Q1 plan'), run('d', 'Polls')],
   suspended: [{ id: 'x', app: 'Clock', open: 'Timer', holds: '', at: 5, again: 'resume' }, { id: 'y', app: 'Docs', open: 'Offer', holds: '', at: 9, again: 'resume' }],
-  readings: new Map([['a', { mem: is(6) }], ['b', { mem: is(96) }], ['c', { mem: is(38) }], ['d', { mem: UNMEASURED }]]),
+  readings: new Map([['a', { mem: is(6) }], ['b', { mem: is(96) }], ['c', { mem: is(38) }], ['d', { mem: UNMEASURED }]]), silent: new Map(),
 });
 const ids = (rows: readonly TaskRow[]): string => rows.map((r) => r.id).join(' ');
 

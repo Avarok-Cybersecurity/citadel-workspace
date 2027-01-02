@@ -33,7 +33,7 @@ describe('a figure', () => {
 });
 
 describe('a row no source knows anything of', () => {
-  const [desktop, running, suspended]: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map() });
+  const [desktop, running, suspended]: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map(), silent: new Map() });
   it('says so in every column but the ones it has no figure for', () => {
     expect(running.figures.mem).toEqual(UNMEASURED);
     expect(running.figures.kept).toEqual(NONE);
@@ -45,13 +45,13 @@ describe('a row no source knows anything of', () => {
     expect(suspended.figures.cpu).toEqual(NONE);
   });
   it('has what a source read of it, by its id', () => {
-    const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map([['a', { mem: is(5) }], [suspendedRow('s'), { kept: is(7) }]]) });
+    const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map([['a', { mem: is(5) }], [suspendedRow('s'), { kept: is(7) }]]), silent: new Map() });
     expect([rows[1].figures.mem, rows[2].figures.kept]).toEqual([is(5), is(7)]);
   });
 });
 
 describe('the large icons and their pages, with nothing known', () => {
-  const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, net: { kind: 'missing', why: 'older' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map() }) };
+  const nothing: World = { machine: { kind: 'missing', why: 'older' }, storage: { kind: 'unmeasured', why: 'The server stores no files.' }, net: { kind: 'missing', why: 'older' }, history: [], rows: rowsOf({ place: 'Technology', running: [RUNNING], suspended: [LEFT], readings: new Map(), silent: new Map() }) };
   it('hold no number at all', () => {
     expect(tilesOf(nothing).map((t) => t.words)).toEqual(Array(PAGES.length).fill('Not measured'));
     for (const { id } of PAGES) {

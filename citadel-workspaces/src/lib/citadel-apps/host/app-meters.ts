@@ -5,7 +5,7 @@
  */
 import { PAGE_BYTES } from '../sdk/generated/AbiConstants';
 import type { DispatchClock } from './dispatch';
-import { isFromWorker, type HostChannel, type ToWorker } from './worker-protocol';
+import { isFromWorker, type FromWorker, type HostChannel, type ToWorker } from './worker-protocol';
 
 /** Where an app runs, and as which installed app. */
 export interface Metered { readonly key: string; readonly installId: string }
@@ -15,6 +15,10 @@ export interface AppUse {
   readonly installId: string;
   /** The WebAssembly memory it holds, in bytes, which never shrinks while it runs; null until it has answered. */
   readonly memory: number | null;
+  /** The time spent in its calls since it opened, in ms; null until it has answered. */
+  readonly busyMs: number | null;
+  /** The share of one core its calls took between its last two answers, in percent; null without two near enough to each other. */
+  readonly cpu: number | null;
   /** For how long the question now open has had no answer, in ms; 0 when it answered. */
   readonly silentMs: number;
 }
@@ -23,15 +27,22 @@ export type AppUses = ReadonlyMap<string, AppUse>;
 /** How long a reading waits for the answers: a later one is in the next. */
 export const WORKERS_ANSWER_WITHIN_MS: number = 150;
 
+/** Two answers further apart than this say nothing of now. */
+const APART_MS: number = 12_000;
+type Measured = Extract<FromWorker, { kind: 'measured' }>;
+
 class Meter {
-  private memory: number | null = null;
+  private last: Measured | null = null;
+  private cpu: number | null = null;
   private askedAt: number | null = null;
   private told: (() => void)[] = [];
 
   constructor(private readonly installId: string, private readonly channel: HostChannel, private readonly clock: DispatchClock) {
     channel.addEventListener('message', ({ data }: MessageEvent<unknown>): void => {
       if (!isFromWorker(data) || data.kind !== 'measured') return;
-      this.memory = data.memoryPages * PAGE_BYTES;
+      const ms: number = this.last === null ? 0 : data.atMs - this.last.atMs;
+      this.cpu = this.last === null || ms <= 0 || ms > APART_MS ? null : Math.min(100, ((data.busyMs - this.last.busyMs) / ms) * 100);
+      this.last = data;
       this.askedAt = null;
       for (const tell of this.told.splice(0)) tell();
     });
@@ -45,7 +56,7 @@ class Meter {
     });
   }
 
-  get use(): AppUse { return { installId: this.installId, memory: this.memory, silentMs: this.askedAt === null ? 0 : this.clock.now() - this.askedAt }; }
+  get use(): AppUse { return { installId: this.installId, memory: this.last === null ? null : this.last.memoryPages * PAGE_BYTES, busyMs: this.last?.busyMs ?? null, cpu: this.cpu, silentMs: this.askedAt === null ? 0 : this.clock.now() - this.askedAt }; }
 }
 
 export class AppMeters {

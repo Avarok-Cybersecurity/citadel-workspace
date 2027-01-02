@@ -7,12 +7,24 @@ const memoryOf = ({ memory }: AppUse): Figure => (memory === null ? WAITING : is
 /** The page's own script memory, by its browser's estimate; null where it does not say. */
 export const pageMemory = (heap: number | null): Figure => (heap === null ? UNMEASURED : is(heap, 'about'));
 
+/** From here on an app is said not to answer. The host ends its call soon after (host/limits.ts, computeBudgetMs). */
+export const NOT_ANSWERING_FROM_MS: number = 1000;
+/** For how many seconds an app has not answered; null for one that answers. */
+export const silentFor = (use: AppUse | undefined): number | null => (use === undefined || use.silentMs < NOT_ANSWERING_FROM_MS ? null : Math.floor(use.silentMs / 1000));
+
 /** What the app drawn as `key` takes; `apps` is null before the first answers. Its memory never shrinks while it runs, so what it holds is the most it held. */
 export function takenBy(apps: AppUses | null, key: string): Partial<Figures> {
   const use: AppUse | undefined = apps?.get(key);
   if (apps !== null && use === undefined) return {};
   const memory: Figure = use === undefined ? WAITING : memoryOf(use);
-  return { mem: memory, peak: memory };
+  if (use === undefined) return { mem: memory, peak: memory, cpu: WAITING, cput: WAITING };
+  const inCall: number | null = silentFor(use);
+  return {
+    mem: memory, peak: memory,
+    // A worker that answers nothing is inside a call, and has been all along.
+    cpu: inCall !== null ? is(100) : use.cpu === null ? WAITING : is(use.cpu),
+    cput: use.busyMs === null ? WAITING : is(use.busyMs + (inCall === null ? 0 : use.silentMs)),
+  };
 }
 
 /** The apps and the page that runs them. */
