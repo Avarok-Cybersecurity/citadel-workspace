@@ -5,6 +5,13 @@
  * which no pattern over "rgb" reads), and a shape is compared with what it stands on, which is
  * the layer photographed with the shape taken away.
  *
+ * What is under a text is where its glyphs are painted, not the box its font reserves for it:
+ * the rows between the top and the foot of these very letters (a font with a tall line put the
+ * outline of a desktop's number, which the number never touches, "under" the number), and only
+ * the part no ancestor clips away (a name cut short with an ellipsis still measures its whole
+ * length, which reached under the next window's icon). Both differ by font, so a run on another
+ * system's fonts failed where nothing read badly.
+ *
  * A shape is `{ name, selector, paint }`: `ink` is drawn in the element's `color` (an icon),
  * `fill` in its background, `ring` in its box shadow's colour (an outline drawn as a shadow).
  */
@@ -19,6 +26,27 @@ function describeParts({ root: rootSelector, shapes, skip }) {
   const within = (r) => ({ x: r.left - frame.left, y: r.top - frame.top, width: r.width, height: r.height });
   const drawn = (el) => el.closest('[disabled], [aria-disabled="true"], .sr-only') === null && (typeof el.checkVisibility !== 'function' || el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
   const inFrame = (r) => r.width >= 1 && r.height >= 1 && r.left >= frame.left - 0.5 && r.right <= frame.right + 0.5 && r.top >= frame.top - 0.5 && r.bottom <= frame.bottom + 0.5;
+  /** The rows of `r` in which the glyphs of `text` are painted: from the top of its tallest letter to the foot of its lowest, on the baseline the font's own box gives. */
+  const inked = (r, s, text) => {
+    probe.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const m = probe.measureText(text);
+    const reserved = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+    if (!(reserved > 0) || r.height > reserved * 1.5) return r; // several lines, or a font that does not say: the whole box
+    const baseline = r.top + (r.height - reserved) / 2 + m.fontBoundingBoxAscent;
+    const top = Math.max(r.top, baseline - m.actualBoundingBoxAscent), bottom = Math.min(r.bottom, baseline + m.actualBoundingBoxDescent);
+    return bottom - top >= 1 ? { left: r.left, right: r.right, top, bottom, width: r.width, height: bottom - top } : r;
+  };
+  /** The part of `r` no ancestor up to the root clips away. */
+  const unclipped = (r, element) => {
+    let { left, right, top, bottom } = r;
+    for (let el = element; el !== null && el !== root.parentElement; el = el.parentElement) {
+      const s = getComputedStyle(el);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const c = el.getBoundingClientRect();
+      left = Math.max(left, c.left); right = Math.min(right, c.right); top = Math.max(top, c.top); bottom = Math.min(bottom, c.bottom);
+    }
+    return { left, right, top, bottom, width: right - left, height: bottom - top };
+  };
   const texts = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -26,9 +54,11 @@ function describeParts({ root: rootSelector, shapes, skip }) {
     if (node.nodeValue.trim() === '' || element === null || !drawn(element) || element.closest(skip) !== null) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    const r = range.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2 || !inFrame(r)) continue;
+    const whole = range.getBoundingClientRect();
+    if (whole.width < 2 || whole.height < 2 || !inFrame(whole)) continue;
     const s = getComputedStyle(element);
+    const r = unclipped(inked(whole, s, node.nodeValue.trim()), element);
+    if (r.width < 1 || r.height < 1) continue;
     const px = parseFloat(s.fontSize);
     texts.push({ name: node.nodeValue.trim().slice(0, 40), colour: rgba(s.color), large: px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700), box: within(r) });
   }

@@ -45,7 +45,8 @@ async function whatChangesPlaceMovesFromWhereItStood({ page, url, viewport }) {
   assert.ok(Math.abs(there.starts - (stood - there.stands)) <= 1, `the box starts ${there.starts}px away; its window stood ${stood - there.stands}px away`);
   assert.deepEqual(there.moves, ['opacity', 'transform'], 'the movement lays the bar out again');
   await ended(page);
-  assert.ok(Math.abs(await leftOf(page, '.sb [data-slide="suspended"][data-came]') - there.stands) <= 0.5, 'the box does not end where it stands');
+  const endsAt = await leftOf(page, '.sb [data-slide="suspended"][data-came]');
+  assert.ok(Math.abs(endsAt - there.stands) <= 0.5, `the box does not end where it stands: it ends at ${endsAt}px and stood at ${there.stands}px when it set out`);
   if (!phone) {
     // Resumed, it comes back among the windows from where its box stood, whatever its window is called now.
     await page.locator('.sb [data-slide="suspended"][data-came]').click();
