@@ -4,7 +4,7 @@
  * overlay guard's rule. Each guard sits beside its control.
  */
 import { describe, expect, it } from 'vitest';
-import type { AppInstall, AppManifest } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppManifest, Capability } from 'citadel-workspace-client-ts';
 import { canNever, consentRows, grantOf, grantProblem, keyTrust, keyTrustCopy, type ConsentRow } from '../consent-model';
 import { gateOpen, gateReducer, HIDDEN_GATE, msUntilElapsed, type GateState } from '../consent-gate';
 import { flowReducer, type FlowState } from '../install-flow';
@@ -63,6 +63,19 @@ describe('consent rows', () => {
     expect(grantOf(consentRows(web, new Set(on.turnedOff), all, 'root'))).toEqual(['canvas', 'net.host.public']);
     const others: Authority = only('AppInstall', 'AppInstallAllowHostNetwork', 'AppInstallAllowPrivateNetwork');
     expect(consentRows(web, new Set(on.turnedOff), others, 'root')[1]).toMatchObject({ on: false, blocked: 'You need “Let an app open any public web site” to allow this.' });
+  });
+
+  it('the public web beside what reads the workspace says what it could send; controls: either alone, and a reader turned off', () => {
+    const said = (caps: Parameters<typeof cap>[], off: readonly Capability[]): (string | null)[] =>
+      consentRows(manifest(caps), new Set(off), all, 'root').map((r: ConsentRow) => r.couldSend);
+    const web: Parameters<typeof cap> = ['net.host.public', true];
+    const both: string = 'It can also read pages and what they contain and who is a member, and could send that to any site.';
+    // Said before its switch is turned on, and after; and wherever the rows stand in the list.
+    expect(said([['canvas'], ['nodes.read'], web, ['members.list', true]], ['net.host.public'])).toEqual([null, null, both, null]);
+    expect(said([['canvas'], ['nodes.read'], web, ['members.list', true]], [])).toEqual([null, null, both, null]);
+    expect(said([['canvas'], ['nodes.read'], web, ['members.list', true]], ['members.list'])[2]).toBe('It can also read pages and what they contain, and could send that to any site.');
+    expect(said([['canvas'], ['storage.user'], web], [])).toEqual([null, null, null]);
+    expect(said([['canvas'], ['nodes.read'], ['net.host', true, ['api.acme.com']]], [])).toEqual([null, null, null]);
   });
 
   it('documents is first-party only, whatever the installer holds', () => {

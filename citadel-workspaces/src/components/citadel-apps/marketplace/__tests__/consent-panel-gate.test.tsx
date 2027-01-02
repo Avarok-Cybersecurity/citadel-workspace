@@ -36,6 +36,16 @@ describe('what the consent panel says', () => {
     render(<ConsentPanel app={app} scopeSentence="Just you" whoSees="Only you will be able to open it." rows={rows} onToggle={() => {}} surfaces={null} trust={{ kind: 'first-time' }} problem={null} onAsk={null} onInstall={() => {}} onBack={() => {}} clock={clock} />);
     expect(screen.getAllByTestId('apps-consent-detail').map((e: HTMLElement) => e.textContent)).toEqual([CAPABILITY_COPY['net.host.public'].detail]);
     expect(screen.getByRole('switch', { name: 'Allow: Open any public web site you ask it to' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByTestId('apps-consent-could-send'), 'it reads nothing of the workspace').toBeNull();
+  });
+
+  it('beside something it reads, the same row says it could send it to any site', () => {
+    const app: ListedApp = listedApps([listingOf({ capabilities: [cap('files.read'), cap('net.host.public', true)] })])[0];
+    const rows: ConsentRow[] = consentRows(app.manifest, new Set(OFF_UNTIL_ALLOWED), { holds: (): Tri => 'yes' }, 'root');
+    render(<ConsentPanel app={app} scopeSentence="Just you" whoSees="Only you will be able to open it." rows={rows} onToggle={() => {}} surfaces={null} trust={{ kind: 'first-time' }} problem={null} onAsk={null} onInstall={() => {}} onBack={() => {}} clock={clock} />);
+    const said: HTMLElement = screen.getByTestId('apps-consent-could-send');
+    expect(said.textContent).toBe('It can also read files stored in this workspace, and could send that to any site.');
+    expect(said.closest('[data-testid="apps-consent-row"]')?.getAttribute('data-cap')).toBe('net.host.public');
   });
 });
 

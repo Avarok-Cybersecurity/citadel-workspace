@@ -153,3 +153,51 @@ async fn an_update_that_asks_for_the_public_web_does_not_get_it_by_itself() {
     assert_eq!(optional.version, "1.1.0");
     assert_eq!(optional.granted, canvas.into());
 }
+
+/// The public web first, and a capability that reads the workspace with an update: together they
+/// could send what is read to any site, so the second is a person's to allow like the first.
+#[tokio::test]
+async fn an_update_that_reads_the_workspace_waits_when_the_public_web_was_there_first() {
+    let (key, module) = (publisher(1), wasm(1, 4096));
+    let web = json!({ "cap": "net.host.public", "why": "Opens sites", "optional": true });
+    let held = [Capability::Canvas, Capability::NetHostPublic];
+    let asking = |version, read: Option<bool>| {
+        let mut app = Spec::new(version);
+        let mut caps = vec![
+            json!({ "cap": "canvas", "why": "Draws", "optional": false }),
+            web.clone(),
+        ];
+        caps.extend(
+            read.map(|o| json!({ "cap": "nodes.read", "why": "Reads pages", "optional": o })),
+        );
+        app.capabilities = json!(caps);
+        app
+    };
+    // (how the update asks to read, whether it waits)
+    for (read, waits) in [(Some(false), true), (Some(true), false), (None, false)] {
+        let kernel = workspace_serving(module.clone()).await;
+        let older = asking("1.0.0", None);
+        let listing = signed(&older, &key, &module);
+        let request = install_request(&older, &key, listing, InstallScope::Workspace, &held, false);
+        let AppsResponse::Installed { install } = ask_on(&kernel, "boss", None, request).await
+        else {
+            panic!("not installed")
+        };
+        assert_eq!(install.granted, held.into());
+        let listing = signed(&asking("1.1.0", read), &key, &module);
+        let request = AppsRequest::Update {
+            install_id: install.id,
+            listing,
+        };
+        let AppsResponse::Updated { install } = ask_on(&kernel, "boss", None, request).await else {
+            panic!("not answered")
+        };
+        let waiting = matches!(install.state, InstallState::NeedsConsent { .. });
+        assert_eq!(waiting, waits, "{read:?}");
+        assert_eq!(
+            install.granted,
+            held.into(),
+            "{read:?}: nothing it reads by itself"
+        );
+    }
+}
