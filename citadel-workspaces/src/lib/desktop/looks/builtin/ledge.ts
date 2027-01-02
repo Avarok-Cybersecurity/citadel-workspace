@@ -4,7 +4,7 @@ import type { LookSpec } from '../look-spec';
 export const LEDGE_SPEC: LookSpec = {
   id: 'ledge',
   name: 'Ledge',
-  about: 'Calm frames, and a taskbar grouped by task.',
+  about: 'Calm frames and plain colours.',
   tokens: { radius: 12, border: 1, controlRadius: 9, plateRadius: 29, titleHeight: 46, lift: 2, tint: 0, ground: 14, glass: 100, blur: 0, durationMs: 140 },
   frame: { grip: false, roundWhenSnapped: false },
   titleBar: { fill: 'tinted', focus: 'name' },
@@ -25,5 +25,6 @@ export const LEDGE_SPEC: LookSpec = {
   controls: ['minimise', 'maximise', 'close'],
   motion: 'settle',
   backdrop: { art: 'bands', icons: true },
-  shell: 'ledge',
+  topBar: 'plate',
+  start: 'mark',
 };

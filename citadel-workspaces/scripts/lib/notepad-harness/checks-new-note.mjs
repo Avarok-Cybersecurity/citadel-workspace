@@ -76,7 +76,7 @@ export async function newOpensAnotherNote({ page, origin, v, query, check }) {
   check(await until(texts, (t) => t === '|Ring the roller people') === '|Ring the roller people', `New is another note, empty, beside the first (${await texts()})`);
   await still(page);
   if (v.phone) return;
-  const names = await page.locator('.desk-task .truncate').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
+  const names = await page.locator('.sb-win-name').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
   check(names.some(([name]) => name === 'Ring the roller people') && names.every(([, cut]) => cut <= 0), `the bar has room for the name of each, and writes it whole (${JSON.stringify(names)})`);
 }
 

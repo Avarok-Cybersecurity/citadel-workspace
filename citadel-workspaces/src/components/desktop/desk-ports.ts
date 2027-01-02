@@ -9,6 +9,7 @@ import { createContext, useContext, type ComponentType, type ReactNode } from 'r
 import type { AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
 import type { FileOpener } from '@/lib/citadel-apps/openers/openers';
 import type { SavedFile } from '@/lib/desktop/app-window/app-window';
+import type { CallReading, VpnState } from '@/lib/desktop/bars/bar-status';
 import type { SuspendedApps } from '@/lib/desktop/suspended/suspended-apps';
 import type { FolderItem, StorageHere } from '@/lib/desktop/desk-files';
 import type { MapNode } from '@/lib/desktop/desk-map';
@@ -89,6 +90,11 @@ export interface NewFilesPort {
   readonly make: (account: bigint, folder: string, name: string, bytes: Uint8Array) => Promise<SavedFile>;
 }
 
+/** The call this person is in, as the start bar shows it, and the way back to where it is held. */
+export interface CallPort { readonly reading: CallReading; readonly back: () => void }
+/** What this device's VPN is doing, and the way to its settings where there is one. */
+export interface VpnPort { readonly state: VpnState; readonly open: (() => void) | null }
+
 export interface DeskPorts {
   readonly store: DeskStore;
   readonly recentFiles: RecentFilesStore;
@@ -117,6 +123,10 @@ export interface DeskPorts {
   readonly aboutPane: () => ReactNode;
   /** The file browser in a window. */
   readonly filesPane: (props: FilesPaneProps) => ReactNode;
+  /** A hook, like `useMap`: null while this person is in no call. */
+  readonly useCall: () => CallPort | null;
+  /** A hook, like `useMap`: null where the host is told nothing of a VPN, and the bar then says nothing of one. */
+  readonly useVpn: () => VpnPort | null;
 }
 
 export interface FilesPaneProps {

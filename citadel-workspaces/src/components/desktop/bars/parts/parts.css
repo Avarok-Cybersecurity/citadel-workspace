@@ -1,0 +1,187 @@
+/*
+ * What a start bar holds, drawn once (./*.tsx). A bar places and reshapes these; it does not
+ * draw them again. Every colour is one of the look's `--sb-*` tokens (each look's sheet sets
+ * them): the surface and the glass a bar may stand on, its ink and its quiet ink, the well, the
+ * hover, the plate under the window in front, the light, the one green, amber and red. Sizes a
+ * bar computes with arrive as custom properties from its description (bar-spec.ts `fitVars`).
+ */
+.sb { --sb-h: 36px; display: flex; align-items: center; color: var(--sb-ink); font-size: 13px; line-height: 16px; -webkit-font-smoothing: antialiased; }
+.sb-zone { display: flex; align-items: center; flex: none; min-width: 0; }
+.sb button { color: inherit; }
+.sb :focus-visible { outline: 2px solid var(--sb-ring); outline-offset: 2px; }
+.sb-num { font-variant-numeric: tabular-nums; }
+.sb i, .sb s { font-style: normal; text-decoration: none; }
+
+/* one shape of control */
+.sb-ctl { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-width: 34px; height: var(--sb-h); border-radius: var(--desk-ctl-radius); font-weight: 600; }
+.sb-ctl:hover:not(:disabled) { background: var(--sb-hover); }
+.sb-ctl:disabled { opacity: 0.55; }
+.sb-ctl[aria-pressed='true'] { background: var(--sb-on); }
+
+/* start: the workspace's mark on its plate; a look may write the word beside it */
+/* The button is as high as its bar, so the corner of the screen is all of it; what is drawn is the plate inside. */
+.sb-start { isolation: isolate; align-self: stretch; min-width: var(--sb-start); height: auto; min-height: 44px; padding: 0 6px; font-size: 14px; font-weight: 750; }
+.sb-start::before { content: ''; position: absolute; z-index: -1; inset: calc(50% - 19px) 0; border-radius: inherit; background: var(--sb-start-bg); }
+.sb .sb-start:is(:hover, [data-state='open'], [aria-pressed='true']):not(:disabled) { background: none; }
+.sb-start:is(:hover, [data-state='open'], [aria-pressed='true']):not(:disabled)::before { background: var(--sb-on); }
+.sb .desk-brand { width: 30px; height: 30px; border-radius: var(--desk-plate-radius); background: var(--sb-mark); color: var(--sb-mark-ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28); }
+/* The Citadel mark takes its two colours from these (brand artwork); on a look's plate both are the plate's ink. */
+.sb .desk-brand[data-brand='citadel'] { --citadel-ink: var(--sb-mark-ink); --citadel-arrow: var(--sb-mark-ink); }
+.sb-start-word { display: var(--sb-start-word); padding-right: 6px; }
+.sb-tidy { width: var(--sb-tidy); }
+
+/* search: a well, not an outline; folded to its glyph where there is no room, and opening over the bar when used */
+.sb-find { position: relative; flex: none; width: var(--sb-find); height: 34px; }
+.sb-find[data-as='icon'] { width: var(--sb-find-icon); }
+.sb .desk-search { position: absolute; z-index: 5; inset: 0 auto 0 0; width: 100%; }
+.sb .desk-search-box { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 9px; border-radius: var(--desk-ctl-radius); background: var(--sb-well); color: var(--sb-quiet); cursor: text; }
+.sb .desk-search-box:hover { background: var(--sb-hover); color: var(--sb-ink); }
+.sb .desk-search-field { flex: 1 1 0; min-width: 0; height: 100%; border: 0; background: none; font: inherit; color: var(--sb-ink); font-size: 13px; outline: none; }
+.sb .desk-search-field::placeholder { color: var(--sb-quiet); opacity: 1; }
+.sb .desk-search-field::-webkit-search-cancel-button { display: none; }
+.sb .desk-search-box:focus-within { outline: 2px solid var(--sb-ring); outline-offset: 2px; }
+.sb-find-key { position: absolute; right: 8px; top: 8px; padding: 1px 6px; border-radius: 5px; color: var(--sb-quiet); font: inherit; font-size: 11px; font-weight: 600; line-height: 16px; box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 45%, transparent); pointer-events: none; }
+.sb-find:focus-within .sb-find-key, .sb-find[data-as='icon'] .sb-find-key { display: none; }
+.sb-find[data-as='icon'] .desk-search-box { justify-content: center; padding: 0; background: none; color: var(--sb-ink); cursor: pointer; }
+.sb-find[data-as='icon'] .desk-search-box:hover { background: var(--sb-hover); }
+.sb-find[data-as='icon'] .desk-search-field { position: absolute; width: 1px; opacity: 0; }
+.sb-find[data-as='icon'] .desk-search:focus-within { z-index: 70; width: var(--sb-find); }
+.sb-find[data-as='icon'] .desk-search:focus-within .desk-search-box { justify-content: flex-start; padding: 0 9px; background: var(--sb-flat); box-shadow: 0 10px 24px -10px var(--sb-shade); }
+.sb-find[data-as='icon'] .desk-search:focus-within .desk-search-field { position: static; width: auto; opacity: 1; }
+.sb .desk-search-found { position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 80; display: flex; flex-direction: column; gap: 2px; width: max(100%, 260px); max-height: 320px; padding: 6px; overflow-y: auto; border-radius: var(--desk-radius); background: hsl(var(--card)); color: hsl(var(--card-foreground)); box-shadow: 0 0 0 1px hsl(var(--border)), 0 18px 40px -14px var(--sb-shade); }
+.sb .desk-search-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-radius: var(--desk-ctl-radius); color: hsl(var(--card-foreground)); font-size: 14px; font-weight: 600; text-align: left; }
+.sb .desk-search-item[data-first], .sb .desk-search-item:hover { background: color-mix(in oklab, hsl(var(--primary)) 16%, transparent); }
+.sb .desk-search-item:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.sb .desk-search-none { padding: 10px; color: hsl(var(--card-foreground)); font-size: 13px; }
+
+/* a window: its plate, its name, and a light on the bar's edge, one segment for each window it stands for */
+.sb-wins { display: flex; align-items: center; min-width: 0; gap: calc(var(--sb-between) + 8px); }
+.sb-run { display: flex; align-items: center; gap: var(--sb-between); min-width: 0; }
+.sb-run-name { flex: none; overflow: hidden; color: var(--sb-quiet); font-size: 12px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.sb-win { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; width: var(--sb-plate); height: var(--sb-h); border-radius: var(--desk-ctl-radius); font-weight: 600; white-space: nowrap; }
+.sb-win[data-named='true'] { justify-content: flex-start; width: var(--sb-named); padding: 0 10px 0 6px; }
+.sb-win[data-many='true'] { width: calc(var(--sb-plate) + var(--sb-count)); }
+.sb-win[data-many='true'][data-named='true'] { width: calc(var(--sb-named) + var(--sb-count)); }
+.sb-win:hover:not(:disabled) { background: var(--sb-hover); }
+.sb-win[data-standing='front'], .sb-win[data-state='open'] { background: var(--sb-on); }
+.sb-win-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sb-win[data-standing='minimised'] > :is(.desk-glyph, .desk-mark, img, .desk-file) { opacity: var(--sb-away); filter: saturate(0.6); }
+.sb-win[data-standing='minimised'] .sb-win-name { color: var(--sb-quiet); font-weight: 500; }
+.sb-count { flex: none; min-width: 17px; height: 17px; margin-left: auto; padding: 0 5px; border-radius: 9px; background: var(--sb-well); font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
+.sb-count[data-more='true'] { margin: 0; background: none; font-size: 12px; }
+/* With no name beside it the count stands against its plate: the pair reads as one thing, apart from the next. */
+.sb-win[data-many='true']:not([data-named='true']) { gap: 3px; }
+.sb-win:not([data-named='true']) > .sb-count { margin-left: 0; }
+.sb-dot { position: absolute; left: 24px; top: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--sb-go); box-shadow: 0 0 0 2px var(--sb-flat); }
+/* A list that is open names its windows itself. */
+.sb .sb-win[aria-expanded='true'] > .sb-tip { opacity: 0; }
+/* What changed place (use-slides.ts) starts from where it stood and comes to where it stands: transform and opacity only. */
+@media (prefers-reduced-motion: no-preference) {
+  .sb [data-came='slide'] { animation: sb-came 380ms var(--sb-ease) backwards; }
+  .sb [data-came='appear'] { animation: sb-appear 200ms linear backwards; }
+}
+@media (prefers-reduced-motion: reduce) { .sb [data-came] { animation: sb-appear 200ms linear backwards; } }
+.lite-motion .sb [data-came] { animation: none; }
+/* What travels passes in front of what it passes. */
+.sb [data-came] { z-index: 2; }
+@keyframes sb-came { from { transform: translateX(var(--sb-from)); opacity: 0.45; } }
+@keyframes sb-appear { from { opacity: 0; } }
+/* Behind "+n" there is no plate for the dot to sit on: it stands at the box's corner. */
+.sb-count[data-more='true'] ~ .sb-dot { left: auto; right: 5px; }
+.sb-light { position: absolute; left: 0; right: 0; bottom: var(--sb-light-at); display: flex; justify-content: center; gap: 2px; height: 3px; pointer-events: none; }
+.sb-light s { width: 10px; height: 3px; border-radius: 2px; background: var(--sb-quiet); }
+.sb-light s[data-standing='front'] { width: 24px; background: var(--sb-light); box-shadow: 0 0 10px color-mix(in oklab, var(--sb-light) 70%, transparent); }
+.sb-light s[data-standing='asking'] { width: 24px; background: var(--sb-go); }
+.sb-light s[data-standing='minimised'] { width: 4px; }
+.sb-win[data-many='true'] .sb-light s:is([data-standing='front'], [data-standing='asking']) { width: 14px; }
+
+/* a name said above its control: on pointing, on keyboard focus, and for a moment after a touch */
+.sb-tip { position: absolute; left: 50%; bottom: calc(100% + 12px); z-index: 60; max-width: 260px; overflow: hidden; padding: 5px 9px; border-radius: 8px; background: hsl(240 10% 6%); color: #fff; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16), 0 8px 20px -8px rgb(0 0 0 / 0.6); opacity: 0; transform: translate(-50%, 4px); pointer-events: none; }
+:is(.sb-win, .sb-desk):is(:hover, :focus-visible, [data-said='true']) > .sb-tip { opacity: 1; transform: translate(-50%, 0); }
+
+/* desktops: small screens with their number, the one you are on filled; with the organisation and "new" in one well */
+.sb-desks { display: flex; align-items: center; flex: none; height: var(--sb-h); border-radius: var(--desk-ctl-radius); background: var(--sb-well); }
+.sb-desk-row { display: flex; align-items: center; }
+.sb-desk { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: var(--sb-desk); height: var(--sb-h); }
+.sb-desk[aria-current='true'] { width: var(--sb-desk-on); }
+.sb-desks > .sb-ctl { width: var(--sb-tool); min-width: 0; }
+.sb-desk > i { display: flex; align-items: center; justify-content: center; width: 22px; height: 16px; border-radius: 4.5px; box-shadow: inset 0 0 0 1.5px var(--sb-quiet); color: var(--sb-ink); font-size: 10.5px; font-weight: 750; line-height: 1; }
+.sb-desk:hover > i { box-shadow: inset 0 0 0 1.5px var(--sb-ink); color: var(--sb-ink); }
+.sb-desk[aria-current='true'] > i { width: 30px; background: var(--sb-desk-on-bg); box-shadow: none; color: var(--sb-desk-on-ink); }
+
+/* a running call: the one place the bar is green. The VPN: a shield that says its state in a shape and a word */
+.sb-call { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; width: calc(var(--sb-call) - 6px); height: 28px; border-radius: 14px; background: var(--sb-go-bg); color: var(--sb-go-ink); font-size: 12px; font-weight: 700; }
+.sb .sb-call { color: var(--sb-go-ink); }
+.sb-wave { display: flex; align-items: center; gap: 2px; height: 12px; }
+.sb-wave s { width: 2px; height: 12px; border-radius: 1px; background: currentColor; transform: scaleY(0.7); }
+.sb-vpn { width: var(--sb-vpn); padding: 0; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.sb-vpn-on { position: absolute; left: calc(50% + 4px); bottom: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--sb-go); }
+.sb-vpn[data-vpn='reconnecting'] svg { color: var(--sb-amber); }
+.sb-vpn[data-vpn='blocked'] { background: color-mix(in oklab, var(--sb-stop) 20%, transparent); }
+.sb-vpn[data-vpn='blocked'] svg { color: var(--sb-stop); }
+
+/* the clock says the day too */
+.sb-clock { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; flex: none; height: 38px; padding: 0 8px; line-height: 15px; white-space: nowrap; }
+.sb-clock b { font-size: 13px; font-weight: 650; }
+.sb-clock span { color: var(--sb-quiet); font-size: 11px; }
+
+/* suspended (looks/shell/suspended): stopped and kept. Grey, a quarter of a window's box, against the clock, with the mark of a pause */
+.sb .desk-zz { --zz-ring: transparent; --zz-wash: var(--sb-well); --zz-wash-on: var(--sb-hover); gap: 3px; }
+.desk .sb .desk-zz-box { width: calc(var(--sb-box) - 3px); height: var(--sb-h); color: var(--sb-ink); box-shadow: none; }
+.sb .desk-zz-box > * { width: 20px !important; height: 20px !important; opacity: var(--sb-asleep); }
+.sb .desk-zz-box[aria-haspopup]::before { content: ''; position: absolute; right: 6px; bottom: 6px; width: 2px; height: 6px; border-radius: 1px; background: currentColor; box-shadow: -3.5px 0 0 currentColor; }
+.sb .desk-zz-box[data-testid='desk-suspended-more']::before { content: none; }
+.sb .desk-zz-box[data-hot='true']::after { box-shadow: none; }
+.desk .sb .desk-zz-box:focus-visible { outline-color: var(--sb-ring); }
+.sb-list { min-width: 240px; max-width: 340px; max-height: min(60vh, 480px); overflow-y: auto; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sb-ctl, .sb-win, .sb .desk-search-box { transition: background var(--desk-dur) var(--sb-ease); }
+  .sb-light s { transition: width 300ms var(--sb-ease), background 300ms; }
+  .sb-light s[data-standing='asking'] { animation: sb-ask 1.5s ease-in-out infinite; }
+  .sb-tip { transition: opacity 140ms var(--sb-ease), transform 140ms var(--sb-ease); }
+  .sb-desk > i { transition: width 300ms var(--sb-ease), background var(--desk-dur); }
+  .sb-wave s { animation: sb-wave 700ms ease-in-out infinite alternate; }
+  .sb-wave s:nth-child(2) { animation-delay: -300ms; }
+  .sb-wave s:nth-child(3) { animation-delay: -520ms; }
+  .sb-vpn[data-vpn='reconnecting'] svg { animation: sb-ask 1.1s ease-in-out infinite; }
+}
+:root:is(.reduce-motion, .lite-motion) .sb * { animation: none !important; transition: none !important; }
+@keyframes sb-ask { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes sb-wave { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
+@media (forced-colors: active) {
+  .sb-win[data-standing='front'], .sb-ctl[aria-pressed='true'], .sb-desk[aria-current='true'] > i { outline: 2px solid Highlight; outline-offset: -2px; }
+  .sb-light s { background: CanvasText; forced-color-adjust: none; }
+  .sb-light s[data-standing='front'] { background: Highlight; }
+}
+
+/* Fingers from md up (a tablet, a touch laptop): every control is a finger wide by the bar's measures (bar-spec.ts forFingers), and takes a press over a finger's height though it is drawn no higher. */
+@media (pointer: coarse) {
+  .sb:not([data-phone='true']) :is(.sb-ctl, .sb-win, .sb-desk, .sb-call, .desk-search-box) { position: relative; }
+  .sb:not([data-phone='true']) :is(.sb-ctl, .sb-win, .sb-desk, .sb-call, .desk-search-box)::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
+  /* A suspended app's box has marks of its own before and after it, so it is itself a finger high. */
+  .desk .sb:not([data-phone='true']) .desk-zz-box { height: 44px; }
+}
+
+/* ---- a phone: one row, everything at least 44 px (PhoneFoot.tsx; the measures are phone-fit.ts's) ---- */
+.sb[data-phone='true'] { --sb-h: 44px; flex: none; gap: var(--sb-between); padding: 0 6px; font-size: 14px; }
+.sb[data-phone='true'] .sb-ctl { min-width: 44px; height: 44px; }
+.sb[data-phone='true'] .sb-start { align-self: center; width: var(--sb-start); min-width: 0; padding: 0; }
+.sb[data-phone='true'] .sb-find, .sb[data-phone='true'] .desk-search-box { height: 44px; }
+.sb[data-phone='true'] .sb-find[data-as='icon'] .desk-search:focus-within { width: min(var(--sb-find), calc(100vw - 64px)); }
+.sb[data-phone='true'] .sb-stack { gap: 0; padding: 0 6px; background: var(--sb-well); }
+.sb[data-phone='true'] .sb-stack[aria-expanded='true'] { background: var(--sb-on); }
+.sb-plates { display: flex; align-items: center; }
+.sb-plates > * + * { margin-left: calc(var(--sb-plate-step) - var(--sb-plate)); }
+.sb-plates > :nth-child(1) { z-index: 3; } .sb-plates > :nth-child(2) { z-index: 2; } .sb-plates > :nth-child(3) { z-index: 1; }
+.sb-plates > * { position: relative; box-shadow: 0 0 0 1.5px var(--sb-flat); }
+.sb[data-phone='true'] .sb-count { width: var(--sb-count); min-width: 0; margin: 0; padding: 0; background: none; font-size: 13px; }
+.sb[data-phone='true'] .sb-dot { left: auto; right: 4px; top: 4px; }
+.sb[data-phone='true'] .sb-org { gap: 6px; padding: 0 7px; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.sb[data-phone='true'] .sb-org > i { display: flex; align-items: center; justify-content: center; width: 30px; height: 20px; border-radius: 6px; background: var(--sb-desk-on-bg); color: var(--sb-desk-on-ink); font-size: 12px; font-weight: 750; }
+.sb[data-phone='true'] .sb-org > span { color: var(--sb-quiet); }
+.sb-spring { flex: 1 1 0; min-width: 0; }
+.sb[data-phone='true'] .sb-call { width: var(--sb-call); height: 44px; border-radius: 22px; }
+.sb[data-phone='true'] .sb-call .sb-num { display: none; }
+.desk .sb[data-phone='true'] .desk-zz-box { width: var(--sb-box); height: 44px; }
+.sb[data-phone='true'] .desk-zz-box > * { width: 24px !important; height: 24px !important; }

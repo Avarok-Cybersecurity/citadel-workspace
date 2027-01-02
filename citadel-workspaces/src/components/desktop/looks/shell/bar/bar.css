@@ -20,20 +20,17 @@
 .desk-bar-title:focus-visible > span { box-shadow: 0 0 0 2px hsl(var(--ring)); }
 .desk .desk-bar-title .desk-glyph, .desk .desk-bar-title .desk-mark { box-shadow: none; font-size: 9px; }
 .desk-bar-plate { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: var(--desk-plate-radius); background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
-.desk-bar-clock { padding: 0 8px 0 10px; font-variant-numeric: tabular-nums; font-weight: 550; white-space: nowrap; }
+
 .desk-bar-controls { display: inline-flex; align-items: center; height: 100%; margin-left: 4px; }
 .desk .desk-bar .desk-ctl { width: 30px; height: 100%; color: inherit; }
 .desk .desk-bar .desk-ctl > span { width: 30px; height: 26px; border-radius: var(--bar-title-r); }
 .desk .desk-bar .desk-ctl:not([data-kind='close']):hover > span { background: var(--bar-hover); }
-@media (pointer: coarse) { .desk .desk-bar .desk-ctl, .desk-bar-title { min-width: 44px; } .desk-bar .desk-search-box { height: 44px; } }
+@media (pointer: coarse) { .desk .desk-bar .desk-ctl, .desk-bar-title { min-width: 44px; } }
 .desk .desk-bar .desk-people { height: 26px; margin: 0 2px 0 4px; }
 .desk .desk-bar .desk-people > .desk-face { width: 22px; height: 22px; }
 .desk .desk-bar .desk-people > * + * { margin-left: -3px; }
 .desk .desk-bar .desk-people-n { min-width: 22px; height: 22px; padding: 0 4px; font-size: 10px; }
-.desk-bar .desk-search-box { height: 28px; }
-.desk-bar .desk-search { flex: none; width: 190px; margin-left: 6px; }
-.desk-bar .desk-search-field { font-size: 13px; font-weight: 450; }
-.desk-bar .desk-search-found { left: auto; right: 0; }
+
 /* What folds down from the bar for a window that fills the desktop hangs from the stage's own top. */
 .desk-stage > .desk-people-panel { --who-bar-h: 1px; }
 

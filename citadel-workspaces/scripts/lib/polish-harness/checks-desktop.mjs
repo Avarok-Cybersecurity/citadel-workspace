@@ -158,8 +158,8 @@ async function aHeldWindowMovesOnItsOwnLayer({ page, url, viewport }) {
 }
 aHeldWindowMovesOnItsOwnLayer.colourBlind = true;
 
-/** What each look's menu button says and is called. */
-const START = { classic: { text: 'Start', name: 'Start' }, ledge: { text: '', name: 'Apps and places' }, altitude: { text: 'Open', name: 'Open' } };
+/** What the start bar's first button says in each look (the look says whether the word is written) and is called. */
+const START = { classic: { text: 'Start', name: 'Start' }, ledge: { text: '', name: 'Start' }, altitude: { text: '', name: 'Start' } };
 
 async function startCarriesTheWorkspaceMark({ page, url, viewport, look }) {
   await page.goto(url('desk-two-windows'));

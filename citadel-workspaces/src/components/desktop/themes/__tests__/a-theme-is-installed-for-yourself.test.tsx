@@ -14,7 +14,7 @@ import DeskThemes from '../DeskThemes';
 function port(): StylePort {
   const records: Map<string, unknown> = new Map<string, unknown>();
   return deskStore({
-    records: { keyOf: (a: bigint): string => `k${a.toString()}`, keys: (): Promise<string[]> => Promise.resolve([...records.keys()]), get: (k: string): Promise<unknown> => Promise.resolve(records.get(k)), put: (k: string, v: unknown): Promise<void> => { records.set(k, v); return Promise.resolve(); } },
+    records: { keyOf: (a: bigint): string => `k${a.toString()}`, barKeyOf: (a: bigint): string => `k${a.toString()}#start-bar`, keys: (): Promise<string[]> => Promise.resolve([...records.keys()]), get: (k: string): Promise<unknown> => Promise.resolve(records.get(k)), put: (k: string, v: unknown): Promise<void> => { records.set(k, v); return Promise.resolve(); } },
     locks: { run: <T,>(_name: string, work: () => Promise<T>): Promise<T> => work() },
     now: (): number => 1, report: (error: unknown): void => { throw error; },
   }).styleOf(7n);
@@ -29,15 +29,15 @@ const GOOD: string = JSON.stringify({ format: 1, id: 'com.example.round', name: 
 
 describe('desktop themes in the App Store', () => {
   it('lists the built-in looks and the shelf, each with a picture of itself, and says which is on your desktop', async () => {
-    render(<DeskThemes port={port()} />);
+    render(<DeskThemes port={port()} bar="baseline" />);
     expect(screen.getAllByTestId('desk-theme').map((el: HTMLElement): string => within(el).getByRole('heading').textContent ?? '')).toEqual(['Classic', 'Ledge', 'Altitude', 'Paper', 'Blueprint', 'Compact']);
     expect(document.querySelectorAll('[data-testid^="look-preview-"]')).toHaveLength(6);
-    await waitFor((): void => expect(card('Classic').dataset.inUse).toBe('true'));
-    expect(within(card('Classic')).getByTestId('desk-theme-use')).toBeDisabled();
+    await waitFor((): void => expect(card('Ledge').dataset.inUse).toBe('true'));
+    expect(within(card('Ledge')).getByTestId('desk-theme-use')).toBeDisabled();
   });
   it('puts a theme on your desktop with one button, keeps it, and takes it off again', async () => {
     const kept: StylePort = port();
-    render(<DeskThemes port={kept} />);
+    render(<DeskThemes port={kept} bar="baseline" />);
     await userEvent.click(within(card('Paper')).getByTestId('desk-theme-use'));
     await waitFor((): void => expect(card('Paper').dataset.inUse).toBe('true'));
     expect(await kept.load()).toMatchObject({ style: { id: 'net.avarok.paper', plain: false }, themes: [{ id: 'net.avarok.paper', base: 'ledge' }] });
@@ -48,13 +48,13 @@ describe('desktop themes in the App Store', () => {
   });
   it('a built-in look is chosen, not installed', async () => {
     const kept: StylePort = port();
-    render(<DeskThemes port={kept} />);
+    render(<DeskThemes port={kept} bar="baseline" />);
     await userEvent.click(within(card('Altitude')).getByTestId('desk-theme-use'));
     await waitFor(async (): Promise<void> => expect(await kept.load()).toEqual({ style: { id: 'altitude', plain: false }, themes: [] }));
   });
   it('takes a theme file that passes the check', async () => {
     const kept: StylePort = port();
-    render(<DeskThemes port={kept} readText={(): Promise<string> => Promise.resolve(GOOD)} />);
+    render(<DeskThemes port={kept} bar="baseline" readText={(): Promise<string> => Promise.resolve(GOOD)} />);
     await userEvent.upload(screen.getByTestId('desk-theme-file'), file('round.json'));
     await waitFor((): void => expect(card('Round').dataset.inUse).toBe('true'));
     expect((await kept.load()).style).toEqual({ id: 'com.example.round', plain: false });
@@ -67,7 +67,7 @@ describe('desktop themes in the App Store', () => {
     ['something that is not a theme', '<html></html>', /not a theme file/],
   ])('refuses a file with %s, says why, and keeps nothing', async (_what: string, text: string, why: RegExp) => {
     const kept: StylePort = port();
-    render(<DeskThemes port={kept} readText={(): Promise<string> => Promise.resolve(text)} />);
+    render(<DeskThemes port={kept} bar="baseline" readText={(): Promise<string> => Promise.resolve(text)} />);
     await userEvent.upload(screen.getByTestId('desk-theme-file'), file('bad.json'));
     expect(await screen.findByTestId('desk-theme-refused')).toHaveTextContent(why);
     expect(await kept.load()).toEqual({ style: null, themes: [] });
@@ -75,7 +75,7 @@ describe('desktop themes in the App Store', () => {
   });
   it('refuses a file that cannot be read, says so, and keeps nothing', async () => {
     const kept: StylePort = port();
-    render(<DeskThemes port={kept} readText={(): Promise<string> => Promise.reject(new Error('NotReadableError'))} />);
+    render(<DeskThemes port={kept} bar="baseline" readText={(): Promise<string> => Promise.reject(new Error('NotReadableError'))} />);
     await userEvent.upload(screen.getByTestId('desk-theme-file'), file('gone.json'));
     expect(await screen.findByTestId('desk-theme-refused')).toHaveTextContent(/gone\.json.*could not be read/);
     expect(await kept.load()).toEqual({ style: null, themes: [] });

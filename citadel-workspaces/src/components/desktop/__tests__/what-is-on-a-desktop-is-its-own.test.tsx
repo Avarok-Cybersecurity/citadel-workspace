@@ -51,7 +51,9 @@ async function shown(): Promise<Seen> {
   };
   const ports: DeskPorts = {
     ...PAGE_DESK_PORTS,
-    store: deskStore({ records: { keyOf: (): string => 'k', keys: (): Promise<string[]> => Promise.resolve(['k']), get: (): Promise<unknown> => Promise.resolve(kept), put: (_k: string, v: unknown): Promise<void> => { kept = v; return none(); } }, locks: { run: <T,>(_n: string, work: () => Promise<T>): Promise<T> => work() }, now: (): number => 3, report: (e: unknown): void => { throw e; } }),
+    // No call and no VPN: the page's own readings need the app round them.
+    useCall: (): null => null, useVpn: (): null => null,
+    store: deskStore({ records: { keyOf: (): string => 'k', barKeyOf: (): string => 'k#start-bar', keys: (): Promise<string[]> => Promise.resolve(['k']), get: (): Promise<unknown> => Promise.resolve(kept), put: (_k: string, v: unknown): Promise<void> => { kept = v; return none(); } }, locks: { run: <T,>(_n: string, work: () => Promise<T>): Promise<T> => work() }, now: (): number => 3, report: (e: unknown): void => { throw e; } }),
     recentFiles: { ...PAGE_DESK_PORTS.recentFiles, list: (): Promise<[]> => Promise.resolve([]), subscribe: () => (): void => undefined },
     useMap: () => MAP, useFolder: (_a: bigint | null, path: string | null): DeskFolder => { seen.folders.add(path); return folderAt(path); },
     useOrg: () => ({ About: (): null => null, mayRun: (): boolean => true, version: '', openAbout: (): void => undefined }),
@@ -63,6 +65,8 @@ async function shown(): Promise<Seen> {
   const model: Partial<NodeTabsModel> = { list: { tabs: [], source: 'none' } as Partial<NodeTabsModel['list']> as NodeTabsModel['list'], canConfigure: false };
   render(<AppZoneContext.Provider value={env as AppZoneEnvironment}><ConfirmDialogProvider><Desktop nodeId="room" account={7n} here={HERE} reaching={INSTALLS} model={model as NodeTabsModel} ports={ports} /></ConfirmDialogProvider></AppZoneContext.Provider>);
   await screen.findByText('Files here', undefined, { timeout: 5000 });
+  // The start bar is a chunk of its own and arrives after the desk.
+  await screen.findByTestId('desk-taskbar');
   return seen;
 }
 const MAP: ReturnType<DeskPorts['useMap']> = { node: mapOf({ room: domainNode('room', WORKSPACE_ROOT_ID, 'Room', [], 'Room') }, 'Halden Works'), goTo: (): void => undefined };

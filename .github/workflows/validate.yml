@@ -2593,11 +2593,12 @@ jobs:
         run: npx vitest run --shard=${{ matrix.shard }}/3
         working-directory: citadel-workspaces
 
-  # The sweep shards each run a part of the UI sweep and of Phone fit. This reads what every one of them ran,
+  # The sweep shards each run a part of the UI sweep, of Phone fit and of the start bars. This reads what every one of them ran,
   # and fails when a check ran in none.
   ui-sweep-whole:
     needs: [tier, ui-browser-gates]
     if: contains(fromJSON(needs.tier.outputs.groups), 'browser')
+    # The name is what branch rules may know it by: it stays, though the start bars are joined here too.
     name: UI sweep and Phone fit - every check ran in one shard
     timeout-minutes: 5
     runs-on: ubuntu-24.04
@@ -2819,6 +2820,17 @@ jobs:
         run: npm run check:mobile-fit
         env:
           POLISH_ENGINES: chromium
+          UI_SWEEP_SHARD: ${{ matrix.shard }}/5
+          UI_SWEEP_RECORDS: ${{ runner.temp }}/ui-sweep
+        working-directory: citadel-workspaces
+      # The desktop's start bars, every bar in every look, in both engines: the sweep above is Chromium's alone,
+      # and a bar is drawn with what WebKit does differently. Split like the sweep; ui-sweep-whole fails a
+      # combination that ran in no shard.
+      - name: Start bars
+        if: ${{ startsWith(matrix.shard, 'sweep-') && !cancelled() && steps.ready.outcome == 'success' }}
+        run: npm run check:start-bars
+        env:
+          POLISH_ENGINES: chromium,webkit
           UI_SWEEP_SHARD: ${{ matrix.shard }}/5
           UI_SWEEP_RECORDS: ${{ runner.temp }}/ui-sweep
         working-directory: citadel-workspaces

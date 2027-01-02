@@ -79,11 +79,13 @@ async function theTaskbarIsNoHigherThanItsButton({ page, url, viewport }) {
     const bar = document.querySelector('[data-testid="desk-taskbar"]');
     return {
       bar: box(bar), start: box(bar.querySelector('[data-testid="desk-start"]')), buttons: [...bar.querySelectorAll('button')].map((el) => box(el)),
-      groups: [...bar.querySelectorAll('[data-testid="desk-group"]')].map((el) => ({ label: el.getAttribute('aria-label'), name: el.querySelector('.desk-group-name') === null ? null : box(el.querySelector('.desk-group-name')), first: box(el.querySelector('button')) })),
+      groups: [...bar.querySelectorAll('[data-testid="desk-group"]')].map((el) => ({ label: el.getAttribute('aria-label'), name: el.querySelector('.sb-run-name') === null ? null : box(el.querySelector('.sb-run-name')), first: box(el.querySelector('button')) })),
     };
   });
   assert.ok(m.start.y - m.bar.y <= BAR_ROOM && m.bar.bottom - m.start.bottom <= BAR_ROOM, `the taskbar is ${m.bar.h}px high round a ${m.start.h}px button: ${m.start.y - m.bar.y} above, ${m.bar.bottom - m.start.bottom} below`);
-  for (const b of m.buttons) assert.ok(b.h >= 44 && b.w >= 44, `a button of the taskbar is ${b.w}x${b.h}`);
+  // Under a mouse a control is drawn as the bar's design has it and is never under 24px; Start is the corner, as high as the bar. Under a finger each takes 44px (checks-start-bars.mjs).
+  assert.ok(m.start.h >= 44, `Start is ${m.start.h}px high`);
+  for (const b of m.buttons) assert.ok(b.h >= 24 && b.w >= 24, `a button of the start bar is ${b.w}x${b.h}`);
   for (const g of m.groups.filter((one) => one.label.startsWith('Task:'))) assert.ok(g.name !== null && g.name.w >= 20 && g.name.right <= g.first.x + 1 && g.name.y >= m.start.y - 1 && g.name.bottom <= m.start.bottom + 1, `"${g.label}" does not stand beside its buttons: ${JSON.stringify(g)}`);
 }
 theTaskbarIsNoHigherThanItsButton.colourBlind = true;

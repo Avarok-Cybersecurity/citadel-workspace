@@ -8,10 +8,10 @@
  */
 export const LOOK_IDS = ['classic', 'ledge', 'altitude'] as const;
 export type LookId = (typeof LOOK_IDS)[number];
-/** The look a person who has not chosen gets: the one the desktop shipped with. */
 /** A built-in look's name, known without loading it: its id, as a name (each look's `name` is the same word). */
 export const lookName = (id: LookId): string => id[0].toUpperCase() + id.slice(1);
-export const FIRST_LOOK: LookId = 'classic';
+/** The look a person who has not chosen gets. Whoever chose keeps what they chose. */
+export const FIRST_LOOK: LookId = 'ledge';
 
 /** Numbers only, each within TOKEN_LIMITS; they reach the stylesheet as `--desk-*`. */
 export interface LookTokens {
@@ -85,8 +85,10 @@ export interface LookSpec {
   readonly motion: 'rise' | 'settle' | 'zoom';
   /** The ground: what is drawn on it, and whether the apps stand on it as icons. */
   readonly backdrop: { readonly art: 'glow' | 'bands' | 'contours'; readonly icons: boolean };
-  /** What stands around the windows: Start and a taskbar; a taskbar grouped by task; or a dock under a map. */
-  readonly shell: 'start' | 'ledge' | 'altitude';
+  /** The bar over the windows: one plate from edge to edge, or two capsules with the ground between them. */
+  readonly topBar: 'plate' | 'capsules';
+  /** Start in the bar at the foot: the workspace's mark alone, or the mark with the word beside it. */
+  readonly start: 'mark' | 'word';
 }
 
 /** Why `spec` is not a look this client draws; empty when it is. Pure: the same rule for a built-in and a theme. */

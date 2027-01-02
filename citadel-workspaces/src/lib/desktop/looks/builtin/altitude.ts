@@ -4,7 +4,7 @@ import type { LookSpec } from '../look-spec';
 export const ALTITUDE_SPEC: LookSpec = {
   id: 'altitude',
   name: 'Altitude',
-  about: 'Soft windows, a dock, and a map of your spaces one zoom out.',
+  about: 'Soft, see-through windows over contour lines.',
   tokens: { radius: 22, border: 1, controlRadius: 22, plateRadius: 50, titleHeight: 48, lift: 1, tint: 0, ground: 10, glass: 80, blur: 14, durationMs: 320 },
   frame: { grip: false, roundWhenSnapped: false },
   titleBar: { fill: 'bare', focus: 'underline' },
@@ -25,5 +25,6 @@ export const ALTITUDE_SPEC: LookSpec = {
   controls: ['minimise', 'maximise', 'close'],
   motion: 'zoom',
   backdrop: { art: 'contours', icons: true },
-  shell: 'altitude',
+  topBar: 'capsules',
+  start: 'mark',
 };

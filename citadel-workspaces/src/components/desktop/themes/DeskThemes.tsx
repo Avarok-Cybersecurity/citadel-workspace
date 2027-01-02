@@ -16,17 +16,20 @@ import { shelfThemes, type ShelfTheme } from '@/lib/desktop/looks/shelf';
 import { MAX_THEME_BYTES, readThemeFile, themedSpec, type ThemePackage, type ThemeRead } from '@/lib/desktop/looks/theme-format';
 import { errorLog } from '@/lib/debug-config';
 import { LookPreview } from '../looks/LookPreview';
+import type { BarId } from '@/lib/desktop/bars/bar-spec';
 
 interface DeskThemesProps {
   /** Where this account's style and themes are kept; null while nobody is signed in. */
   port: StylePort | null;
+  /** The start bar the account has: a theme changes the look and leaves the bar, so each is pictured with it. */
+  bar: BarId;
   /** A picked file's text. A port, so a test hands a file over without a browser's reader. */
   readText?: (file: File) => Promise<string>;
 }
 interface Refusal { readonly file: string; readonly faults: readonly string[] }
 const textOf = (file: File): Promise<string> => file.text();
 
-export default function DeskThemes({ port, readText = textOf }: DeskThemesProps): JSX.Element {
+export default function DeskThemes({ port, bar, readText = textOf }: DeskThemesProps): JSX.Element {
   const [kept, setKept] = useState<KeptLooks>(NO_LOOKS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [said, setSaid] = useState<string>('');
@@ -68,7 +71,7 @@ export default function DeskThemes({ port, readText = textOf }: DeskThemesProps)
           const installed: boolean = !builtIn && kept.themes.some((t: ThemePackage): boolean => t.id === theme.id);
           return (
             <li key={theme.id} className="flex flex-col gap-[10px] rounded-[10px] border border-border bg-card p-[10px]" data-testid="desk-theme" data-theme={theme.id} data-in-use={on}>
-              <LookPreview spec={themedSpec(BUILT_IN_LOOKS[theme.base], theme)} />
+              <LookPreview spec={themedSpec(BUILT_IN_LOOKS[theme.base], theme)} bar={bar} />
               <div className="flex min-w-0 flex-col gap-[2px] px-[2px]">
                 <h3 className="text-sm font-semibold text-foreground">{theme.name}</h3>
                 <p className="text-[13px] text-muted-foreground">{theme.about}</p>

@@ -16,12 +16,13 @@ async function aSuspendedAppSaysWhatHappened({ page, url, viewport }) {
   for (const look of LOOKS) {
     await page.goto(`${url('desk-suspended')}&look=${look}`);
     const boxes = page.getByTestId('desk-suspended');
-    await boxes.first().waitFor();
+    // A phone's row has one box: with nine suspended it is the list of them (one app's own card on a phone is checks-start-bars.mjs).
+    await page.locator('.desk-zz-box').first().waitFor();
     await settled(page);
     const at = await page.evaluate(() => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom }; };
       const bar = document.querySelector('[data-testid="desk-taskbar"], [data-testid="desk-switcher"]');
-      const all = [...bar.querySelectorAll('button, time, input')].filter((el) => el.getBoundingClientRect().width > 0 && el.closest('.desk-switch-row') === null);
+      const all = [...bar.querySelectorAll('button, time, input')].filter((el) => el.getBoundingClientRect().width > 0);
       return { bar: box(bar), held: all.map((el) => ({ zz: el.matches('.desk-zz-box'), what: el.getAttribute('aria-label') ?? el.textContent, ...box(el) })) };
     });
     for (const z of at.held.filter((h) => h.zz)) {

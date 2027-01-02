@@ -1,6 +1,6 @@
 /**
  * The desktops from md up, in any look: each one's ground in its slot, the windows over them in one
- * layer, and the look's chrome round them. It measures the room the windows have and reports it; it
+ * layer, the bar over them and the person's start bar at their foot (it stands over the ground, which runs under it). It measures the room the windows have and reports it; it
  * draws the state it is given and turns F6 into "next window". Windows stay in the order they were first
  * drawn in the document, whatever desktop they are on, so bringing one forward, or taking it to another
  * desktop, restacks it without moving (and so reloading) what it shows; and they are this
@@ -11,7 +11,7 @@
 import { isOwnKey } from './own-key';
 import { pressedIn } from './window-keys';
 import { frontWindow } from '@/lib/desktop/window-reducer';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type MutableRefObject, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type MutableRefObject, type RefObject } from 'react';
 import type { DrawnWindow, WindowAt } from '@/lib/desktop/desks';
 import { shownRect } from '@/lib/desktop/window-geometry';
 import { snapOf } from '@/lib/desktop/edge-hold';
@@ -19,6 +19,11 @@ import type { Area, DeskWindow, Rect } from '@/lib/desktop/window-types';
 import type { DeskChromeProps, DeskLook, DeskShellProps } from '../desk-look';
 import { lookRoot, useLook } from '../look-context';
 import { slotIn, type OrgSwitch, type StripPlace } from '../../strip-shell';
+import { BUILT_IN_BARS } from '@/lib/desktop/bars/builtin';
+import type { BarSpec } from '@/lib/desktop/bars/bar-spec';
+import type { StartBar } from '../../bars/start-bar';
+import { useSlides } from '../../bars/parts/use-slides';
+import { useBarModel } from '../../bars/use-bar-model';
 import { DeskBar } from './bar/DeskBar';
 import { DeskFrame } from './DeskFrame';
 import { DeskNotice } from './DeskNotice';
@@ -29,18 +34,19 @@ import { useWindowHand, type WindowHand } from './use-window-hand';
 import './structure.css';
 import './strip.css';
 
-export function useMeasuredArea(layer: RefObject<HTMLDivElement>, onArea: (area: Area) => void): void {
+/** `keep`: what of the layer's foot a bar standing over it takes; the windows' room ends above it. */
+export function useMeasuredArea(layer: RefObject<HTMLDivElement>, onArea: (area: Area) => void, keep: number): void {
   const report: RefObject<(area: Area) => void> = useRef(onArea);
   (report as { current: (area: Area) => void }).current = onArea;
   useEffect((): (() => void) | undefined => {
     const el: HTMLDivElement | null = layer.current;
     if (el === null) return undefined;
-    const measure = (): void => report.current?.({ w: Math.floor(el.clientWidth), h: Math.floor(el.clientHeight) });
+    const measure = (): void => report.current?.({ w: Math.floor(el.clientWidth), h: Math.max(0, Math.floor(el.clientHeight) - keep) });
     measure();
     const observer: ResizeObserver = new ResizeObserver(measure);
     observer.observe(el);
     return (): void => observer.disconnect();
-  }, [layer]);
+  }, [layer, keep]);
 }
 export function useInert(el: RefObject<HTMLElement>, on: boolean): void {
   useEffect((): void => { if (el.current !== null) el.current.inert = on; }, [el, on]);
@@ -66,7 +72,6 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
   const inUse: ReturnType<typeof useLook> = useLook();
   const layer: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const root: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  useMeasuredArea(layer, onArea);
   const [open, setOpen] = useState<boolean>(false);
   /** The front window, set aside while a place is chosen for it by key. */
   const [parked, setParked] = useState<WindowAt | null>(null);
@@ -84,8 +89,14 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
   const order: MutableRefObject<Map<string, number>> = useRef<Map<string, number>>(new Map());
   strip.windows.forEach((w: DrawnWindow): void => { if (!order.current.has(w.key)) order.current.set(w.key, order.current.size); });
   const windows: DrawnWindow[] = [...strip.windows].sort((a: DrawnWindow, b: DrawnWindow): number => (order.current.get(a.key) ?? 0) - (order.current.get(b.key) ?? 0));
-  const { spec } = look;
   const chrome: DeskChromeProps = { ...shell, org };
+  // The bar that has arrived is the one drawn, so it is the one measured; until it has, the chosen one's room is kept.
+  const barSpec: BarSpec = shell.startBar.bar?.spec ?? BUILT_IN_BARS[shell.startBar.chosen];
+  const { model, hands } = useBarModel(chrome, barSpec, false);
+  useMeasuredArea(layer, onArea, model.keep);
+  useSlides(root, chrome);
+  const Bar: StartBar['Bar'] | null = shell.startBar.bar?.Bar ?? null;
+  const lookIn: ReturnType<typeof lookRoot> = lookRoot(inUse);
   const { stage } = hand;
   const hint: Rect | null = stage === null || area === null ? null : shownRect({ id: 0, app: { kind: 'launcher' }, rect: { x: 0, y: 0, w: 0, h: 0 }, mode: snapOf(stage.zone), minimised: false }, area);
 
@@ -107,7 +118,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
 
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- F6 from whichever window has the keyboard moves it to the next: the windows are the controls, this only hears the key on its way up
-    <div {...lookRoot(inUse)} ref={root} tabIndex={-1} className="desk relative flex h-full min-h-0 w-full flex-col overflow-hidden outline-none" data-testid="desk" onKeyDown={onKey}>
+    <div {...lookIn} ref={root} tabIndex={-1} className="desk relative flex h-full min-h-0 w-full flex-col overflow-hidden outline-none" data-testid="desk" style={{ ...lookIn.style, '--desk-keep': `${model.keep}px` } as CSSProperties} onKeyDown={onKey}>
       {/* Behind everything, bars included: a look's drawing runs from edge to edge, and the bars stand on it. */}
       {look.Backdrop !== null && <look.Backdrop />}
       <DeskBar {...chrome} atDesk={atDesk} over={stageBox} />
@@ -123,7 +134,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
             const held: boolean = hand.held?.desk === desk && hand.held.id === win.id;
             return (
               <DeskSlide key={key} kind="window" desk={desk} offset={at - slot} off={open} held={held} z={z + 1} hidden={win.minimised} enter={newcomer?.id === desk && !newcomer.before.has(key) ? newcomer.from : null}>
-                <DeskFrame win={win} rect={shownRect(win, area)} active={desk === strip.current && !open && state.focused === win.id} entry={entryOf(win, desk)} area={area} layer={layer} dispatch={strip.dispatchOn(desk)} hand={hand} desk={desk} tasks={spec.shell === 'ledge' && desk === strip.current ? state.tasks : null} people={peopleIn(win, desk)} own={windowIn(win, desk)} saveHome={saveHome(desk)}>
+                <DeskFrame win={win} rect={shownRect(win, area)} active={desk === strip.current && !open && state.focused === win.id} entry={entryOf(win, desk)} area={area} layer={layer} dispatch={strip.dispatchOn(desk)} hand={hand} desk={desk} tasks={desk === strip.current ? state.tasks : null} people={peopleIn(win, desk)} own={windowIn(win, desk)} saveHome={saveHome(desk)}>
                   {content(win, desk)}
                 </DeskFrame>
               </DeskSlide>
@@ -134,7 +145,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
           <DeskNotice notice={notice} />
         </div>
       </div>
-      {look.Below !== null && <look.Below {...chrome} />}
+      {Bar !== null && <Bar shell={chrome} model={model} spec={barSpec} hands={hands} />}
     </div>
   );
 }

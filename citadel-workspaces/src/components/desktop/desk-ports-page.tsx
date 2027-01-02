@@ -17,6 +17,7 @@ import { FilesWindow } from './FilesWindow';
 import { PAGE_NEW_FILES } from './page-files';
 import { WindowAppPane } from './WindowAppPane';
 import { useDeskFolder } from './use-desk-folder';
+import { useDeskCall } from './use-desk-call';
 import { useDeskMap } from './use-desk-map';
 
 export const PAGE_DESK_PORTS: DeskPorts = {
@@ -39,4 +40,7 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   download: (name: string, bytes: Uint8Array): void => downloadBlob(new Blob([bytes.slice().buffer]), name),
   aboutPane: (): ReactNode => <AboutWindow />,
   filesPane: (props: FilesPaneProps): ReactNode => <FilesWindow {...props} />,
+  useCall: useDeskCall,
+  // The page is told nothing of a VPN: the agent's is not reported to it. Until it is, the bar says nothing of one.
+  useVpn: (): null => null,
 };

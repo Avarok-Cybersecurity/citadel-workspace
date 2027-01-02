@@ -1,5 +1,5 @@
 /** The windows of a scenario's desktop as what is in them has them, and the apps suspended on it: the shipped rules over made-up entries. */
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AppWindows } from '@/lib/desktop/app-window/app-window';
 import { cardOf } from '@/lib/desktop/suspended/suspended';
 
@@ -16,15 +16,31 @@ export const suspendedOn = (appId) => [
 ];
 
 /**
- * @param {{ entries: readonly SuspendedEntry[], entryFor: (app: import('@/lib/desktop/window-types').WindowApp) => import('@/components/desktop/desk-entries').DeskEntry, dispatch: (action: import('@/lib/desktop/window-types').DeskAction) => void }} props
+ * `asks`: the windows, of `windows`, that ask a name for a new file (AppWindow.ask, as an app that saves does).
+ * @param {{ asks: readonly number[], windows: readonly import('@/lib/desktop/window-types').DeskWindow[], entries: readonly SuspendedEntry[], entryFor: (app: import('@/lib/desktop/window-types').WindowApp) => import('@/components/desktop/desk-entries').DeskEntry, dispatch: (action: import('@/lib/desktop/window-types').DeskAction) => void }} props
  */
-export function useStageWindows({ entries, entryFor, dispatch }) {
+export function useStageWindows({ entries, entryFor, dispatch, asks, windows: open }) {
   const windows = useMemo(() => new AppWindows({ suspended: null, close: ({ id }) => dispatch({ kind: 'close', id }), another: () => undefined, say: () => undefined }), []); // eslint-disable-line react-hooks/exhaustive-deps -- one for the scenario's life
   useSyncExternalStore(windows.subscribe, windows.snapshot);
   const [there, setThere] = useState(entries);
+  const windowIn = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win, /** @type {string} */ desk) => windows.of(`${desk}#${win.id}`, { place: { desk, id: win.id }, title: entryFor(win.app).name, rect: win.rect, mode: win.mode, file: null });
+  useEffect(() => { open.filter((win) => asks.includes(win.id)).forEach((win) => { void windowIn(win, 'room').ask({ name: 'Quarterly plan', extension: 'note', bytes: new Uint8Array() }); }); }, [asks]); // eslint-disable-line react-hooks/exhaustive-deps -- asked once, when the scenario's windows are there
   const drop = (/** @type {SuspendedEntry} */ entry) => setThere((all) => all.filter((e) => e.id !== entry.id));
+  // `stage:suspend` (detail: a window's id) suspends that window now, as the desktop does to an app left alone: its window goes and it is listed, the newest first.
+  useEffect(() => {
+    const on = (/** @type {Event} */ event) => {
+      const win = open.find((w) => w.id === /** @type {CustomEvent<number>} */ (event).detail);
+      if (win === undefined || win.app.kind !== 'app') return;
+      const { appId } = win.app;
+      const title = entryFor(win.app).name;
+      dispatch({ kind: 'close', id: win.id });
+      setThere((all) => [left(`later-${win.id}`, appId, title, '', { place: { desk: 'room', id: win.id } }), ...all]);
+    };
+    window.addEventListener('stage:suspend', on);
+    return () => window.removeEventListener('stage:suspend', on);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- the windows there are now
   return {
-    windowIn: (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win, /** @type {string} */ desk) => windows.of(`${desk}#${win.id}`, { place: { desk, id: win.id }, title: entryFor(win.app).name, rect: win.rect, mode: win.mode, file: null }),
+    windowIn,
     saveHome: () => null,
     suspended: {
       boxes: there.map((entry) => ({ entry, app: { ...entryFor({ kind: 'app', appId: entry.appId }), name: entry.title }, card: cardOf(entry, { versions: entry.id === 'gone' ? [] : ['1.0.0'] }) })), back: null,

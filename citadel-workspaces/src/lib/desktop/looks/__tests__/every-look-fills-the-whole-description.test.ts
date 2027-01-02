@@ -25,7 +25,7 @@ function selectors(css: string): string[] {
   }
   return found.filter((s: string): boolean => s !== '');
 }
-const PARTS: readonly string[] = ['.desk-ground', '.desk-window', '.desk-titlebar', '.desk-title', '.desk-ctl', '.desk-snap-hint', '.desk-icon', '.desk-glyph', '.desk-mark', '.desk-file', '.desk-brand', '.desk-menu', '.desk-menu-item', '.desk-switcher', '.desk-switch', '.desk-phone-bar', '.desk-start', '.desk-task', '--bar-bg', '--bar-ink', '--bar-hot', '--bar-on-hot', '--bar-hover'];
+const PARTS: readonly string[] = ['.desk-ground', '.desk-window', '.desk-titlebar', '.desk-title', '.desk-ctl', '.desk-snap-hint', '.desk-icon', '.desk-glyph', '.desk-mark', '.desk-file', '.desk-menu', '.desk-menu-item', '.desk-phone-bar', '--bar-bg', '--bar-ink', '--bar-hot', '--bar-on-hot', '--bar-hover'];
 
 describe.each(LOOK_IDS)('the %s look', (id: LookId) => {
   it('is a look within the limits', () => {

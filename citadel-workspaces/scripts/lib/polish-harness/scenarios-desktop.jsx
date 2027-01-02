@@ -10,6 +10,9 @@ import DeskThemes from '@/components/desktop/themes/DeskThemes';
 import { PaneScreen } from '@/components/shared/pane-screen';
 import { LOOK_IDS, lookName } from '@/lib/desktop/looks/look-spec';
 import { useDeskStyle } from '@/components/desktop/use-desk-style';
+import { useStartBar } from '@/components/desktop/bars/use-start-bar';
+import { barOf } from '@/lib/desktop/bars/kept-bar';
+import { BAR_PORTS, START_BAR_KEY, stageDesks } from './desktop-stage-bar.jsx';
 import { deskStore } from '@/lib/desktop/desk-store';
 import { shelfThemes } from '@/lib/desktop/looks/shelf';
 import { LookProvider } from '@/components/desktop/looks/look-context';
@@ -22,7 +25,6 @@ import { DeskPaper } from '@/components/desktop/looks/shell/DeskPaper';
 import { DeskGround } from '@/components/desktop/looks/shell/DeskGround';
 import { DeskPortsProvider } from '@/components/desktop/desk-ports';
 import { PAGE_DESK_PORTS } from '@/components/desktop/desk-ports-page';
-import { timeOfDay } from '@/lib/desktop/time-of-day';
 import { suspendedOn, useStageWindows } from './desktop-stage-suspended.jsx';
 import { Launcher } from '@/components/desktop/Launcher';
 import { MY_FILES, folderPlace } from '@/lib/explorer/place';
@@ -48,6 +50,8 @@ export { APPS };
 const ENTRIES = [FILES_ENTRY, LAUNCHER_ENTRY, ...APPS];
 /** @type {DeskAction[]} */
 const NOTHING_MORE = [];
+/** @type {readonly number[]} */
+const NO_ASKS = [];
 const MARK = <DeskMarkOf logo={{ type: 'initials', data: 'AC' }} />;
 
 export const Board = ({ name }) => (
@@ -79,29 +83,35 @@ const ALONE = { get: () => NOBODY, subscribe: () => () => undefined };
 const QUIET = { now: null, say: () => undefined };
 /** The page's ports, without its tree: a scenario supplies its own. */
 const nodeOf = (/** @type {string} */ id) => TREE[id] ?? null;
-const HARNESS_PORTS = { ...PAGE_DESK_PORTS, useMap: () => ({ node: nodeOf, goTo: () => undefined }) };
+const HARNESS_PORTS = { ...PAGE_DESK_PORTS, ...BAR_PORTS, useMap: () => ({ node: nodeOf, goTo: () => undefined }) };
 /** The look a scenario is drawn in: `?look=`, the first one when the address names none. */
 /**
  * The style kept for the scenario's person: the real desk store over a Map, holding what the address asks for
- * (`look`, `plain`, or `deskTheme`, one of the shelf's by id; `theme` is the harness's light or dark). null until it is kept, as on a first read.
+ * (`look`, `plain`, or `deskTheme`, one of the shelf's by id; `bar`, a start bar's id, written as kept whatever it is; `theme` is the harness's light or dark). null until it is kept, as on a first read.
  */
 function useKeptStyle() {
-  const [port, setPort] = useState(/** @type {import('@/lib/desktop/desk-store').StylePort | null} */ (null));
+  const [port, setPort] = useState(/** @type {{ style: import('@/lib/desktop/desk-store').StylePort, bar: import('@/lib/desktop/desk-store').BarPort } | null} */ (null));
   useEffect(() => {
     const asked = new URLSearchParams(window.location.search);
     const records = new Map();
-    const kept = deskStore({ records: { keyOf: (a) => `k${a.toString()}`, keys: async () => [...records.keys()], get: async (k) => records.get(k), put: async (k, v) => { records.set(k, v); } }, locks: { run: (_name, work) => work() }, now: Date.now, report: (e) => { throw e; } }).styleOf(7n);
+    /** What is kept as the start bar, written on the page for a check to read: the record itself, not what is drawn. */
+    const said = () => { document.documentElement.dataset.deskKeptBar = records.get(START_BAR_KEY)?.bar ?? ''; };
+    const store = deskStore({ records: { keyOf: (a) => `k${a.toString()}`, barKeyOf: () => START_BAR_KEY, keys: async () => [...records.keys()], get: async (k) => records.get(k), put: async (k, v) => { records.set(k, v); said(); } }, locks: { run: (_name, work) => work() }, now: Date.now, report: (e) => { throw e; } });
+    const kept = store.styleOf(7n);
+    if (asked.has('bar')) records.set(START_BAR_KEY, { store_version: 1, bar: asked.get('bar') });
+    said();
     const theme = shelfThemes().find((t) => t.theme.id === asked.get('deskTheme'))?.theme;
     const seeded = theme === undefined ? kept.save({ id: asked.get('look') ?? 'classic', plain: asked.has('plain') }) : kept.install(theme, true);
-    void seeded.then(() => setPort(kept));
+    void seeded.then(() => setPort({ style: kept, bar: store.barOf(7n) }));
   }, []);
   return port;
 }
 
 /**
- * @param {{ open: DeskEntry[], filesAt?: ExplorerPlace, rows?: number, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles, suspended?: readonly import('@/lib/desktop/suspended/suspended').SuspendedEntry[] }} props
+ * `desks`: how many desktops the bar is told of (one is really there); `asks`: the windows that ask a name for a new file.
+ * @param {{ open: DeskEntry[], desks?: number, asks?: readonly number[], filesAt?: ExplorerPlace, rows?: number, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles, suspended?: readonly import('@/lib/desktop/suspended/suspended').SuspendedEntry[] }} props
  */
-function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined, ground: files = NO_FILES, suspended = [] }) {
+function Desk({ open, desks = 1, asks = NO_ASKS, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined, ground: files = NO_FILES, suspended = [] }) {
   const phone = useIsMobile();
   const [area, setArea] = useState(/** @type {import('@/lib/desktop/window-types').Area | null} */ (null));
   const [state, setState] = useState(EMPTY_DESK);
@@ -117,7 +127,8 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   const launcher = { recents, apps: [FILES_ENTRY, ...APPS], appsKnown: true, onOpen, onStore, addTabFor: (/** @type {DeskEntry} */ entry) => (mayAddTabs && entry.app.kind === 'app' && entry.name !== 'Calendar' ? () => undefined : null) };
   const content = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => (win.app.kind === 'launcher' ? <Launcher {...launcher} onStyle={() => setChoosing(true)} /> : win.app.kind === 'about' ? <AboutWindow /> : win.app.kind === 'files' ? <HarnessExplorer start={filesAt} rows={rows} space={nodeOf} /> : entryOf(win).name === 'Whiteboard' ? <Framed /> : <Board name={entryOf(win).name} />);
   const port = useKeptStyle();
-  const { look, chosen: style, themes, choose: setStyle } = useDeskStyle(port);
+  const { look, chosen: style, themes, choose: setStyle } = useDeskStyle(port?.style ?? null);
+  const startBar = useStartBar(port?.bar ?? null);
   const [choosing, setChoosing] = useState(false);
   const [went, setWent] = useState('');
   const inUse = useMemo(() => (look === null ? null : { spec: look.spec, plain: style.plain }), [look, style.plain]);
@@ -129,20 +140,20 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   const [share, setShare] = useState(/** @type {import('@/lib/desktop/strip').ShareMode} */ (new URLSearchParams(window.location.search).has('shared') ? 'read' : 'off'));
   const sharing = { mode: share, set: setShare };
   const bar = { screen, sharing, ground: () => ({ rows: ground.groundRows, run: (/** @type {import('@/lib/desktop/desk-actions').GroundDo} */ what) => ground.run(what, null) }), look: style.id, looks: LOOK_IDS.map((id) => ({ id, name: lookName(id) })), onLook: (/** @type {string} */ id) => setStyle({ ...style, id }), onAppPage: (/** @type {string} */ id) => setWent(`app:${id}`) };
-  /** One desktop and no other: several are scenarios-desks.jsx's. */
-  const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room', shared: sharing.mode === 'read' }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
+  /** One desktop is there and no other: several that work are scenarios-desks.jsx's. */
+  const strip = { desks: stageDesks(desks, sharing.mode === 'read'), current: 'room', full: desks === 1, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
     ground: () => <><DeskPaper background={ground.background} picture={ground.picture} />{area !== null && (phone || look?.spec.backdrop.icons) && <DeskGround ground={ground} phone={phone} />}</> };
-  const shell = { bar, state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: timeOfDay(new Date(2027, 0, 1, 13, 42).getTime()), content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE, ...useStageWindows({ entries: suspended, entryFor, dispatch }) };
+  const shell = { bar, state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, now: new Date(2027, 0, 1, 13, 42).getTime(), startBar, content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE, ...useStageWindows({ entries: suspended, entryFor, dispatch, asks: seeded ? asks : NO_ASKS, windows: state.windows }) };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>
         {look !== null && inUse !== null && (
           <LookProvider value={inUse}>
             {phone ? <PhoneDesk shell={shell} /> : <DeskSurface shell={shell} look={look} />}
-            <BackgroundPicker open={backing} onOpenChange={setBacking} chosen={state.background} onChoose={(to) => dispatch({ kind: 'background', to })} picture={picture} />
+            <BackgroundPicker open={backing} onOpenChange={setBacking} chosen={state.background} onChoose={(to) => dispatch({ kind: 'background', to })} picture={picture} bar={startBar.chosen} />
           </LookProvider>
         )}
-        <LookPicker open={choosing} onOpenChange={setChoosing} chosen={style} themes={themes} onChoose={setStyle} onMore={() => setWent('themes')} />
+        <LookPicker open={choosing} onOpenChange={setChoosing} chosen={style} themes={themes} onChoose={setStyle} bar={startBar.chosen} onBar={startBar.choose} onMore={() => setWent('themes')} />
       </DeskPortsProvider>
       <output hidden data-testid="desk-state">{JSON.stringify(state)}</output>
       <output hidden data-testid="desk-went">{went}</output>
@@ -157,7 +168,7 @@ export const Stage = (/** @type {Parameters<typeof Desk>[0]} */ props) => <Confi
 /** The App Store's desktop themes on their own, over the same kept style. */
 function Themes() {
   const port = useKeptStyle();
-  return <div className="bg-background p-[16px]">{port !== null && <DeskThemes port={port} />}</div>;
+  return <div className="bg-background p-[16px]">{port !== null && <DeskThemes port={port.style} bar={barOf(new URLSearchParams(window.location.search).get('bar'))} />}</div>;
 }
 
 export const DESK_LAUNCHER = LAUNCHER_ENTRY;

@@ -20,6 +20,7 @@ function store(records: Map<string, unknown> = new Map<string, unknown>(), repor
   return deskStore({
     records: {
       keyOf: (account: bigint): string => `desk:${account.toString()}`,
+    barKeyOf: (account: bigint): string => `desk:${account.toString()}#start-bar`,
       keys: async (): Promise<readonly string[]> => [...records.keys()],
       get: async (key: string): Promise<unknown> => (records.has(key) ? structuredClone(records.get(key)) : undefined),
       put: async (key: string, value: unknown): Promise<void> => { records.set(key, structuredClone(value)); },

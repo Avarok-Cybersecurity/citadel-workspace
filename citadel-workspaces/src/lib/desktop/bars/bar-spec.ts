@@ -1,0 +1,95 @@
+/**
+ * A start bar, as data: the bar at the foot of the desktop, named once. A person chooses a bar
+ * and a look apart (any bar with any look); a look says surfaces, shapes and colours, a bar says
+ * what stands where and how it behaves. Neither names the other.
+ *
+ * What a bar measures is here and nowhere else: the model that decides what fits (bar-fit.ts)
+ * and the bar's stylesheet (through `fitVars`) read the same numbers, so what was computed is
+ * what is drawn.
+ */
+export const BAR_IDS = ['baseline'] as const;
+export type BarId = (typeof BAR_IDS)[number];
+/** The bar a person who has not chosen gets. */
+export const FIRST_BAR: BarId = 'baseline';
+export const isBarId = (id: string): id is BarId => (BAR_IDS as readonly string[]).includes(id);
+
+/** Which windows carry their name in the bar: every one, the one in front, or none (then a name is said on pointing, focus and touch). */
+export type NameLevel = 'all' | 'front' | 'none';
+
+/** Widths in px. Everything a bar holds has a width known before it is drawn. */
+export interface BarFit {
+  /** What the bar leaves free of the desktop's width, both sides together. */
+  readonly inset: number;
+  /** Its own padding, both ends together, and the gaps between its zones, all of them together. */
+  readonly pad: number;
+  readonly start: number;
+  /** What the word beside the mark adds, in a look that writes it. */
+  readonly startWord: number;
+  readonly findField: number;
+  readonly findIcon: number;
+  readonly tidy: number;
+  /** A window's box with its name, at its widest and at its narrowest, and without its name. */
+  readonly named: number;
+  readonly namedLeast: number;
+  readonly plate: number;
+  /** What the count of an app's windows adds to its box. */
+  readonly count: number;
+  /** What each further window adds to its app's box, where they stand as a stack and not as a number. */
+  readonly stackStep: number;
+  /** Between two windows' boxes. */
+  readonly between: number;
+  /** The levels this bar may show, the fullest first. */
+  readonly names: readonly NameLevel[];
+  /** A desktop's marker, what the current one adds, and one of the two tools beside them (the organisation, a new desktop). */
+  readonly desk: number;
+  readonly deskOn: number;
+  readonly deskTool: number;
+  /** One suspended box with its gap. */
+  readonly box: number;
+  readonly call: number;
+  /** The VPN's shield alone, and what a word beside it adds per character. */
+  readonly vpn: number;
+  readonly letter: number;
+  /** The clock's padding; its text is measured by `letter`. */
+  readonly clock: number;
+}
+
+/** The room a bar takes from the windows, px from the foot: at rest, and while the window in front fills the screen. */
+export interface BarRoom { readonly rest: number; readonly filled: number }
+
+/** The bar in miniature, for where it is chosen: how much of the width it takes, how many pieces, whether it stands off the edge, and how tall. */
+export interface BarSketch { readonly span: 'full' | 'content'; readonly pieces: 1 | 3; readonly floats: boolean; readonly height: number; readonly ink: 'look' | 'black' }
+
+export interface BarSpec {
+  readonly id: BarId;
+  readonly name: string;
+  /** One line under the name, where a person chooses. */
+  readonly about: string;
+  readonly fit: BarFit;
+  readonly room: BarRoom;
+  readonly sketch: BarSketch;
+  /** On a phone it is one row of this height. */
+  readonly phoneHeight: number;
+}
+
+/** A finger's reach, px: what a control is at least, both ways, where the pointer is a finger. */
+export const FINGER: number = 44;
+
+/**
+ * The same bar under a finger: every control at least a finger wide. Nothing else changes, so its
+ * names and its words give way sooner, by the same rule (bar-fit.ts). A control's height is the
+ * stylesheet's: a bar has room above and below, it has none to the sides.
+ */
+export function forFingers(fit: BarFit): BarFit {
+  const reach = (px: number): number => Math.max(px, FINGER);
+  return { ...fit, start: reach(fit.start), findIcon: reach(fit.findIcon), tidy: reach(fit.tidy), plate: reach(fit.plate), desk: reach(fit.desk), deskTool: reach(fit.deskTool), box: reach(fit.box), vpn: reach(fit.vpn) };
+}
+
+/** A bar's measures as the custom properties its stylesheet reads. */
+export function fitVars(fit: BarFit): Record<string, string> {
+  return {
+    '--sb-start': `${fit.start}px`, '--sb-find': `${fit.findField}px`, '--sb-find-icon': `${fit.findIcon}px`, '--sb-tidy': `${fit.tidy}px`,
+    '--sb-plate': `${fit.plate}px`, '--sb-count': `${fit.count}px`, '--sb-between': `${fit.between}px`,
+    '--sb-desk': `${fit.desk}px`, '--sb-tool': `${fit.deskTool}px`, '--sb-desk-on': `${fit.desk + fit.deskOn}px`, '--sb-box': `${fit.box}px`, '--sb-call': `${fit.call}px`, '--sb-vpn': `${fit.vpn}px`,
+  };
+}

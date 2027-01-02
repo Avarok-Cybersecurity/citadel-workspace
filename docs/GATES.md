@@ -322,6 +322,7 @@ there is judged as sampled and named.
 | `check-silent-mic.mjs` | The silent-microphone notice and its microphone list fit, are opaque and move nothing, on a desktop and on a 390x844 phone, light and dark (checks-silent-mic). |
 | `check-source-maps.mjs` | Every emitted JS chunk ships a usable source map. |
 | `check-specs-search-for-real-copy.mjs` | A spec may not search for words the app does not contain. |
+| `check-start-bars.mjs` | The desktop's start bars: every bar in every look, in Chromium and in WebKit, light and dark, at desktop and phone widths (lib/polish-harness/checks-start-bars.mjs and the files it gathers). |
 | `check-success-flags-are-checked.mjs` | A function that answers "did that work?" whose answer nobody reads. |
 | `check-test-contexts-answer-new-features.mjs` | Every browser context an integration spec opens answers the "What's new" slideshow. |
 | `check-test-failures-capture-backend-logs.mjs` | A job that starts the stack and then runs tests must dump the backend logs when a TEST fails, not only when the stack fails to start. |

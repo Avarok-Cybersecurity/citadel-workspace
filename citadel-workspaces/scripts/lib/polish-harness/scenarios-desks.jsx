@@ -14,6 +14,7 @@ import { EMPTY_STRIP } from '@/lib/desktop/strip';
 import { INSTALLS_UNKNOWN } from '@/lib/node-tabs/installed-tabs';
 import { WithAgent } from './scenarios-about.jsx';
 import { APPS, Board } from './scenarios-desktop.jsx';
+import { BAR_PORTS } from './desktop-stage-bar.jsx';
 
 /** @typedef {import('@/lib/desktop/desk-map').MapNode} MapNode */
 /** @param {[string, string | null, string, string][]} rows @returns {Map<string, MapNode>} */
@@ -43,7 +44,9 @@ const withFiles = () => {
 
 export const KEY = 'harness-desks';
 const read = () => JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
-const STORE = deskStore({ records: { keyOf: () => KEY, keys: async () => [KEY], get: async () => read(), put: async (_k, v) => { sessionStorage.setItem(KEY, JSON.stringify(v)); } }, locks: { run: (_n, work) => work() }, now: Date.now, report: (e) => { throw e; } });
+/** The start bar the address asks for (`bar`), kept in a record of its own as on a device. */
+const BAR_KEY = `${KEY}#start-bar`;
+const STORE = deskStore({ records: { keyOf: () => KEY, barKeyOf: () => BAR_KEY, keys: async () => [KEY], get: async (k) => (k === KEY ? read() : JSON.parse(sessionStorage.getItem(k) ?? 'null')), put: async (k, v) => { sessionStorage.setItem(k, JSON.stringify(v)); } }, locks: { run: (_n, work) => work() }, now: Date.now, report: (e) => { throw e; } });
 const DENIED = 'people';
 const ORG = { version: 'Version 0.0.0 (harness)', mayRun: (/** @type {import('@/lib/desktop/window-types').WindowApp} */ app, /** @type {string} */ id) => app.kind !== 'app' || id !== DENIED,
   About: () => <div className="org-acts"><button type="button">Open its page</button><button type="button">Message</button><button type="button">Share this place</button><button type="button">New inside</button><button type="button">Who may do what</button></div> };
@@ -63,8 +66,13 @@ const MODEL = { list: { tabs: [], source: 'none' }, canConfigure: false, desktop
 
 /** `people`: who else is in its windows, and `reaching` the installs they are in by; `pane` what an app's window shows. */
 export function Desks({ tree, at, kept = before, people = PAGE_DESK_PORTS.people, reaching = NONE, pane = AppPane }) {
-  useState(() => { if (sessionStorage.getItem(KEY) === null) sessionStorage.setItem(KEY, JSON.stringify(kept())); });
-  const ports = useMemo(() => ({ ...PAGE_DESK_PORTS, store: STORE, recentFiles: { ...PAGE_DESK_PORTS.recentFiles }, useMap: () => MAPS.get(tree), useFolder, useOrg, people, Space: ({ children }) => <>{children}</>,
+  useState(() => {
+    if (sessionStorage.getItem(KEY) !== null) return;
+    sessionStorage.setItem(KEY, JSON.stringify(kept()));
+    const bar = new URLSearchParams(window.location.search).get('bar');
+    if (bar !== null) sessionStorage.setItem(BAR_KEY, JSON.stringify({ store_version: 1, bar }));
+  });
+  const ports = useMemo(() => ({ ...PAGE_DESK_PORTS, ...BAR_PORTS, store: STORE, recentFiles: { ...PAGE_DESK_PORTS.recentFiles }, useMap: () => MAPS.get(tree), useFolder, useOrg, people, Space: ({ children }) => <>{children}</>,
     appPane: pane, filesPane: () => <p>Files</p> }), [tree, people, pane]);
   // @ts-ignore -- the model's tab half is not this scenario's
   return <ConfirmDialogProvider><WithAgent><MemoryRouter><div style={{ height: '100dvh' }}><Desktop nodeId={at} account={7n} here={INSTALLS_UNKNOWN} reaching={reaching} model={MODEL} ports={ports} /></div></MemoryRouter></WithAgent></ConfirmDialogProvider>;

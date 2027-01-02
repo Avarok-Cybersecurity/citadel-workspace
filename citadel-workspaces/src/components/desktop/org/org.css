@@ -3,7 +3,8 @@
  * All colours are the workspace's. The graph moves as one layer; the blur is dropped for a person who
  * asks for less of it, and by the view itself when frames come late (use-org-view.ts).
  */
-.org { position: absolute; inset: 0; z-index: 50; overflow: hidden; touch-action: none; background: hsl(var(--background) / 0.62); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: hsl(var(--foreground)); font-size: 13.5px; user-select: none; -webkit-user-select: none; }
+/* It fills the room the desktop's windows have: the start bar keeps its own (--desk-keep, 0 where the bar stands under the stage). */
+.org { position: absolute; inset: 0 0 var(--desk-keep) 0; z-index: 50; overflow: hidden; touch-action: none; background: hsl(var(--background) / 0.62); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: hsl(var(--foreground)); font-size: 13.5px; user-select: none; -webkit-user-select: none; }
 .org[data-plain='true'], .desk[data-plain='true'] .org { background: hsl(var(--background) / 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) { .org { background: hsl(var(--background) / 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .org-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }

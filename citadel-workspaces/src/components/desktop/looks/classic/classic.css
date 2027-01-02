@@ -3,7 +3,7 @@
  * is another folder with its own sheet; nothing outside this folder names a colour, a corner or a
  * shadow of the desktop.
  *
- * The desktop's look: a ground, windows with gradient title bars, a taskbar and a two-column menu,
+ * The desktop's look: a ground, windows with gradient title bars, gradient bars and a two-column menu,
  * in the spirit of early-2000s desktops and in the workspace's own colours.
  *
  * Every colour here is one of the workspace's tokens (index.css), or two of them mixed: a
@@ -23,7 +23,6 @@
   --desk-edge: color-mix(in oklab, var(--desk-hue) 62%, hsl(var(--border)));
   --desk-menu-glass: 0.86;
   --desk-menu-blur: saturate(1.4) blur(14px);
-  --desk-task-h: 44px;
 }
 .dark .desk[data-look='classic'] {
   --desk-shade: var(--input);
@@ -42,13 +41,13 @@
     linear-gradient(180deg, color-mix(in oklab, var(--desk-hue) var(--desk-ground-tint), hsl(var(--background))), color-mix(in oklab, var(--desk-hue) 9%, hsl(var(--background))));
 }
 
-/* ---- bars: the title bar, the taskbar, the menu's head and foot share one gradient ---- */
-.desk[data-look='classic'] .desk-titlebar, .desk[data-look='classic'] .desk-taskbar, .desk[data-look='classic'] .desk-menu-head, .desk[data-look='classic'] .desk-menu-foot, .desk[data-look='classic'] .desk-phone-bar, .desk[data-look='classic'] .desk-switcher {
+/* ---- bars: the title bar and the menu's head and foot share one gradient ---- */
+.desk[data-look='classic'] .desk-titlebar, .desk[data-look='classic'] .desk-menu-head, .desk[data-look='classic'] .desk-menu-foot, .desk[data-look='classic'] .desk-phone-bar {
   color: var(--desk-ink);
   background: linear-gradient(180deg, var(--desk-hi) 0%, var(--desk-hue) 14%, var(--desk-hue) 72%, var(--desk-lo) 100%);
   box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 42%, transparent);
 }
-.desk[data-look='classic'] .desk-titlebar :focus-visible, .desk[data-look='classic'] .desk-taskbar :focus-visible, .desk[data-look='classic'] .desk-menu-head :focus-visible, .desk[data-look='classic'] .desk-menu-foot :focus-visible, .desk[data-look='classic'] .desk-phone-bar :focus-visible, .desk[data-look='classic'] .desk-switcher :focus-visible { outline: 2px solid var(--desk-ink); outline-offset: -3px; }
+.desk[data-look='classic'] .desk-titlebar :focus-visible, .desk[data-look='classic'] .desk-menu-head :focus-visible, .desk[data-look='classic'] .desk-menu-foot :focus-visible, .desk[data-look='classic'] .desk-phone-bar :focus-visible { outline: 2px solid var(--desk-ink); outline-offset: -3px; }
 
 /* ---- window ---- */
 .desk[data-look='classic'] .desk-window {
@@ -97,39 +96,25 @@
 /* Where a window let go of at an edge would land. */
 .desk[data-look='classic'] .desk-snap-hint { position: absolute; border-radius: 8px; border: 2px solid var(--desk-hue); background: color-mix(in oklab, var(--desk-hue) 16%, transparent); pointer-events: none; }
 
-/* ---- taskbar ---- */
-.desk[data-look='classic'] .desk-taskbar { display: flex; align-items: stretch; flex: none; height: var(--desk-task-h); gap: 4px; padding-right: 6px; }
-.desk[data-look='classic'] .desk-start {
-  display: flex; align-items: center; gap: 8px; flex: none; height: var(--desk-task-h); padding: 0 18px 0 12px;
-  border-radius: 0 16px 16px 0; font-size: 15px; font-weight: 750; letter-spacing: 0.01em;
-  color: hsl(var(--success-foreground));
-  background: linear-gradient(180deg, color-mix(in oklab, hsl(var(--success)) 70%, hsl(var(--desk-shine))) 0%, hsl(var(--success)) 22%, hsl(var(--success)) 60%, color-mix(in oklab, hsl(var(--success)) 78%, hsl(var(--desk-shade))) 100%);
-  box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 55%, transparent), 2px 0 4px -1px color-mix(in oklab, hsl(var(--desk-shade)) 45%, transparent);
+/* ---- the start bar (bars/parts/parts.css): the same gradient, turned over. What a bar is drawn with, in this look ---- */
+.desk[data-look='classic'] {
+  /* Deeper than a title bar: a bar's words are small and stand on its plates too, and each reads at 4.5:1 on the lightest of them. */
+  --sb-flat: color-mix(in oklab, var(--desk-hue) 74%, hsl(var(--desk-shade)));
+  --sb-surface: linear-gradient(180deg, color-mix(in oklab, var(--sb-flat) 90%, hsl(var(--desk-shine))), var(--sb-flat) 38%, color-mix(in oklab, var(--sb-flat) 88%, hsl(var(--desk-shade)))); --sb-glass: color-mix(in oklab, var(--sb-flat) 92%, transparent);
+  --sb-ink: var(--desk-ink); --sb-quiet: color-mix(in oklab, var(--desk-ink) 92%, var(--desk-hue));
+  --sb-well: color-mix(in oklab, hsl(var(--desk-shade)) 26%, transparent); --sb-hover: color-mix(in oklab, var(--desk-ink) 12%, transparent); --sb-on: color-mix(in oklab, var(--desk-ink) 15%, transparent);
+  --sb-light: var(--desk-ink); --sb-mark: color-mix(in oklab, hsl(var(--primary)) 80%, hsl(var(--primary-foreground))); --sb-mark-ink: hsl(var(--primary-foreground)); --sb-start-word: inline; --sb-start-bg: color-mix(in oklab, var(--desk-ink) 12%, transparent);
+  --sb-desk-on-bg: var(--desk-ink); --sb-desk-on-ink: hsl(var(--primary));
+  --sb-go: color-mix(in oklab, hsl(var(--success)) 38%, var(--desk-ink)); --sb-go-bg: var(--sb-go); --sb-go-ink: color-mix(in oklab, var(--sb-flat) 30%, hsl(var(--desk-shade)));
+  --sb-amber: color-mix(in oklab, hsl(var(--warning)) 42%, var(--desk-ink)); --sb-stop: color-mix(in oklab, hsl(var(--destructive)) 30%, var(--desk-ink));
+  --sb-ring: var(--desk-ink); --sb-shade: color-mix(in oklab, hsl(var(--desk-shade)) 55%, transparent); --sb-ease: cubic-bezier(0.2, 0.8, 0.2, 1); --sb-away: 0.55; --sb-asleep: 0.85;
+  --sb-lift: 0 14px 34px -14px color-mix(in oklab, hsl(var(--desk-shade)) 60%, transparent), inset 0 1px 0 color-mix(in oklab, var(--desk-ink) 22%, transparent);
 }
-/* The workspace's mark: on the card colour, so any logo reads on the button's colour in both schemes. */
-.desk[data-look='classic'] .desk-brand { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 0 0 1px color-mix(in oklab, hsl(var(--desk-shade)) 30%, transparent); }
-.desk[data-look='classic'] .desk-start:hover, .desk[data-look='classic'] .desk-start[data-state='open'] { filter: brightness(1.08); }
-.desk[data-look='classic'] .desk-task {
-  display: flex; align-items: center; min-width: 44px; max-width: 220px; flex: 1 1 220px; height: var(--desk-task-h); padding: 5px 0; color: var(--desk-ink);
-}
-.desk[data-look='classic'] .desk-task > span {
-  display: flex; align-items: center; gap: 7px; width: 100%; height: 100%; padding: 0 9px; border-radius: 5px; font-size: 13px;
-  border: 1px solid color-mix(in oklab, var(--desk-ink) 22%, transparent);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--desk-hi) 86%, hsl(var(--desk-shine))), var(--desk-hue));
-  box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 36%, transparent);
-}
-.desk[data-look='classic'] .desk-task:hover > span { filter: brightness(1.1); }
-.desk[data-look='classic'] .desk-task[aria-pressed='true'] > span {
-  background: linear-gradient(180deg, var(--desk-lo), color-mix(in oklab, var(--desk-hue) 88%, hsl(var(--desk-shade))));
-  box-shadow: inset 0 2px 5px color-mix(in oklab, hsl(var(--desk-shade)) 55%, transparent);
-  font-weight: 650;
-}
-.desk[data-look='classic'] .desk-tray {
-  display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; padding: 0 12px; font-size: 12.5px; font-variant-numeric: tabular-nums;
-  border-left: 1px solid color-mix(in oklab, var(--desk-ink) 24%, transparent);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--desk-hi) 70%, hsl(var(--primary-accent))), color-mix(in oklab, var(--desk-hue) 84%, hsl(var(--primary-accent))));
-  margin-right: -6px;
-}
+/* This bar is dark in both schemes, and the light scheme's green is a dark one: mixed with white it turns grey. Where the
+   browser can take a colour apart, the green keeps the workspace's hue and is made light; elsewhere the mix above stands. */
+@supports (color: hsl(from red h s l)) { .desk[data-look='classic'] { --sb-go: hsl(from hsl(var(--success)) h 55% 80%); } }
+/* In the dark the workspace's colour is already the lighter one: its mark stands on it as it is. */
+.dark .desk[data-look='classic'] { --sb-mark: hsl(var(--primary)); }
 
 /* ---- the bar over the windows (shell/bar/bar.css): the same gradient ---- */
 .desk[data-look='classic'] {
@@ -166,11 +151,6 @@
 .desk[data-look='classic'] .desk-file { display: flex; align-items: center; justify-content: center; flex: none; border-radius: var(--desk-plate-radius); background: hsl(var(--card)); border: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); }
 .desk[data-look='classic'] .desk-glyph[data-tone='accent'] { background: linear-gradient(160deg, color-mix(in oklab, hsl(var(--warning)) 62%, hsl(var(--desk-shine))), hsl(var(--warning)) 60%, color-mix(in oklab, hsl(var(--warning)) 80%, hsl(var(--desk-shade)))); color: hsl(var(--warning-foreground)); }
 
-/* ---- a phone: one window, a switcher under it ---- */
-.desk[data-look='classic'] .desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; }
-.desk[data-look='classic'] .desk-switch { display: flex; align-items: center; gap: 7px; flex: none; min-width: 44px; height: 44px; max-width: 168px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--desk-ink); border: 1px solid color-mix(in oklab, var(--desk-ink) 22%, transparent); }
-.desk[data-look='classic'] .desk-switch[aria-pressed='true'] { background: color-mix(in oklab, hsl(var(--desk-shade)) 34%, transparent); font-weight: 650; }
-
 /* ---- motion: a window arrives; nothing else moves on its own ---- */
 @media (prefers-reduced-motion: no-preference) {
   .desk[data-look='classic'] .desk-window[data-arrive='true'] { animation: classic-arrive var(--desk-dur) cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -187,8 +167,8 @@
   .desk[data-look='classic'] .desk-snap-hint { background: hsl(var(--card)); }
 }
 @media (forced-colors: active) {
-  .desk[data-look='classic'] .desk-titlebar, .desk[data-look='classic'] .desk-taskbar, .desk[data-look='classic'] .desk-menu-head, .desk[data-look='classic'] .desk-menu-foot, .desk[data-look='classic'] .desk-phone-bar, .desk[data-look='classic'] .desk-switcher, .desk[data-look='classic'] .desk-start, .desk[data-look='classic'] .desk-task > span, .desk[data-look='classic'] .desk-ctl > span, .desk[data-look='classic'] .desk-glyph, .desk[data-look='classic'] .desk-mark { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; forced-color-adjust: auto; }
-  .desk[data-look='classic'] .desk-task[aria-pressed='true'] > span, .desk[data-look='classic'] .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
+  .desk[data-look='classic'] .desk-titlebar, .desk[data-look='classic'] .desk-menu-head, .desk[data-look='classic'] .desk-menu-foot, .desk[data-look='classic'] .desk-phone-bar, .desk[data-look='classic'] .desk-ctl > span, .desk[data-look='classic'] .desk-glyph, .desk[data-look='classic'] .desk-mark { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; forced-color-adjust: auto; }
+  .desk[data-look='classic'] .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
 }
 
 /* ---- the menu's own parts ---- */
@@ -200,10 +180,3 @@
 
 /* ---- the people in a window, on its bar (people/people.css) ---- */
 .desk[data-look='classic'] { --who-bar: var(--desk-hue); --who-ink: var(--desk-ink); --who-faint: color-mix(in oklab, var(--desk-ink) 88%, var(--desk-hue)); --who-count: color-mix(in oklab, var(--desk-ink) 18%, var(--desk-lo)); --who-tint: color-mix(in oklab, var(--desk-ink) 16%, var(--desk-hue)); --who-press: color-mix(in oklab, var(--desk-ink) 28%, var(--desk-hue)); --who-edge: color-mix(in oklab, var(--desk-ink) 55%, var(--desk-hue)); --who-focus: var(--desk-ink); }
-
-/* ---- suspended apps (shell/suspended) ---- */
-.desk[data-look='classic'] .desk-zz { --zz-ring: color-mix(in oklab, var(--desk-ink) 50%, transparent); --zz-wash: color-mix(in oklab, black 28%, transparent); --zz-wash-on: color-mix(in oklab, black 44%, transparent); align-self: center; margin-right: 6px; }
-.desk[data-look='classic'] .desk-zz-box { height: 34px; border-radius: 5px; color: var(--desk-ink); }
-.desk[data-look='classic'] .desk-zz-box[data-hot='true']::after { top: 3px; right: 3px; box-shadow: none; }
-.desk[data-look='classic'] .desk-zz-box:focus-visible { outline-color: var(--desk-ink); }
-@media (pointer: coarse) { .desk[data-look='classic'] .desk-zz-box { height: 44px; } }

@@ -1,0 +1,9 @@
+/** The start bars there are. Each is a chunk of its own (arrangement and stylesheet), fetched when it is the one chosen and not before. */
+import type { BarId } from '@/lib/desktop/bars/bar-spec';
+import type { StartBar } from './start-bar';
+
+const LOADERS: { readonly [K in BarId]: () => Promise<StartBar> } = {
+  baseline: (): Promise<StartBar> => import('./baseline').then((m): StartBar => m.BASELINE),
+};
+
+export const loadBar = (id: BarId): Promise<StartBar> => LOADERS[id]();

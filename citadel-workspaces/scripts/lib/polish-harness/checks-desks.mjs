@@ -145,14 +145,14 @@ async function aFingerGoesToTheNextDesktop({ page, url, viewport }) {
   await page.getByTestId('desk-org-button').click();
   await page.locator('[data-org-disc="ops"]').click();
   await page.getByTestId('org-enter').click();
-  await page.locator('[data-testid="desk-org-button"]:has-text("2/2")').waitFor();
+  await page.locator('[data-testid="desk-org-button"][aria-label$="desktop 2 of 2"]').waitFor();
   const bar = await boxOf(page, '[data-testid="desk-switcher"]');
-  for (const [from, to, then] of [[120, 260, '1/2'], [260, 120, '2/2']]) {
+  for (const [from, to, then] of [[120, 260, 'desktop 1 of 2'], [260, 120, 'desktop 2 of 2']]) {
     await page.mouse.move(from, bar.y + bar.h / 2);
     await page.mouse.down();
     await page.mouse.move(to, bar.y + bar.h / 2, { steps: 8 });
     await page.mouse.up();
-    await page.locator(`[data-testid="desk-org-button"]:has-text("${then}")`).waitFor();
+    await page.locator(`[data-testid="desk-org-button"][aria-label$="${then}"]`).waitFor();
   }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page scrolls sideways');
 }

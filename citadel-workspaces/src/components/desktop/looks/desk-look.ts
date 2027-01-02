@@ -8,9 +8,9 @@
  *  - its description (`spec`, lib/desktop/looks/look-spec.ts): tokens, frame, title bar, icon
  *    plate, glyph set, controls, motion, backdrop and which shell it uses. Data, complete or it
  *    does not compile; a theme package may change only this.
- *  - its chrome: what stands under the windows from md up (`Below`), what is drawn
- *    behind them (`Backdrop`). The bar over them, with the menus and the notch, is the shared
- *    shell's (looks/shell/bar), dressed by the look's stylesheet. All get the same props and keep no state of the desktop.
+ *  - its chrome: what is drawn behind the windows (`Backdrop`). The bar over them, with the
+ *    menus and the notch, is the shared shell's (looks/shell/bar); the bar at the foot is the
+ *    person's own choice (bars/start-bar.ts). Both are dressed by the look's stylesheet, through tokens.
  *  - its stylesheet, every rule under `.desk[data-look='<id>']`, drawing the parts the shared
  *    shell (looks/shell) and window contents are built from: `desk-window`, `desk-titlebar`,
  *    `desk-ctl`, `desk-icon`, `desk-glyph`, `desk-mark` (`data-tint` 0-5), `desk-file`,
@@ -36,6 +36,7 @@ import type { LauncherProps } from '../Launcher';
 import type { AppWindow } from '@/lib/desktop/app-window/app-window';
 import type { SuspendedShell } from '../use-app-windows';
 import type { SaveHome } from './shell/SaveSheet';
+import type { ChosenBar } from '../bars/use-start-bar';
 
 export interface DeskShellProps {
   readonly state: DeskState;
@@ -57,8 +58,8 @@ export interface DeskShellProps {
   readonly personName: string;
   /** The workspace's mark (DeskMark.tsx). */
   readonly mark: ReactNode;
-  /** The time of day, as text. */
-  readonly clock: string;
+  /** The wall clock to the minute, ms: what shows it writes it in the reader's own format. */
+  readonly now: number;
   readonly content: (win: DeskWindow, desk: string) => ReactNode;
   /** Who else is in a window, for as long as it is open. */
   readonly peopleIn: (win: DeskWindow, desk: string) => PeopleStore;
@@ -78,6 +79,8 @@ export interface DeskShellProps {
   readonly suspended: SuspendedShell;
   /** What its bar needs besides (shell/bar/bar-shell.ts). */
   readonly bar: BarShell;
+  /** The start bar this person chose, and that bar once it has arrived (bars/use-start-bar.ts). */
+  readonly startBar: Pick<ChosenBar, 'bar' | 'chosen'>;
 }
 
 export interface OrganisationProps {
@@ -94,6 +97,5 @@ export interface DeskChromeProps extends DeskShellProps { readonly org: OrgSwitc
 
 export interface DeskLook {
   readonly spec: LookSpec;
-  readonly Below: ComponentType<DeskChromeProps> | null;
   readonly Backdrop: ComponentType | null;
 }

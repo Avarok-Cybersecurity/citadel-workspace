@@ -8,6 +8,8 @@
  * this browser on two spaces never overwrite each other's desktop.
  */
 import type { ExclusiveLocks } from '@/lib/storage/web-locks';
+import type { BarId } from './bars/bar-spec';
+import { keptBarRecord, readKeptBar, type KeptBar } from './bars/kept-bar';
 import { keptDeskRecord, readDeskRecord } from './desk-codec';
 import type { DeskEntryKept } from './desk-memory';
 import { withTheme, withoutTheme, type KeptLooks } from './looks/kept-looks';
@@ -35,8 +37,17 @@ export interface StylePort {
   remove(themeId: string): Promise<void>;
 }
 
+/** The start bar an account chose, in a record of its own (bars/kept-bar.ts). */
+export interface BarPort {
+  readonly key: string;
+  /** The id as it was chosen; null when this account has never chosen. */
+  load(): Promise<KeptBar>;
+  save(bar: BarId): Promise<void>;
+}
+
 export interface DeskStore {
   styleOf(account: bigint): StylePort;
+  barOf(account: bigint): BarPort;
   /** Every desktop of this account and their order. */
   desksOf(account: bigint): DesksPort;
   /** Spaces deleted on their server: their desktops go, for every account here. */
@@ -45,6 +56,8 @@ export interface DeskStore {
 
 export interface DeskRecords {
   keyOf(account: bigint): string;
+  /** The account's start-bar record: never the desktops' own. */
+  barKeyOf(account: bigint): string;
   /** Every account's desktop record key on this device. */
   keys(): Promise<readonly string[]>;
   get(key: string): Promise<unknown>;
@@ -96,6 +109,16 @@ export function deskStore({ records, locks, now, report }: DeskStoreDeps): DeskS
           return { ...r, themes: kept.themes, style: use ? { id: theme.id, plain: r.style?.plain ?? false } : kept.style };
         }),
         remove: (themeId: string): Promise<void> => update(record, (r: DeskRecord): DeskRecord => ({ ...r, ...withoutTheme({ style: r.style, themes: r.themes }, themeId) })),
+      };
+    },
+    barOf: (account: bigint): BarPort => {
+      if (account <= 0n) throw new Error(`a start bar is kept under a signed-in account, not cid ${account.toString()}`);
+      const record: string = records.barKeyOf(account);
+      return {
+        key: record,
+        // One that cannot be read is "never chose", and is left as it is until the person chooses.
+        load: async (): Promise<KeptBar> => readKeptBar(await records.get(record)),
+        save: (bar: BarId): Promise<void> => locks.run(record, (): Promise<void> => records.put(record, keptBarRecord(bar))),
       };
     },
     forgetNodes: async (nodeIds: readonly string[]): Promise<void> => {
