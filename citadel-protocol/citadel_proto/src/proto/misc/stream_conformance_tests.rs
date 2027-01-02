@@ -8,7 +8,7 @@ use citadel_io::tokio::net::{TcpListener, TcpStream};
 use citadel_io::tokio_stream::StreamExt;
 use citadel_io::{
     CertVerification, WebSocketEndpoint, WebTransportEndpoint, WebTransportListen,
-    WebTransportTimings,
+    WebTransportSocket, WebTransportTimings,
 };
 use std::time::Duration;
 
@@ -111,7 +111,7 @@ impl Connect for WebTransport {
 pub(crate) fn webtransport_listen() -> WebTransportListen {
     let identity = wtransport::Identity::self_signed(["localhost", "127.0.0.1", "::1"]).unwrap();
     WebTransportListen {
-        addr: "127.0.0.1:0".parse().unwrap(),
+        socket: WebTransportSocket::Addr("127.0.0.1:0".parse().unwrap()),
         certificate_chain_der: identity
             .certificate_chain()
             .as_slice()
@@ -134,7 +134,7 @@ pub(crate) fn webtransport_listener_at(
     host: &str,
 ) -> std::io::Result<WebTransport> {
     let listener = GenericNetworkListener::new_webtransport(WebTransportListen {
-        addr,
+        socket: WebTransportSocket::Addr(addr),
         ..webtransport_listen()
     })?;
     let port = listener.local_addr()?.port();

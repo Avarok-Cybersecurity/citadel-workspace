@@ -10,7 +10,7 @@
 
 use std::future::{Future, IntoFuture};
 use std::io;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 
 use wtransport::endpoint::IncomingSessionFuture;
@@ -21,9 +21,8 @@ pub(crate) struct ServerEndpoint {
 }
 
 impl ServerEndpoint {
-    /// Binds `config`'s QUIC transport and TLS on `addr`.
-    pub(crate) fn bind(config: &wtransport::ServerConfig, addr: SocketAddr) -> io::Result<Self> {
-        let socket = std::net::UdpSocket::bind(addr)?;
+    /// Serves `config`'s QUIC transport and TLS on `socket`.
+    pub(crate) fn new(config: &wtransport::ServerConfig, socket: UdpSocket) -> io::Result<Self> {
         let quic = quinn::Endpoint::new(
             config.quic_endpoint_config().clone(),
             Some(config.quic_config().clone()),

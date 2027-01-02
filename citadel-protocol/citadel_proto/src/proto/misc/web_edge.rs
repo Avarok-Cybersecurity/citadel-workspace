@@ -38,17 +38,29 @@ pub struct WebEdge {
 /// An edge bound to its UDP port.
 pub struct BoundWebEdge {
     endpoint: ServerEndpoint,
-    settings: Arc<WebEdge>,
+    upstreams: Arc<Upstreams>,
     sessions: Arc<Semaphore>,
+}
+
+/// What a bound edge relays to: its settings without the listener's socket and key, which the
+/// endpoint took.
+struct Upstreams {
+    upstream: Arc<Upstream>,
+    client: NativeClientConfig,
+    verification: CertVerification,
 }
 
 impl WebEdge {
     pub fn bind(self) -> io::Result<BoundWebEdge> {
-        let endpoint = server_endpoint(&self.listen)?;
+        let endpoint = server_endpoint(self.listen)?;
         Ok(BoundWebEdge {
             endpoint,
             sessions: Arc::new(Semaphore::new(self.max_sessions)),
-            settings: Arc::new(self),
+            upstreams: Arc::new(Upstreams {
+                upstream: self.upstream,
+                client: self.upstream_client,
+                verification: self.upstream_verification,
+            }),
         })
     }
 }
@@ -62,11 +74,11 @@ impl BoundWebEdge {
     pub async fn run(self) -> io::Result<()> {
         let local_addr = self.endpoint.local_addr()?;
         while let Some(incoming) = self.endpoint.accept().await {
-            let settings = self.settings.clone();
+            let upstreams = self.upstreams.clone();
             let sessions = self.sessions.clone();
             citadel_io::tokio::spawn(async move {
                 let peer = incoming.remote_address();
-                if let Err(err) = relay(incoming, &settings, sessions, local_addr).await {
+                if let Err(err) = relay(incoming, &upstreams, sessions, local_addr).await {
                     log::debug!(target: "citadel", "edge session from {peer} ended: {err}");
                 }
             });
@@ -77,12 +89,12 @@ impl BoundWebEdge {
 
 async fn relay(
     incoming: Incoming,
-    settings: &WebEdge,
+    upstreams: &Upstreams,
     sessions: Arc<Semaphore>,
     local_addr: SocketAddr,
 ) -> io::Result<()> {
     let request = incoming.await.map_err(io::Error::other)?;
-    let (upstream, _held) = match admit(settings, request.authority(), sessions) {
+    let (upstream, _held) = match admit(&*upstreams.upstream, request.authority(), sessions) {
         Ok(admitted) => admitted,
         Err(refusal) => {
             match refusal.kind() {
@@ -99,8 +111,8 @@ async fn relay(
     let mut server = super::native_ws_connect::c2s_connect_endpoint(
         None,
         &upstream,
-        &settings.upstream_client,
-        settings.upstream_verification,
+        &upstreams.client,
+        upstreams.verification,
     )
     .await?;
     citadel_io::tokio::io::copy_bidirectional(&mut client, &mut server)
@@ -112,11 +124,11 @@ async fn relay(
 /// the edge's sessions. Refused as `PermissionDenied` (answered 404) for an authority it does
 /// not relay, and as `QuotaExceeded` (answered 429) when every session is in use.
 pub(crate) fn admit(
-    settings: &WebEdge,
+    upstream: &Upstream,
     authority: &str,
     sessions: Arc<Semaphore>,
 ) -> io::Result<(WebSocketEndpoint, OwnedSemaphorePermit)> {
-    let upstream = (settings.upstream)(authority).ok_or_else(|| {
+    let upstream = upstream(authority).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!("{authority:?} is not relayed by this edge"),

@@ -18,6 +18,7 @@
  * records, the notifications, `remount()` (the tab reloaded: the pane goes and comes back while
  * the agent and the server keep what they hold) and `playTail(n)`.
  */
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import '@/index.css';
@@ -156,8 +157,9 @@ async function start(): Promise<void> {
     </MemoryRouter>,
   );
   probe.remount = (): void => {
-    render(false);
-    // The next frame, as a reloaded page mounts its pane anew.
+    // Committed before the pane is asked for again. Two plain renders are one to React when a frame
+    // comes before its first: the pane then never goes, and the app inside it is never started again.
+    flushSync((): void => render(false));
     requestAnimationFrame((): void => render(true));
   };
   render(true);

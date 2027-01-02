@@ -3,6 +3,7 @@
 //! file. Every other kernel test runs on the in-memory test store, which a second kernel cannot see.
 
 use crate::production_client::{registration, run_client};
+pub use crate::production_server::free_addr;
 use citadel_internal_service_test_common::node_settings::TestNode;
 use citadel_sdk::prelude::*;
 use citadel_sdk::prelude::{LegacyRegistration, ServerLimits};
@@ -72,12 +73,6 @@ pub async fn stop(kernel: Kernel, task: tokio::task::JoinHandle<()>) {
         .await
         .expect("the node did not stop")
         .expect("node task");
-}
-
-pub fn free_addr() -> std::net::SocketAddr {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .expect("free port")
 }
 
 /// Production's limits, but taking the account of a client that registers with a typed password:

@@ -19,7 +19,11 @@ export async function theAgentHoldsTheSession(page, label, check, t) {
   const first = opensFor(before, server);
   check(before.agent.opens.length === 1 && first.length === 1 && first[0].installId === install && first[0].actingUsername === me,
     `${label}: 5. one AppSessionOpen, for ${server} as ${me} on ${install} (${JSON.stringify(before.agent.opens.map((o) => [o.server, o.actingUsername, o.installId]))})`);
-  await page.evaluate(() => window.__page.remount());
+  const gone = await page.evaluate(() => {
+    window.__page.remount();
+    return document.querySelector('[data-testid="app-page-pane"]') === null;
+  });
+  check(gone, `${label}: 5. the page goes before it comes back, so the app is started anew`);
   const reopened = await until(page, () => window.__page.agent.mismatch !== null || window.__page.agent.matched.filter((m) => m.open === 2).length >= 2);
   await idle(page, 15_000);
   const after = await record(page);
