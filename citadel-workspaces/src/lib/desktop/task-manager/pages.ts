@@ -32,15 +32,20 @@ export function computerOf(view: MachineNow): Computer {
   };
 }
 
+/** A share of one core as a share of all of them; not known while how many there are is not. */
+const ofAllCores = (share: Figure, { cores }: Computer): Figure => (share.kind !== 'is' ? share : cores.kind !== 'is' ? cores : is(share.n / cores.n, share.sign));
+
 /** What the graph is drawn from, out of one reading. */
-export function pointOf(at: number, { machine, memory, net }: Pick<World, 'machine'> & { /** The apps' and the desktop's. */ readonly memory: Figure; readonly net: NetNow }): Point {
-  const { cpu }: Computer = computerOf(machine);
-  return { at, mem: numberOf(memory), cpu: numberOf(cpu), ...ratesTogether(net) };
+export function pointOf(at: number, { machine, memory, cpu, net }: Pick<World, 'machine'> & { /** The apps' and the desktop's. */ readonly memory: Figure; /** Theirs, of one core. */ readonly cpu: Figure; readonly net: NetNow }): Point {
+  return { at, mem: numberOf(memory), cpu: numberOf(ofAllCores(cpu, computerOf(machine))), ...ratesTogether(net) };
 }
 
 const APPS_AND_DESKTOP: readonly TaskRow['kind'][] = ['desktop', 'running'];
 /** What the rows of these kinds come to in a column. */
 const together = (rows: readonly TaskRow[], kinds: readonly TaskRow['kind'][], column: ColumnId): Figure => sumOf(rows.filter((r: TaskRow): boolean => kinds.includes(r.kind)).map((r: TaskRow): Figure => r.figures[column]));
+
+/** What the apps and the desktop take of all cores. */
+const cpuOf = (rows: readonly TaskRow[], pc: Computer): Figure => ofAllCores(together(rows, APPS_AND_DESKTOP, 'cpu'), pc);
 
 export interface Tile { readonly id: PageId; readonly label: string; readonly words: string; /** One line of scale; empty for none. */ readonly scale: string; readonly measured: boolean }
 const short = (f: Figure, unit: Unit): string => figureWords(f, unit).replace('.00 ', ' ');
@@ -59,7 +64,7 @@ export function tilesOf(world: World): readonly Tile[] {
   const used: Figure = storage.kind === 'is' ? is(storage.used) : storage.kind === 'waiting' ? WAITING : UNMEASURED;
   const of: Readonly<Record<Exclude<PageId, 'net'>, { readonly figure: Figure; readonly unit: Unit; readonly scale: string }>> = {
     mem: { figure: together(world.rows, APPS_AND_DESKTOP, 'mem'), unit: 'bytes', scale: pc.total.kind === 'is' ? `of ${short(pc.total, 'bytes')}` : '' },
-    cpu: { figure: pc.cpu, unit: 'percent', scale: `of all ${figureWords(pc.cores, 'count')} cores` },
+    cpu: { figure: cpuOf(world.rows, pc), unit: 'percent', scale: `of all ${figureWords(pc.cores, 'count')} cores` },
     disk: { figure: used, unit: 'bytes', scale: storage.kind === 'is' ? `of ${short(is(storage.limit), 'bytes')}` : '' },
     gpu: { figure: UNMEASURED, unit: 'percent', scale: '' },
   };
@@ -103,7 +108,7 @@ export function footOf(page: PageId, world: World): Foot {
       facts: [{ rows: [fact('This computer', pc.total, 'bytes'), fact('In use', pc.used, 'bytes'), fact('Free', pc.free, 'bytes')], source: AGENT }, { rows: [fact('Apps', together(rows, ['running'], 'mem'), 'bytes'), fact('The desktop', together(rows, ['desktop'], 'mem'), 'bytes'), fact('Suspended, kept on disk', together(rows, ['suspended'], 'kept'), 'bytes')], source: 'From each app’s worker. ≈ is an estimate' }],
     };
     case 'cpu': return {
-      title: 'CPU', about: 'this computer, share of all its cores', graph: lineOr(pc.cpu, percentTop(Math.max(0, ...history.map((p: Point): number => p.cpu ?? 0))), 'percent', why, 'cpu'),
+      title: 'CPU', about: `apps and the desktop, share of ${pc.cores.kind === 'is' ? `all ${figureWords(pc.cores, 'count')}` : 'all'} cores`, graph: lineOr(cpuOf(rows, pc), percentTop(Math.max(0, ...history.map((p: Point): number => p.cpu ?? 0))), 'percent', why, 'cpu'),
       facts: [{ rows: [fact('Apps', together(rows, ['running'], 'cpu'), 'percent'), fact('The desktop', together(rows, ['desktop'], 'cpu'), 'percent')], source: 'Of one core. ≥ is this window’s own' }, { rows: [fact('This computer, in use', pc.cpu, 'percent'), fact('Idle', pc.idle, 'percent'), fact('Cores', pc.cores, 'count')], source: AGENT }],
     };
     case 'disk': {

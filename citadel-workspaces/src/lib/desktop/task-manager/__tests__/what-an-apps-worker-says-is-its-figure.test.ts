@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { AppUses } from '@/lib/citadel-apps/host/app-meters';
-import { memoryTogether, NOT_ANSWERING_FROM_MS, pageMemory, silentFor, takenBy } from '../app-reads';
+import { cpuTogether, memoryTogether, NOT_ANSWERING_FROM_MS, pageMemory, silentFor, takenBy } from '../app-reads';
 import { detailsOf } from '../details';
 import { is, UNMEASURED, WAITING } from '../figure';
 import { rowsOf } from '../rows';
@@ -18,6 +18,8 @@ it('an app that has not answered is waited for, and one in no worker is not meas
 
 it('the apps and the page together are an estimate, and at least that where the browser says nothing of the page', () => {
   expect(pageMemory(null)).toEqual(UNMEASURED);
+  expect(cpuTogether(new Map([['a', { installId: 'i', memory: 1, busyMs: 1, cpu: 3, silentMs: 0 }]]), 2)).toEqual(is(5, 'least'));
+  expect(cpuTogether(null, null)).toEqual(WAITING);
   expect(memoryTogether(USES, 1000)).toEqual(is(66_536, 'about'));
   expect(memoryTogether(USES, null)).toEqual(is(65_536, 'least'));
   expect(memoryTogether(null, null)).toEqual(UNMEASURED);

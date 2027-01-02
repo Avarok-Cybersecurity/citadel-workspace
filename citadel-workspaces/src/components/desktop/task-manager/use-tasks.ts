@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import type { MachineAnswer } from '@/lib/about/watch-machine';
 import type { AppUse, AppUses } from '@/lib/citadel-apps/host/app-meters';
-import { memoryTogether } from '@/lib/desktop/task-manager/app-reads';
+import { cpuTogether, memoryTogether } from '@/lib/desktop/task-manager/app-reads';
 import { withPoint, type Point } from '@/lib/desktop/task-manager/history';
 import { NO_NET, withAnswer, type NetAnswer, type NetNow } from '@/lib/desktop/task-manager/net-reads';
 import { pointOf } from '@/lib/desktop/task-manager/pages';
@@ -65,7 +65,7 @@ export function useTasks(ports: TaskPorts, root: RefObject<HTMLElement>, pace: P
         setTasks((was: Tasks): Tasks => {
           const net: NetNow = withAnswer(was.net, known.net ?? null);
           return {
-            at, known, net, history: withPoint(was.history, pointOf(at, { machine: known.machine ?? { kind: 'asking' }, memory: memoryTogether(known.apps ?? null, heap), net })),
+            at, known, net, history: withPoint(was.history, pointOf(at, { machine: known.machine ?? { kind: 'asking' }, memory: memoryTogether(known.apps ?? null, heap), cpu: cpuTogether(known.apps ?? null, cost), net })),
             page: { heap, peak: heap === null ? was.page.peak : Math.max(heap, was.page.peak ?? 0), cost },
           };
         });

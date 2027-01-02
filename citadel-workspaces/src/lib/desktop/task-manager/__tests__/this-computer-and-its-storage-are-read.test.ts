@@ -16,12 +16,18 @@ const point = (at: number, cpu: number | null): Point => ({ at, mem: null, cpu, 
 
 describe('this computer', () => {
   const APP: Running = { key: 'a', app: 'Notepad', open: 'List', elsewhere: null, openedAt: 1000, suspends: true };
-  const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [APP], suspended: [], readings: new Map([[DESKTOP_ROW, { mem: is(Number(GB), 'about') }], ['a', { mem: is(Number(GB)) }]]), silent: new Map() });
+  const rows: readonly TaskRow[] = rowsOf({ place: 'Technology', running: [APP], suspended: [], readings: new Map([[DESKTOP_ROW, { mem: is(Number(GB), 'about'), cpu: is(4, 'least') }], ['a', { mem: is(Number(GB)), cpu: is(60) }]]), silent: new Map() });
   it('is what the apps and the desktop are measured against, and what is free is what is left', () => {
     const world: World = { machine: answer(25), storage: STORED, net: null, history: [], rows };
-    expect(tilesOf(world).slice(0, 3).map((t) => `${t.words} ${t.scale}`)).toEqual(['≈ 2.00 GB of 16 GB', '25.0 % of all 8 cores', '2.00 GB of 10 GB']);
+    expect(tilesOf(world).slice(0, 3).map((t) => `${t.words} ${t.scale}`)).toEqual(['≈ 2.00 GB of 16 GB', '≥ 8.0 % of all 8 cores', '2.00 GB of 10 GB']);
     expect(footOf('mem', world).facts[0].rows.map((r) => r.words)).toEqual(['16.00 GB', '6.00 GB', '10.00 GB']);
     expect(footOf('cpu', world).facts[1].rows.map((r) => r.words)).toEqual(['25.0 %', '75.0 %', '8']);
+  });
+  it('has the apps and the desktop measured against all its cores, in the icon and in the graph alike', () => {
+    const world: World = { machine: answer(25), storage: STORED, net: null, history: [], rows };
+    expect(footOf('cpu', world)).toMatchObject({ about: 'apps and the desktop, share of all 8 cores', graph: { lines: [{ words: '≥ 8.0 %' }] } });
+    expect(tilesOf({ ...world, machine: { kind: 'missing', why: 'older' } })[1]).toMatchObject({ words: 'Not measured', scale: '' });
+    expect(tilesOf({ ...world, machine: { kind: 'asking' } })[1]).toMatchObject({ words: 'No figure yet', scale: '' });
   });
   it('that no agent reads has no size to measure them against', () => {
     expect(tilesOf({ machine: { kind: 'missing', why: 'older' }, storage: STORED, net: null, history: [], rows })[0]).toMatchObject({ words: '≈ 2.00 GB', scale: '' });
@@ -30,7 +36,8 @@ describe('this computer', () => {
     expect(computerOf(answer(null)).cpu).toEqual(WAITING);
     expect(computerOf(answer(null)).cores).toEqual(is(8));
     expect(computerOf({ kind: 'asking' }).used).toEqual(WAITING);
-    expect(pointOf(5, { machine: answer(null), memory: is(7), net: NO_NET })).toMatchObject({ at: 5, cpu: null, mem: 7 });
+    expect(pointOf(5, { machine: answer(null), memory: is(7), cpu: is(64), net: NO_NET })).toMatchObject({ at: 5, cpu: 8, mem: 7 });
+    expect(pointOf(5, { machine: { kind: 'asking' }, memory: is(7), cpu: is(64), net: NO_NET }).cpu).toBeNull();
   });
 });
 

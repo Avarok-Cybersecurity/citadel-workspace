@@ -1,6 +1,6 @@
 /** The rows of the Task Manager out of what its desktop and its sources say. Pure. */
 import type { AppUse, AppUses } from '@/lib/citadel-apps/host/app-meters';
-import { pageMemory, silentFor, takenBy } from '@/lib/desktop/task-manager/app-reads';
+import { pageCpu, pageMemory, silentFor, takenBy } from '@/lib/desktop/task-manager/app-reads';
 import { is, WAITING } from '@/lib/desktop/task-manager/figure';
 import { movedBy } from '@/lib/desktop/task-manager/net-reads';
 import { DESKTOP_ROW, rowsOf, suspendedRow, type Figures, type Readings, type TaskRow } from '@/lib/desktop/task-manager/rows';
@@ -17,7 +17,7 @@ type Read = Partial<Figures>;
 const pageRead = ({ at, page }: Tasks): Read => ({
   mem: at === null ? WAITING : pageMemory(page.heap),
   peak: at === null ? WAITING : pageMemory(page.peak),
-  cpu: page.cost === null ? WAITING : is(page.cost, 'least'),
+  cpu: pageCpu(page.cost),
 });
 
 export function readingsOf(desk: TaskDesk, tasks: Tasks, storage: StorageRead): Readings {
