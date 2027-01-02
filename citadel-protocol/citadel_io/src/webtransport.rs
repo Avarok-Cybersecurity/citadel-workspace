@@ -3,6 +3,8 @@
 //! before, WebSocket only.
 
 use std::fmt;
+use std::io;
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,12 +20,32 @@ pub struct WebTransportTimings {
     pub max_idle: Duration,
 }
 
-/// A server's WebTransport listener: where it binds (UDP), the TLS identity browsers verify for
+/// Where a server's WebTransport listener gets its UDP socket.
+#[derive(Debug)]
+pub enum WebTransportSocket {
+    /// Bind this address when the listener starts.
+    Addr(SocketAddr),
+    /// Accept on this already-bound socket. Nothing is rebound, so no other socket can take the
+    /// port between the caller learning it and the listener starting.
+    Bound(UdpSocket),
+}
+
+impl WebTransportSocket {
+    /// The bound socket, binding it now if only its address was given.
+    pub fn bind(self) -> io::Result<UdpSocket> {
+        match self {
+            Self::Addr(addr) => UdpSocket::bind(addr),
+            Self::Bound(socket) => Ok(socket),
+        }
+    }
+}
+
+/// A server's WebTransport listener: its UDP socket, the TLS identity browsers verify for
 /// its hostname, and its timings. The identity is DER: the certificate chain, leaf first, and
 /// the PKCS#8 private key. There is no self-signed default; a browser refuses one unless it is
 /// pinned by hash, so the identity is always the caller's choice.
 pub struct WebTransportListen {
-    pub addr: std::net::SocketAddr,
+    pub socket: WebTransportSocket,
     pub certificate_chain_der: Vec<Vec<u8>>,
     pub private_key_pkcs8_der: Vec<u8>,
     pub timings: WebTransportTimings,
@@ -32,7 +54,7 @@ pub struct WebTransportListen {
 impl fmt::Debug for WebTransportListen {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WebTransportListen")
-            .field("addr", &self.addr)
+            .field("socket", &self.socket)
             .field("certificates", &self.certificate_chain_der.len())
             .field("timings", &self.timings)
             .finish_non_exhaustive()
@@ -118,7 +140,7 @@ mod tests {
     #[test]
     fn a_listener_prints_its_address_and_certificate_count_never_its_key() {
         let listen = WebTransportListen {
-            addr: "127.0.0.1:4433".parse().unwrap(),
+            socket: WebTransportSocket::Addr("127.0.0.1:4433".parse().unwrap()),
             certificate_chain_der: vec![vec![0x30, 0x82], vec![0x30, 0x83]],
             private_key_pkcs8_der: b"PRIVATE-KEY-BYTES".to_vec(),
             timings: TIMINGS,

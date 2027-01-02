@@ -72,7 +72,7 @@ fn webtransport_listen(
     cert: &rcgen::CertifiedKey<rcgen::KeyPair>,
 ) -> Result<WebTransportListen, Box<dyn std::error::Error>> {
     Ok(WebTransportListen {
-        addr: format!("127.0.0.1:{WT_PORT}").parse()?,
+        socket: WebTransportSocket::Addr(format!("127.0.0.1:{WT_PORT}").parse()?),
         certificate_chain_der: vec![cert.cert.der().to_vec()],
         private_key_pkcs8_der: cert.signing_key.serialize_der(),
         // Test values: noticed within the browser test's deadline.

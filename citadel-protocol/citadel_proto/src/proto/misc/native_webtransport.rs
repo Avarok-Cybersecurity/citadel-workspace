@@ -97,11 +97,11 @@ impl AsyncWrite for WebTransportByteStream {
 }
 
 impl GenericNetworkListener {
-    /// A listener that accepts WebTransport sessions on `addr` (UDP) and hands each session's
+    /// A listener that accepts WebTransport sessions on `listen`'s UDP socket and hands each session's
     /// first bidirectional stream on as `GenericNetworkStream::WebTransport`. Like the WebSocket
     /// listener it sends no `FirstPacket`: the session's CONNECT is the negotiation.
     pub fn new_webtransport(listen: citadel_io::WebTransportListen) -> io::Result<Self> {
-        let endpoint = server_endpoint(&listen)?;
+        let endpoint = server_endpoint(listen)?;
         let local_addr = endpoint.local_addr()?;
         let (send, recv) = citadel_io::tokio::sync::mpsc::channel(1024);
 
@@ -134,16 +134,18 @@ impl GenericNetworkListener {
 /// A server endpoint taking WebTransport sessions as `listen` says. Browsers reach it as well as
 /// our clients, so it admits `pq_tls::SHARED_LISTENER`.
 pub(crate) fn server_endpoint(
-    listen: &citadel_io::WebTransportListen,
+    listen: citadel_io::WebTransportListen,
 ) -> io::Result<ServerEndpoint> {
+    let tls = tls(&listen)?;
+    let socket = listen.socket.bind()?;
     let config = wtransport::ServerConfig::builder()
-        .with_bind_address(listen.addr)
-        .with_custom_tls(tls(listen)?)
+        .with_bind_address(socket.local_addr()?)
+        .with_custom_tls(tls)
         .keep_alive_interval(Some(listen.timings.keep_alive))
         .max_idle_timeout(Some(listen.timings.max_idle))
         .map_err(|err| generic_error(format!("WebTransport idle timeout: {err}")))?
         .build();
-    ServerEndpoint::bind(&config, listen.addr)
+    ServerEndpoint::new(&config, socket)
 }
 
 fn tls(
