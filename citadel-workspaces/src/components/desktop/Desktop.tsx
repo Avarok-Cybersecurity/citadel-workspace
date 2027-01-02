@@ -37,7 +37,7 @@ import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { appIdsOf } from '@/lib/node-tabs/tab-list';
 import { fileManagerTargetOf } from '@/lib/recent-files/recent-file-location';
 import type { RecentFile } from '@/lib/recent-files/recent-file';
-import { FILES_ENTRY, LAUNCHER_ENTRY, type DeskEntry, type RecentTile } from './desk-entries';
+import { FILES_ENTRY, LAUNCHER_ENTRY, TASK_MANAGER_ENTRY, type DeskEntry, type RecentTile } from './desk-entries';
 import { DeskMark } from './DeskMark';
 import { DeskPortsProvider, type DeskPorts } from './desk-ports';
 import type { FilesAsk } from './FilesWindow';
@@ -62,6 +62,7 @@ import { paneFileOf } from './use-files-desk';
 import { useDeskStyle, type DeskStyle } from './use-desk-style';
 import { pathTo } from '@/lib/desktop/desk-map';
 import type { SaveHome } from './looks/shell/SaveSheet';
+import { taskDeskOf } from './task-manager/task-desk';
 import { useAppWindows, type AppWindowsLive } from './use-app-windows';
 import { useDeskEntries, type DeskEntries } from './use-desk-entries';
 import { useRecentFiles, useRecentTiles } from './use-desk-recents';
@@ -145,7 +146,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
     return (): void => { void model.change({ kind: 'add', appId: app.appId }).then((added: boolean): void => { if (added) toast({ title: `${entry.name} is now a tab`, description: 'Everyone who can see this space has it.' }); }); };
   };
   const launcher: LauncherProps = {
-    recents, apps: [FILES_ENTRY, ...entries.apps], appsKnown: hereOf(base).kind === 'known', onOpen: openEntry,
+    recents, apps: [FILES_ENTRY, ...entries.apps, TASK_MANAGER_ENTRY], appsKnown: hereOf(base).kind === 'known', onOpen: openEntry,
     onStore: (): void => ports.openAppStore({ kind: 'browse' }), onStyle: (): void => setChoosing(true), addTabFor: tabFor,
   };
   const [backing, setBacking] = useState<boolean>(false);
@@ -164,6 +165,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
     const its: Desk = live.desk(at);
     if (win.app.kind === 'launcher') return <Launcher {...launcher} />;
     if (win.app.kind === 'about') return ports.aboutPane();
+    if (win.app.kind === 'task-manager') return ports.taskPane(taskDeskOf({ account: signedIn, desks, drawn: visited, current, nameOf, windows, entryFor: entries.entryFor, dispatchOn: (id: string, action): void => live.desk(id).dispatch(action), goTo: (to: string): void => act({ kind: 'go', to }) }));
     const base: string = baseOf(at);
     if (win.app.kind === 'files') return <DeskFilesPane desk={its} account={signedIn} spaceId={base} here={hereOf(base)} reaching={reachingIn(base)} path={filesPathOf(at)} ask={filesAsk?.desk === at ? filesAsk : null} onAsked={filesAsked} />;
     return <ports.Space nodeId={base} onHere={null}>{ports.appPane(win.app.appId, frameKey(desks, { desk: at, id: win.id }), paneFileOf(win.app, signedIn, its.dispatch, homeOn(its, filesPathOf(at))))}</ports.Space>;
@@ -226,7 +228,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   const shell: DeskShellProps = {
     bar,
     state: memory.desk, area, onArea: live.setArea, dispatch, entryOf: (win: DeskWindow, at: string = current): DeskEntry => windows.entryOf(win, at), windowIn: windows.of, suspended: windows.suspended,
-    saveHome: (id: string): SaveHome | null => { const home: string | null = homeOn(live.desk(id), filesPathOf(id)); return signedIn === null || home === null ? null : { account: signedIn, home }; }, entryFor: entries.entryFor, entries: [FILES_ENTRY, LAUNCHER_ENTRY, ...entries.apps], recents, onOpen: openEntry, onPlace,
+    saveHome: (id: string): SaveHome | null => { const home: string | null = homeOn(live.desk(id), filesPathOf(id)); return signedIn === null || home === null ? null : { account: signedIn, home }; }, entryFor: entries.entryFor, entries: [FILES_ENTRY, LAUNCHER_ENTRY, ...entries.apps, TASK_MANAGER_ENTRY], recents, onOpen: openEntry, onPlace,
     launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, clock: useClock(clock), content, path, onDesk: enter, strip, notice, peopleIn: (win: DeskWindow, at: string) => people.of(frameKey(desks, { desk: at, id: win.id })),
     organisation: (props): ReactNode => <Suspense fallback={null}><OrgView {...props} here={base} onPlaceDesk={on?.place === base} node={map.node} ports={org} deskIn={deskIn} entryFor={entries.entryFor} appOf={(w: WindowAt): WindowApp | null => windowAt(desks, w)?.app ?? null}
       onEnter={enter} onPut={(w: WindowAt, id: string): void => { if (w.desk === id) { act({ kind: 'go', to: id }); return; } carry(w, id, { rect: middle(windowAt(desks, w)), mode: 'normal' }); act({ kind: 'go', to: id }); }} onCloseDesk={closeDesk} say={(text: string): void => say(text, null)} /></Suspense>,

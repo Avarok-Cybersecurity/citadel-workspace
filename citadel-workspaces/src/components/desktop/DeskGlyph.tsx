@@ -9,6 +9,7 @@ import { Folder, Info } from 'lucide-react';
 import { AppIconImage } from '@/components/citadel-apps/marketplace/AppIconImage';
 import { FileTypeIcon } from '@/lib/file-icons/file-icon';
 import { appMark, labelPieces, type AppMark } from '@/lib/desktop/app-mark';
+import { SquareActivity } from './desktop-icons';
 import type { DeskEntry, RecentTile } from './desk-entries';
 import { LookGlyph } from './looks/look-context';
 
@@ -22,7 +23,7 @@ export function DeskGlyph({ entry, size }: { entry: DeskEntry; size: number }): 
   }
   return (
     <span aria-hidden="true" className="desk-glyph" data-tone={entry.app.kind === 'files' ? 'accent' : 'hue'} style={box(size)}>
-      {entry.app.kind === 'about' ? <Info size={Math.round(size * 0.58)} /> : <LookGlyph name={entry.app.kind === 'files' ? 'files' : 'apps'} size={Math.round(size * 0.58)} />}
+      {entry.app.kind === 'task-manager' ? <SquareActivity size={Math.round(size * 0.58)} /> : entry.app.kind === 'about' ? <Info size={Math.round(size * 0.58)} /> : <LookGlyph name={entry.app.kind === 'files' ? 'files' : 'apps'} size={Math.round(size * 0.58)} />}
     </span>
   );
 }

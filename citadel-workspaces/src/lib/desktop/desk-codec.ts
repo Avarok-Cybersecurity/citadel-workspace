@@ -27,7 +27,7 @@ const list = (value: unknown): unknown[] => { if (!Array.isArray(value)) throw n
 
 function readApp(raw: unknown): WindowApp {
   const a: Fields = fields(raw);
-  if (a.kind === 'launcher' || a.kind === 'files' || a.kind === 'about') return { kind: a.kind };
+  if (a.kind === 'launcher' || a.kind === 'files' || a.kind === 'about' || a.kind === 'task-manager') return { kind: a.kind };
   if (a.kind === 'app' && typeof a.appId === 'string' && a.appId !== '') return typeof a.file === 'string' && a.file.startsWith('/') ? { kind: 'app', appId: a.appId, file: a.file } : { kind: 'app', appId: a.appId };
   throw new Error(SHAPE);
 }

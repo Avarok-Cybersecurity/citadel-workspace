@@ -15,7 +15,7 @@ import { AppZoneContext, type AppZoneEnvironment } from '@/components/office/app
 import { labelFromAppId } from '@/components/office/tabs/use-app-tab-names';
 import type { WindowApp } from '@/lib/desktop/window-types';
 import { deskPlacementOf } from '@/lib/desktop/app-placement';
-import { ABOUT_ENTRY, FILES_ENTRY, LAUNCHER_ENTRY, type DeskEntry } from './desk-entries';
+import { ABOUT_ENTRY, FILES_ENTRY, LAUNCHER_ENTRY, TASK_MANAGER_ENTRY, type DeskEntry } from './desk-entries';
 
 export interface DeskEntries {
   /** The apps that reach this space, in name order. */
@@ -48,6 +48,7 @@ export function useDeskEntries(reaching: readonly AppInstall[], also: readonly s
       if (app.kind === 'files') return FILES_ENTRY;
       if (app.kind === 'launcher') return LAUNCHER_ENTRY;
       if (app.kind === 'about') return ABOUT_ENTRY;
+      if (app.kind === 'task-manager') return TASK_MANAGER_ENTRY;
       const known: ListedApp | undefined = listed.get(app.appId);
       // A window on a file is called what the file is.
       return { app, name: app.file?.slice(app.file.lastIndexOf('/') + 1) ?? known?.manifest.name ?? labelFromAppId(app.appId), icon: known?.manifest.icon ?? null };

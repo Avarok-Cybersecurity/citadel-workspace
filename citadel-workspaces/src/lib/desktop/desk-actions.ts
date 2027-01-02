@@ -11,7 +11,7 @@ import type { CreatableFile } from './create-file';
 import type { StorageHere } from './desk-files';
 import type { GlyphName } from './looks/look-spec';
 import type { ShareMode } from './strip';
-import { openAbout, type DeskAction, type DeskTask, type DeskWindow } from './window-types';
+import { openAbout, openTaskManager, type DeskAction, type DeskTask, type DeskWindow } from './window-types';
 
 /** The places a shell offers besides apps. */
 export type DeskPlace = 'files' | 'network' | 'store' | 'all-apps' | 'style' | 'background' | 'close-desktop';
@@ -132,6 +132,7 @@ export function groundRows({ creatable, storage, windows, share }: GroundAsked):
     { ...PLACES.style, hint: null },
     ...seen,
     LINE,
+    item('task-manager', 'Task Manager', { kind: 'desk', action: openTaskManager }),
     item('about', 'About', { kind: 'desk', action: openAbout }, { glyph: 'about' }),
   ];
 }
@@ -157,6 +158,7 @@ export function windowRows(win: DeskWindow, tasks: readonly DeskTask[] | null): 
     desk('minimise', 'Minimise', { kind: 'minimise', id }),
     ...grouping,
     LINE,
+    ...(win.app.kind === 'task-manager' ? [] : [desk('task-manager', 'Task Manager', openTaskManager)]),
     desk('close', 'Close', { kind: 'close', id }),
   ];
 }

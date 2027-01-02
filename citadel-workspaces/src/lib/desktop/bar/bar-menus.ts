@@ -7,7 +7,7 @@
 import type { MenuRole } from '@/lib/citadel-apps/sdk/generated/MenuRole';
 import type { GroundDo, MenuRow } from '../desk-actions';
 import type { ShareMode } from '../strip';
-import type { DeskAction, DeskWindow } from '../window-types';
+import { openAbout, openTaskManager, type DeskAction, type DeskWindow } from '../window-types';
 
 export type BarMark = 'none' | 'tick' | 'radio';
 export interface BarItem {
@@ -76,7 +76,8 @@ export function deskMenus({ ground, looks, look, above, share }: DeskAsked): rea
   const icons: readonly BarRow[] = ground === null ? [] : fromGround(ground, ['tidy-icons', 'sort-icons']);
   return [
     { id: 'desktop', label: 'Desktop', rows: [
-      item('about', 'About this desktop', { kind: 'desk', action: { kind: 'open', app: { kind: 'about' }, reuse: true } }),
+      item('about', 'About this desktop', { kind: 'desk', action: openAbout }),
+      item('task-manager', 'Task Manager', { kind: 'desk', action: openTaskManager }),
       ...(share === null ? [item('share', 'Who may see it', { kind: 'share', as: 'off' }, { off: 'This desktop is private', note: 'Only you' })]
         : [item('share', 'Others see which apps are open', { kind: 'share', as: share === 'off' ? 'read' : 'off' }, { mark: share === 'off' ? 'none' : 'tick' })]),
     ] },
@@ -102,6 +103,7 @@ export function appMenu(win: DeskWindow, name: string, windows: readonly DeskWin
   const same: number[] = windows.filter((w: DeskWindow): boolean => w.app.kind === app.kind && (app.kind !== 'app' || (w.app.kind === 'app' && w.app.appId === app.appId))).map((w: DeskWindow): number => w.id);
   return { id: 'app', label: name, rows: [
     ...(app.kind === 'app' ? [item('about-app', `About ${name}`, { kind: 'app-page', appId: app.appId }), LINE] : []),
+    ...(app.kind === 'task-manager' ? [] : [item('task-manager', 'Task Manager', { kind: 'desk', action: openTaskManager })]),
     item('close-all', same.length > 1 ? `Close all ${same.length} of its windows` : 'Close its window', { kind: 'close-all', ids: same }),
   ] };
 }

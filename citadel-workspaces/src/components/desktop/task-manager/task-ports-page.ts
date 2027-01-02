@@ -1,0 +1,38 @@
+/** The Task Manager's ports on a workspace page. */
+import { useCallback, useMemo } from 'react';
+import { PAGE_ABOUT_PORTS } from '@/components/about/about-ports';
+import { useServerRevfsTree } from '@/hooks/useServerRevfsTree';
+import type { UseServerRevfsTreeResult } from '@/hooks/useRevfsTree-types';
+import { askMachine, type MachineAnswer } from '@/lib/about/watch-machine';
+import type { StorageNow } from '@/lib/desktop/task-manager/pages';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { findNode } from '@/lib/revfs/tree-operations';
+import { storageOf } from '../use-desk-folder';
+import type { StorageHere } from '@/lib/desktop/desk-files';
+import { deskClock } from '../page-clock';
+import type { StorageRead, TaskPorts } from './task-ports';
+
+function usePageStorage(account: bigint | null): StorageRead {
+  const files: UseServerRevfsTreeResult = useServerRevfsTree(account);
+  const { tree, storageUsed, storageQuota, storageOffer, error } = files;
+  const now: StorageNow = useMemo((): StorageNow => {
+    if (error === null && (storageOffer.kind === 'checking' || (storageOffer.kind !== 'refused' && tree === null))) return { kind: 'waiting' };
+    const here: StorageHere = storageOf({ storageOffer, error, tree }, '/');
+    return here.kind === 'off' ? { kind: 'unmeasured', why: here.why } : { kind: 'is', used: storageUsed, limit: storageQuota };
+  }, [tree, storageUsed, storageQuota, storageOffer, error]);
+  const sizeOf: StorageRead['sizeOf'] = useCallback((path: string): number | null => (tree === null ? null : findNode(tree, path)?.fileMetadata?.fileSize ?? null), [tree]);
+  return useMemo((): StorageRead => ({ now, sizeOf }), [now, sizeOf]);
+}
+
+/** Chromium's alone, and not in TypeScript's DOM library. */
+function heap(): number | null {
+  const used: unknown = (performance as { readonly memory?: { readonly usedJSHeapSize?: unknown } }).memory?.usedJSHeapSize;
+  return typeof used === 'number' && used > 0 ? used : null;
+}
+
+export const PAGE_TASK_PORTS: TaskPorts = {
+  now: deskClock.now, after: deskClock.after, shown: PAGE_ABOUT_PORTS.shown, stopwatch: (): number => performance.now(), heap,
+  // The page's own agent never reads a computer, whatever it was asked: that is not an old one.
+  machine: (): Promise<MachineAnswer> => (agentMode.get() === 'worker' ? Promise.resolve({ kind: 'missing', why: 'in-page' }) : askMachine(PAGE_ABOUT_PORTS.machine)),
+  useStorage: usePageStorage,
+};

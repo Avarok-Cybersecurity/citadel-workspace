@@ -23,6 +23,7 @@ const OPENS_AT: Record<WindowApp['kind'], { readonly w: number; readonly h: numb
   launcher: { w: 720, h: 520 },
   files: { w: 920, h: 580 },
   about: { w: 460, h: 650 },
+  'task-manager': { w: 1024, h: 672 },
   app: { w: 880, h: 600 },
 };
 
@@ -31,12 +32,14 @@ const within = (value: number, low: number, high: number): number => Math.max(lo
 export interface Size { readonly w: number; readonly h: number }
 /** The file explorer's narrow layout, with its tools and the window's controls in one bar, fits from here. */
 const FILES_MIN: Size = { w: 380, h: 300 };
+/** The Task Manager's icons, tools, a few rows and its foot. */
+const TASKS_MIN: Size = { w: 380, h: 420 };
 const ANY_MIN: Size = { w: MIN_W, h: MIN_H };
 /** An app's window holds its place: the place's own least height, the line that says who sees it, and the tallest title bar a look has. Lower than this the place's last control lay under the window's edge. */
 const APP_MIN: Size = { w: MIN_W, h: APP_PLACE_MIN_H + WHO_SEES_ROOM + TOKEN_LIMITS.titleHeight.max };
 /** The smallest a window of `app` may be made. */
 export function minSizeOf(app: WindowApp): Size {
-  return app.kind === 'files' ? FILES_MIN : app.kind === 'app' ? APP_MIN : ANY_MIN;
+  return app.kind === 'files' ? FILES_MIN : app.kind === 'app' ? APP_MIN : app.kind === 'task-manager' ? TASKS_MIN : ANY_MIN;
 }
 
 /** `rect` no smaller than `min` (a window's own smallest size), no larger than the area, and with its title bar in reach. */

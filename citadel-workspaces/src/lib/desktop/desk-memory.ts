@@ -55,9 +55,9 @@ export const MAX_WINDOWS: number = 24;
 export const MAX_DESKS: number = 60;
 export const EMPTY_RECORD: DeskRecord = { nodes: [], style: null, themes: [], strip: EMPTY_STRIP };
 
-/** `recents` with `app` now first. The launcher is how apps are opened, and About is no app: neither is ever one of them. */
+/** `recents` with `app` now first. The launcher is how apps are opened, and About and the Task Manager are no apps: none is ever one of them. */
 export function withOpened(recents: readonly RecentApp[], app: WindowApp, now: number): readonly RecentApp[] {
-  if (app.kind === 'launcher' || app.kind === 'about') return recents;
+  if (app.kind === 'launcher' || app.kind === 'about' || app.kind === 'task-manager') return recents;
   const opened: WindowApp = withoutFile(app);
   return [{ app: opened, at: now }, ...recents.filter((r: RecentApp): boolean => appKey(r.app) !== appKey(opened))].slice(0, MAX_RECENTS);
 }
