@@ -5,6 +5,8 @@ import { useServerRevfsTree } from '@/hooks/useServerRevfsTree';
 import type { UseServerRevfsTreeResult } from '@/hooks/useRevfsTree-types';
 import { askMachine, type MachineAnswer } from '@/lib/about/watch-machine';
 import type { StorageNow } from '@/lib/desktop/task-manager/pages';
+import type { AppUses } from '@/lib/citadel-apps/host/app-meters';
+import { pageAppMeters } from '@/lib/citadel-apps/runtime/page-app-meters';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { findNode } from '@/lib/revfs/tree-operations';
 import { storageOf } from '../use-desk-folder';
@@ -34,5 +36,6 @@ export const PAGE_TASK_PORTS: TaskPorts = {
   now: deskClock.now, after: deskClock.after, shown: PAGE_ABOUT_PORTS.shown, stopwatch: (): number => performance.now(), heap,
   // The page's own agent never reads a computer, whatever it was asked: that is not an old one.
   machine: (): Promise<MachineAnswer> => (agentMode.get() === 'worker' ? Promise.resolve({ kind: 'missing', why: 'in-page' }) : askMachine(PAGE_ABOUT_PORTS.machine)),
+  apps: (keys: readonly string[]): Promise<AppUses> => pageAppMeters.read(keys),
   useStorage: usePageStorage,
 };

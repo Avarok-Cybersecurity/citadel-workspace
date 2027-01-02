@@ -61,7 +61,7 @@ describe('the large icons and their pages, with nothing known', () => {
     }
   });
   it('say why where the agent said why', () => {
-    const { graph } = footOf('mem', nothing);
+    const { graph } = footOf('cpu', nothing);
     expect(graph.kind === 'none' && graph.text).toMatch(/too old/);
   });
   it('say in one sentence why there is no GPU', () => {

@@ -26,6 +26,7 @@ import type { AgentLink } from './agent-link';
 import type { PortWorld } from './host-ports';
 import { pageArtifactVerifier, wasmAppSignatureCheck } from './verifier';
 import type { ZoneAudit } from './zone-close';
+import { pageAppMeters } from './page-app-meters';
 import { pageInputHold } from './input-hold';
 import { animationFrames } from './zone-input';
 import { createAppZoneRuntime } from './zone-runtime';
@@ -129,7 +130,7 @@ function theme(): Readonly<Record<string, string>> {
 export const pageAppZoneRuntime: AppZoneRuntime = createAppZoneRuntime({
   transport: sessionAppsTransport, verifier, policy, clock,
   slots: new InstanceSlots(policy.maxLiveInstancesPerPage),
-  spawn: spawnAppWorker,
+  spawn: spawnAppWorker, meters: pageAppMeters,
   frames: animationFrames,
   watch: pageZoneWatchers,
   newInstanceId: (): string => crypto.randomUUID(),

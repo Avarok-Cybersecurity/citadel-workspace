@@ -37,7 +37,7 @@ export function TaskManager({ desk, ports }: TaskManagerProps & { ports: TaskPor
   const search: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
   const panel: string = useId();
   const [view, act]: [ViewState, Dispatch<ViewDo>] = useReducer(viewReducer, FIRST_VIEW);
-  const tasks: Tasks = useTasks(ports, root, view.pace);
+  const tasks: Tasks = useTasks(ports, root, view.pace, desk.running.map((r: RunningApp): string => r.key));
   const storage: StorageRead = ports.useStorage(desk.account);
   const width: number = useTaskWidth(root);
   const mobile: boolean = useIsMobile();

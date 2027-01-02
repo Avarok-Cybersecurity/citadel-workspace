@@ -97,7 +97,7 @@ async function theTaskManagerFitsEveryWidth({ page, url, viewport }) {
 theTaskManagerFitsEveryWidth.colourBlind = true;
 
 async function whatIsNotMeasuredIsNeverAZero({ page, url, viewport }) {
-  await open(page, url, '&agent=older&storage=off&heap=none');
+  await open(page, url, '&agent=older&storage=off&heap=none&apps=none');
   await page.waitForFunction((tiles) => document.querySelectorAll('.tm-tv[data-measured="false"]').length === tiles && ![...document.querySelectorAll('.tm-tv')].some((el) => el.textContent !== 'Not measured'), PAGES.length, { timeout: 5000 });
   assert.equal(await askedOf(page), 0, 'an agent that cannot answer is asked');
   const cells = await page.locator(phoneOf(viewport) ? '.tm-cv' : '.tm-c').allTextContents();

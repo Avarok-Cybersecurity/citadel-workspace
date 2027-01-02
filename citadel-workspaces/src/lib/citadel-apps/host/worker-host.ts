@@ -72,11 +72,12 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     },
   };
 
+  const pagesNow = (): number => (guest === null ? memoryPages : guest.memory.buffer.byteLength / PAGE_BYTES);
   const trap = (seq: number, error: unknown): void => {
     dead = true;
     life.abort();
     const message: string = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    channel.post({ kind: 'trapped', seq, message, memoryPages: guest === null ? memoryPages : guest.memory.buffer.byteLength / PAGE_BYTES });
+    channel.post({ kind: 'trapped', seq, message, memoryPages: pagesNow() });
   };
 
   const deliver = (g: Guest, bytes: Uint8Array): void => withBytes(g, bytes, g.event);
@@ -224,6 +225,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
         return;
       case 'resize': resize(msg.seq, msg.width, msg.height, msg.dpr); return;
       case 'stop': stop.asked(msg.afterMs); return;
+      case 'measure': channel.post({ kind: 'measured', memoryPages: pagesNow() }); return;
       case 'close': close(msg.reason); return;
       case 'port_reply': {
         const resolve: ((a: PortAnswer) => void) | undefined = waiting.get(msg.id);

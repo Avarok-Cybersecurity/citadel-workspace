@@ -6,7 +6,7 @@ import { MISSING_WORDS } from '@/lib/about/figures';
 import type { MachineNow } from '@/lib/about/watch-machine';
 import { PAGES, type ColumnId, type Page, type PageId } from './columns';
 import { figureWords, inUnit, is, NO_GPU, NOT_MEASURED, numberOf, sumOf, UNMEASURED, WAITING, type Figure, type Unit } from './figure';
-import { percentTop, type Point, type Series } from './history';
+import { percentTop, roundTop, type Point, type Series } from './history';
 import type { TaskRow } from './rows';
 
 /** The person's storage on the workspace's server. */
@@ -32,10 +32,14 @@ export function computerOf(view: MachineNow): Computer {
 }
 
 /** What the graph is drawn from, out of one reading. */
-export function pointOf(at: number, { machine }: Pick<World, 'machine'>): Point {
-  const { used, cpu }: Computer = computerOf(machine);
-  return { at, mem: numberOf(used), cpu: numberOf(cpu), up: null, dn: null };
+export function pointOf(at: number, { machine, memory }: Pick<World, 'machine'> & { /** The apps' and the desktop's. */ readonly memory: Figure }): Point {
+  const { cpu }: Computer = computerOf(machine);
+  return { at, mem: numberOf(memory), cpu: numberOf(cpu), up: null, dn: null };
 }
+
+const APPS_AND_DESKTOP: readonly TaskRow['kind'][] = ['desktop', 'running'];
+/** What the rows of these kinds come to in a column. */
+const together = (rows: readonly TaskRow[], kinds: readonly TaskRow['kind'][], column: ColumnId): Figure => sumOf(rows.filter((r: TaskRow): boolean => kinds.includes(r.kind)).map((r: TaskRow): Figure => r.figures[column]));
 
 export interface Tile { readonly id: PageId; readonly label: string; readonly words: string; /** One line of scale; empty for none. */ readonly scale: string; readonly measured: boolean }
 const short = (f: Figure, unit: Unit): string => figureWords(f, unit).replace('.00 ', ' ');
@@ -45,7 +49,7 @@ export function tilesOf(world: World): readonly Tile[] {
   const { storage } = world;
   const used: Figure = storage.kind === 'is' ? is(storage.used) : storage.kind === 'waiting' ? WAITING : UNMEASURED;
   const of: Readonly<Record<PageId, { readonly figure: Figure; readonly unit: Unit; readonly scale: string }>> = {
-    mem: { figure: pc.used, unit: 'bytes', scale: `of ${short(pc.total, 'bytes')}` },
+    mem: { figure: together(world.rows, APPS_AND_DESKTOP, 'mem'), unit: 'bytes', scale: pc.total.kind === 'is' ? `of ${short(pc.total, 'bytes')}` : '' },
     cpu: { figure: pc.cpu, unit: 'percent', scale: `of all ${figureWords(pc.cores, 'count')} cores` },
     disk: { figure: used, unit: 'bytes', scale: storage.kind === 'is' ? `of ${short(is(storage.limit), 'bytes')}` : '' },
     net: { figure: UNMEASURED, unit: 'rate', scale: '' },
@@ -66,9 +70,6 @@ export interface Foot { readonly title: string; readonly about: string; readonly
 const fact = (label: string, figure: Figure, unit: Unit): Fact => ({ label, words: figureWords(figure, unit), measured: figure.kind !== 'unmeasured' && figure.kind !== 'waiting' });
 const unmeasured = (...labels: readonly string[]): readonly Fact[] => labels.map((l: string): Fact => fact(l, UNMEASURED, 'count'));
 
-/** What the rows of one kind come to in a column. */
-const together = (rows: readonly TaskRow[], kind: TaskRow['kind'], column: ColumnId): Figure => sumOf(rows.filter((r: TaskRow): boolean => r.kind === kind).map((r: TaskRow): Figure => r.figures[column]));
-
 /** A line once there is a figure; before that, why there is none. */
 function lineOr(figure: Figure, max: number, unit: Unit, why: string, series: Series): Graph {
   if (figure.kind === 'waiting') return { kind: 'none', head: 'No figures yet', text: 'The first ones arrive in a moment.' };
@@ -84,12 +85,13 @@ export function footOf(page: PageId, world: World): Foot {
   const { storage, history, rows } = world;
   switch (page) {
     case 'mem': return {
-      title: 'Memory', about: 'this computer, last minute', graph: lineOr(pc.used, numberOf(pc.total) ?? 1, 'bytes', why, 'mem'),
-      facts: [{ rows: [fact('This computer', pc.total, 'bytes'), fact('In use', pc.used, 'bytes'), fact('Free', pc.free, 'bytes')], source: AGENT }, { rows: [fact('Apps', together(rows, 'running', 'mem'), 'bytes'), fact('The desktop', together(rows, 'desktop', 'mem'), 'bytes'), fact('Kept on disk', together(rows, 'suspended', 'kept'), 'bytes')], source: '≈ is this browser’s estimate' }],
+      title: 'Memory', about: 'apps and the desktop, last minute',
+      graph: lineOr(together(rows, APPS_AND_DESKTOP, 'mem'), roundTop(Math.max(0, ...history.map((p: Point): number => p.mem ?? 0)), 1024), 'bytes', 'This browser does not say what a page takes, and no app runs in a worker of its own.', 'mem'),
+      facts: [{ rows: [fact('This computer', pc.total, 'bytes'), fact('In use', pc.used, 'bytes'), fact('Free', pc.free, 'bytes')], source: AGENT }, { rows: [fact('Apps', together(rows, ['running'], 'mem'), 'bytes'), fact('The desktop', together(rows, ['desktop'], 'mem'), 'bytes'), fact('Suspended, kept on disk', together(rows, ['suspended'], 'kept'), 'bytes')], source: 'From each app’s worker. ≈ is an estimate' }],
     };
     case 'cpu': return {
       title: 'CPU', about: 'this computer, share of all its cores', graph: lineOr(pc.cpu, percentTop(Math.max(0, ...history.map((p: Point): number => p.cpu ?? 0))), 'percent', why, 'cpu'),
-      facts: [{ rows: [fact('Apps', together(rows, 'running', 'cpu'), 'percent'), fact('The desktop', together(rows, 'desktop', 'cpu'), 'percent')], source: 'Of one core. ≥ is this window’s own' }, { rows: [fact('This computer, in use', pc.cpu, 'percent'), fact('Idle', pc.idle, 'percent'), fact('Cores', pc.cores, 'count')], source: AGENT }],
+      facts: [{ rows: [fact('Apps', together(rows, ['running'], 'cpu'), 'percent'), fact('The desktop', together(rows, ['desktop'], 'cpu'), 'percent')], source: 'Of one core. ≥ is this window’s own' }, { rows: [fact('This computer, in use', pc.cpu, 'percent'), fact('Idle', pc.idle, 'percent'), fact('Cores', pc.cores, 'count')], source: AGENT }],
     };
     case 'disk': {
       const left: Figure = storage.kind === 'is' ? is(Math.max(0, storage.limit - storage.used)) : storage.kind === 'waiting' ? WAITING : UNMEASURED;

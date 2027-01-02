@@ -38,6 +38,7 @@ import { InstanceSlots } from '@/lib/citadel-apps/host/instance-slots';
 import { STANDARD_HOST_POLICY } from '@/lib/citadel-apps/host/limits';
 import { spawnAppWorker } from '@/lib/citadel-apps/host/spawn-app-worker';
 import { createAppZoneRuntime } from '@/lib/citadel-apps/runtime/zone-runtime';
+import { pageAppMeters } from '@/lib/citadel-apps/runtime/page-app-meters';
 import { pageInputHold } from '@/lib/citadel-apps/runtime/input-hold';
 import { OpenedFiles } from '@/lib/citadel-apps/runtime/opened-files';
 import { animationFrames, type FrameLoop } from '@/lib/citadel-apps/runtime/zone-input';
@@ -141,7 +142,7 @@ async function start(): Promise<void> {
       ownWrites: null,
     }),
     pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme: () => ({}),
-    opened: new OpenedFiles(), inputHold: pageInputHold, textDrafts: async () => null,
+    opened: new OpenedFiles(), inputHold: pageInputHold, meters: pageAppMeters, textDrafts: async () => null,
   });
   const env: AppZoneEnvironment = {
     nodeId: 'n-1', me: 'alice', ancestors: [], mayInstall: 'yes', managesApps: 'no', runtime,

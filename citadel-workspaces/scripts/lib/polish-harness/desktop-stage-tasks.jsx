@@ -2,7 +2,7 @@
  * The Task Manager over made-up desktops: the shipped view, sampler and page ports, with only the
  * person's storage and the page's memory stood in for (a server and a browser say those). The agent
  * is scenarios-about.jsx's, asked for its readings as the app asks it.
- * `?storage=` is `off` or `waiting`; `?heap=none` is a browser that does not say; `?many` is forty more apps, `?alone` none.
+ * `?storage=` is `off` or `waiting`; `?heap=none` is a browser that does not say; `?apps=none` are apps in no worker; `?many` is forty more apps, `?alone` none.
  */
 import { useMemo, useState } from 'react';
 import { TaskManager } from '@/components/desktop/task-manager/TaskManager';
@@ -13,6 +13,8 @@ import { cardOf } from '@/lib/desktop/suspended/suspended';
 /** @typedef {import('@/components/desktop/task-manager/task-desk').RunningApp} RunningApp */
 const [MB, GB] = [1024 ** 2, 1024 ** 3];
 const at = (/** @type {number} */ h, /** @type {number} */ m) => new Date(2027, 0, 1, h, m).getTime();
+/** What the workers of the six apps say they hold; one the stage opens more of says the last. */
+const HELD = [72.5, 54, 96, 38.5, 18, 6.5];
 const SIZES = new Map([['/Technology/Budget 2027.cdoc', 6.2 * MB], ['/Technology/analytical-engine-notes-final-v3.pdf', 24 * MB]]);
 /** What is counted of this page, each round: for the checks, which cannot see a request that is never made. */
 const asked = () => new URLSearchParams(window.location.search);
@@ -23,7 +25,7 @@ const portsNow = () => {
   /** @type {import('@/lib/desktop/task-manager/pages').StorageNow} */
   const now = storage === 'waiting' ? { kind: 'waiting' } : storage === 'off' ? { kind: 'unmeasured', why: 'Server storage is turned off on this server.' } : { kind: 'is', used: 2.24 * GB, limit: 10 * GB };
   const read = { now, sizeOf: (/** @type {string} */ path) => SIZES.get(path) ?? null };
-  return { ...PAGE_TASK_PORTS, heap: () => (heap === 'none' ? null : 212.4 * MB), useStorage: () => read };
+  return { ...PAGE_TASK_PORTS, heap: () => (heap === 'none' ? null : 212.4 * MB), apps: async (/** @type {readonly string[]} */ keys) => (asked().get('apps') === 'none' ? new Map() : new Map(keys.map((key, i) => [key, { memory: (HELD[i] ?? 6.5) * MB, silentMs: 0 }]))), useStorage: () => read };
 };
 
 /** @param {{ apps: readonly DeskEntry[] }} props */

@@ -12,7 +12,7 @@ const measuredOf = (f: Figure): boolean => f.kind !== 'unmeasured' && f.kind !==
 /** Said under a figure that is there; one that is not says why not. */
 interface Source { readonly id: ColumnId; readonly label: string; readonly known: string; readonly unknown: string }
 const RUNNING: readonly Source[] = [
-  { id: 'mem', label: 'Memory', known: '', unknown: 'The app’s worker does not report it yet' },
+  { id: 'mem', label: 'Memory', known: 'The app’s own memory, from its worker', unknown: 'The app runs in no worker of its own just now' },
   { id: 'cpu', label: 'CPU, of one core', known: '', unknown: 'The time in its calls is not measured yet' },
   { id: 'up', label: 'Sent / s', known: '', unknown: 'Not read from your Citadel agent yet' },
   { id: 'dn', label: 'Received / s', known: '', unknown: '' },

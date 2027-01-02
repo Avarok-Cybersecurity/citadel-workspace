@@ -1,5 +1,6 @@
 /** The rows of the Task Manager out of what its desktop and its sources say. Pure. */
-import { is, UNMEASURED, WAITING } from '@/lib/desktop/task-manager/figure';
+import { pageMemory, takenBy } from '@/lib/desktop/task-manager/app-reads';
+import { is, WAITING } from '@/lib/desktop/task-manager/figure';
 import { DESKTOP_ROW, rowsOf, suspendedRow, type Figures, type Readings, type TaskRow } from '@/lib/desktop/task-manager/rows';
 import type { DeskEntry } from '../desk-entries';
 import type { SuspendedBox } from '../use-app-windows';
@@ -12,14 +13,14 @@ type Read = Partial<Figures>;
 
 /** What of this page's own can be known: an estimate by its browser, and the time this window itself took. */
 const pageRead = ({ at, page }: Tasks): Read => ({
-  mem: at === null ? WAITING : page.heap === null ? UNMEASURED : is(page.heap, 'about'),
-  peak: at === null ? WAITING : page.peak === null ? UNMEASURED : is(page.peak, 'about'),
+  mem: at === null ? WAITING : pageMemory(page.heap),
+  peak: at === null ? WAITING : pageMemory(page.peak),
   cpu: page.cost === null ? WAITING : is(page.cost, 'least'),
 });
 
 export function readingsOf(desk: TaskDesk, tasks: Tasks, storage: StorageRead): Readings {
   const stored = ({ file }: RunningApp): Read => { const size: number | null = file === null ? null : storage.sizeOf(file); return size === null ? {} : { disk: is(size) }; };
-  return new Map<string, Read>([[DESKTOP_ROW, pageRead(tasks)], ...desk.running.map((r: RunningApp): [string, Read] => [r.key, stored(r)])]);
+  return new Map<string, Read>([[DESKTOP_ROW, pageRead(tasks)], ...desk.running.map((r: RunningApp): [string, Read] => [r.key, { ...stored(r), ...takenBy(tasks.known.apps ?? null, r.key) }])]);
 }
 
 export const taskRows = (desk: TaskDesk, readings: Readings): readonly TaskRow[] => rowsOf({
