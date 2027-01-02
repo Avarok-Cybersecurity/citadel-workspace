@@ -30,6 +30,8 @@ export const START_BAR_SCENARIOS = {
   'bar-day': () => <Stage open={FIVE} then={EVERY_STATE} asks={[4]} desks={3} suspended={TWO_SUSPENDED} />,
   /** The same day with no window asking: a phone shows the asking window's sheet over everything, the foot included. */
   'bar-day-quiet': () => <Stage open={FIVE} then={EVERY_STATE} desks={3} suspended={TWO_SUSPENDED} />,
+  /** The window in front asks a name for a new file: its sheet is the one thing to answer, in the window or from a phone's foot. */
+  'bar-asking': () => <Stage open={[KANBAN]} then={[at(1, { x: 240, y: 20, w: 700, h: 500 })]} asks={[1]} desks={1} />,
   'bar-empty': () => <Stage open={[]} desks={1} />,
   /** One window and one suspended app: room to spare, and on a phone the suspended app's own box. */
   'bar-one-window': () => <Stage open={[KANBAN]} then={[at(1, { x: 240, y: 20, w: 700, h: 500 })]} desks={3} suspended={TWO_SUSPENDED.slice(0, 1)} />,

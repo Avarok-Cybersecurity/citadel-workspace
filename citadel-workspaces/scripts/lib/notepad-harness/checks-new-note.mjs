@@ -158,8 +158,9 @@ export async function manySuspendedShareTheBar({ page, origin, v, query, check, 
     await closes(page, v.phone);
     await windowOf(page).waitFor({ state: 'detached' });
   }
-  const most = v.phone ? 3 : 7;
-  const last = v.phone ? '+3' : '';
+  // A phone's foot has one box for what is suspended (bars/parts/PhoneFoot.tsx): the app itself when it is one, the list of them when several.
+  const most = v.phone ? 1 : 7;
+  const last = v.phone ? '+5' : '';
   await until(() => boxes(page).last().innerText(), (t) => t === last);
   const n = await until(() => boxes(page).count(), (c) => c === Math.min(5, most));
   await still(page);
