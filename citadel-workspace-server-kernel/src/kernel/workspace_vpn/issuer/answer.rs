@@ -5,6 +5,7 @@ use super::protocol;
 use super::reads::uses_vpn;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::workspace_vpn::advertise::{member_hello, SentList};
+use citadel_logging::warn;
 use citadel_sdk::citadel_negotiation::Hello;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_sdk::vpn::citadel_vpn::ServerSays;
@@ -39,5 +40,24 @@ pub(super) async fn hello_to<R: Ratchet + Send + Sync + 'static>(
             signed,
             key: identity.key().public_key(),
         });
-    member_hello(protocol(), list, own.as_ref(), uses, says)
+    let records = match says {
+        Some(_) => records_default(kernel).await,
+        None => None,
+    };
+    member_hello(protocol(), list, own.as_ref(), uses, says, records)
+}
+
+/// The workspace's setting for connection records; while it is unreadable nothing is said of it,
+/// and a node goes on by what it was told.
+async fn records_default<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Option<bool> {
+    let store = &kernel.domain_operations.backend_tx_manager;
+    match store.workspace_vpn_records_default().await {
+        Ok(set) => Some(set == Some(true)),
+        Err(err) => {
+            warn!(target: "citadel", "[WorkspaceVpn] the setting for connection records is unreadable: {err}");
+            None
+        }
+    }
 }

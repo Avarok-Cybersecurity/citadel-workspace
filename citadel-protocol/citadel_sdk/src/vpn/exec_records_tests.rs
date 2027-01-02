@@ -117,6 +117,7 @@ async fn running(recording: Recording) -> Running {
         offer: offer(),
         block_internal: true,
         open: Default::default(),
+        records_by_default: Box::pin(futures::stream::pending()),
     };
     let exit = tokio::spawn(exec(
         clients,

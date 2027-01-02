@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crate::exit::{CanRecord, ExitTable};
-use crate::frame::{Ask, Frame, Grant, RecordsChoice, RefuseReason, Want};
+use crate::frame::{Ask, CloseReason, Frame, Grant, RecordsChoice, RefuseReason, Want};
 use crate::offer::{sample_offer, Records, RecordsOffer};
 use crate::standing::Standing;
 
@@ -101,4 +101,47 @@ fn while_nothing_can_be_written_only_the_recorded_are_refused() {
     assert_eq!(grant(off).records, Records::Counts);
     let early = asks_while(&mut t, 7, RecordsChoice::On, 1, CanRecord::NotYet);
     assert_eq!(early, None, "it asks again");
+}
+
+/// Control: leave a follower its grant while the default turns on, and what it sends is recorded
+/// before it heard.
+#[test]
+fn a_changed_default_touches_only_those_who_follow_it() {
+    use RecordsChoice::{Off, On, ServerSetting};
+    let mut t = table(false);
+    let followed = grant(asks(&mut t, 1, ServerSetting, 3));
+    let _ = grant(asks(&mut t, 2, On, 0));
+    let _ = grant(asks(&mut t, 3, Off, 0));
+    assert_eq!(t.records_by_default(false), vec![], "as it was");
+
+    let close = Frame::Close(CloseReason::RecordsChanged);
+    assert_eq!(t.records_by_default(true), vec![(1, close)]);
+    assert!(!t.is_open(1), "nothing passes until it asks again");
+    assert_eq!(t.recorded(), vec![2]);
+    assert!(t.is_open(3));
+    let kept = grant(asks(&mut t, 1, ServerSetting, 3));
+    assert_eq!(kept.records, KEPT, "its ask is answered by the new default");
+
+    assert_eq!(
+        t.records_by_default(false),
+        vec![(1, Frame::Grant(followed))]
+    );
+    assert_eq!(
+        t.recorded(),
+        vec![2],
+        "the follower is open and not recorded"
+    );
+    assert!(t.is_open(1));
+}
+
+/// Control: remember who followed by the connection, and the change passes this member by.
+#[test]
+fn one_that_came_back_on_another_connection_still_follows() {
+    let mut t = table(true);
+    let _ = grant(asks(&mut t, 7, RecordsChoice::ServerSetting, 0));
+    t.joined(7);
+    assert_eq!(t.records_by_default(false).len(), 1);
+    assert!(!t.is_recorded(7));
+    t.close(7);
+    assert_eq!(t.records_by_default(true), vec![]);
 }

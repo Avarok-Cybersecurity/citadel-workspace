@@ -201,6 +201,7 @@ mod tests {
                 offer: offer(),
                 block_internal: true,
                 open: Default::default(),
+                records_by_default: Box::pin(futures::stream::pending()),
             },
             own: Box::new(crate::vpn::ThisMachine),
             recording: crate::vpn::exec_records_tests::recording(0).0,

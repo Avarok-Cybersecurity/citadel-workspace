@@ -24,6 +24,8 @@ pub(super) struct Exit {
     pub(super) join: UnboundedSender<ClientStream<super::mem::Source, MemSink>>,
     pub(super) to_internet: UnboundedReceiver<Packet>,
     pub(super) from_internet: UnboundedSender<io::Result<Packet>>,
+    /// Changes the setting its followers are recorded by.
+    pub(super) setting: UnboundedSender<bool>,
     pub(super) clock: Clock,
     pub(super) runs: tokio::task::JoinHandle<Ended>,
 }
@@ -43,16 +45,19 @@ pub(super) fn exit(on: bool, disk: &Disk, most_bytes: u64) -> Exit {
     recording.connections.most_bytes = most_bytes;
     let mut offer = offer();
     offer.records = RecordsOffer { on, days: 9 };
+    let (setting, changes) = unbounded();
     let policy = ExecPolicy {
         offer,
         block_internal: true,
         open: Default::default(),
+        records_by_default: changes.boxed(),
     };
     let egress = Egress(requests, responses);
     Exit {
         join,
         to_internet,
         from_internet,
+        setting,
         clock,
         runs: tokio::spawn(exec(clients, egress, policy, recording)),
     }

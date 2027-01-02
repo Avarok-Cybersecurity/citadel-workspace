@@ -12,6 +12,7 @@ pub(super) fn states(offer: &ServerOffer) -> VpnServerKeeps {
     VpnServerKeeps {
         by_default,
         days: offer.records.days,
+        // A node does not say whether it follows; this server knows it of its own exit.
         follows_workspace: false,
         cannot_write: None,
     }

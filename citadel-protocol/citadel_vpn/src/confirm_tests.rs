@@ -28,6 +28,7 @@ fn a_body_with_every_field_round_trips() {
             entitled: [5, 9].into(),
         }),
         server_key: Some(vec![7; 1952]),
+        workspace_records: Some(true),
         ..body()
     };
     assert_eq!(VpnHelloBody::decode(&body.encode()), Ok(body));

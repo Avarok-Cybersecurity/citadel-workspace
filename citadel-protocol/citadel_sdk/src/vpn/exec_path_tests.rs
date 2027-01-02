@@ -91,6 +91,7 @@ async fn a_client_is_answered_again_once_its_path_carries_vpn_again() {
         offer: offer(),
         block_internal: true,
         open: Default::default(),
+        records_by_default: Box::pin(futures::stream::pending()),
     };
     let (recorded, _clock, _lines) = recording(0);
     let exit = tokio::spawn(exec(clients, Egress(requests, responses), policy, recorded));

@@ -40,6 +40,7 @@ async fn a_second_tunnel_on_the_same_connection_is_granted_counted_and_its_own()
         offer: offer(),
         block_internal: true,
         open: Default::default(),
+        records_by_default: Box::pin(futures::stream::pending()),
     };
     let (recorded, _clock, lines) = recording(100 * DAY);
     let egress = Egress(requests, responses);

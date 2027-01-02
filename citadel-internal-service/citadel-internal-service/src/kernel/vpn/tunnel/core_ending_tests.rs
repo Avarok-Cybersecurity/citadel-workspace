@@ -52,6 +52,10 @@ fn endings() -> Vec<(Ending, VpnState)> {
             waits(Some(CouldNotCheck)),
         ),
         (Ending::GrantChanged(grant()), VpnState::Connecting),
+        (
+            Ending::Closed(CloseReason::RecordsChanged),
+            VpnState::Connecting,
+        ),
         (Ending::PathTooNarrow, stopped(PathTooNarrow)),
         (not_allowed(PathKind::Direct), stopped(ServerHasNoVpn)),
         (not_allowed(PathKind::Turn), stopped(RelayRuleClosed)),
@@ -110,7 +114,10 @@ fn no_ending_lifts_the_block() {
 #[test]
 fn without_the_kill_switch_every_ending_puts_everything_back() {
     for (ending, state) in endings() {
-        if matches!(ending, Ending::GrantChanged(_)) {
+        if matches!(
+            ending,
+            Ending::GrantChanged(_) | Ending::Closed(CloseReason::RecordsChanged)
+        ) {
             continue; // Opened again at once: the next plan replaces this one.
         }
         let mut t = connected(false);

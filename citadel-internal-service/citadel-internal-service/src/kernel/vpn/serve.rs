@@ -64,18 +64,20 @@ pub(crate) fn serve<T: IOInterface + Sync, R: Ratchet>(
             conn.vpn_offering.clone(),
         )
     };
-    let offer = role.offer(on.audience.clone());
     let folder = records_folder(this.remote().account_manager().get_backend_type(), me);
     let files = Box::new(ConnectionFiles::in_folder(folder));
     let runs = offering
         .host
         .start(role, on.audience, on.egress, on.own, files)?;
-    let says = ExitSays {
-        offer,
-        users: standings.told(),
-        rooms: on.rooms,
-    };
-    say_exit(this, me, Some(says));
+    if let Some(conn) = this.server_connection_map.write().get_mut(&me) {
+        // Read under the lock a change of it is said under.
+        let offer = offering.host.offer();
+        conn.hellos.set_exit(offer.map(|offer| ExitSays {
+            offer,
+            users: standings.told(),
+            rooms: on.rooms,
+        }));
+    }
     let _asked = ask_anew(this, me);
     let this = this.clone();
     Ok(async move {

@@ -19,6 +19,7 @@ async fn the_first_streams_end_leaves_the_client_that_replaced_it_served() {
         offer: offer(),
         block_internal: true,
         open: Default::default(),
+        records_by_default: Box::pin(futures::stream::pending()),
     };
     let _exit = tokio::spawn(exec(
         clients,
@@ -118,6 +119,7 @@ impl Exit {
             offer,
             block_internal: true,
             open: Default::default(),
+            records_by_default: Box::pin(futures::stream::pending()),
         };
         let recording = super::exec_records_tests::recording(0).0;
         let egress = Egress(requests, responses);

@@ -18,7 +18,7 @@ const SOON: Duration = Duration::from_secs(5);
 
 /// An egress whose packets come out of `went`.
 #[derive(Default)]
-struct Memory {
+pub(super) struct Memory {
     went: Mutex<Option<UnboundedReceiver<Packet>>>,
 }
 
@@ -42,31 +42,39 @@ fn files() -> Box<dyn crate::vpn::RecordFiles> {
     Box::new(crate::vpn::mem_disk::Disk::default())
 }
 
-type Host = ExitHost<&'static str>;
-type Run = tokio::task::JoinHandle<io::Result<Ended>>;
+pub(super) type Host = ExitHost<&'static str>;
+pub(super) type Run = tokio::task::JoinHandle<io::Result<Ended>>;
 
 fn started(host: &Host) -> (Memory, Run) {
     started_with(host, files())
 }
 
+pub(super) fn started_as(host: &Host, role: &ExitRole) -> (Memory, Run) {
+    starts(host, role, files())
+}
+
 fn started_with(host: &Host, files: Box<dyn crate::vpn::RecordFiles>) -> (Memory, Run) {
+    starts(host, &a_role(), files)
+}
+
+fn starts(host: &Host, role: &ExitRole, files: Box<dyn crate::vpn::RecordFiles>) -> (Memory, Run) {
     let egress = Memory::default();
     let own = Box::new(ThisMachine);
     let exit = host
-        .start(&a_role(), Audience::Workspace, &egress, own, files)
+        .start(role, Audience::Workspace, &egress, own, files)
         .expect("it starts");
     (egress, tokio::spawn(exit))
 }
 
 /// A client's side of one admitted connection.
-struct Client {
+pub(super) struct Client {
     says: UnboundedSender<io::Result<Packet>>,
     hears: UnboundedReceiver<Packet>,
     _admitted: ExitAdmitted<&'static str>,
 }
 
 impl Client {
-    fn admitted(host: &Host, cid: u64, standing: Standing) -> Self {
+    pub(super) fn admitted(host: &Host, cid: u64, standing: Standing) -> Self {
         let (says, from) = source();
         let (to, hears) = sink(1200);
         let _admitted = host.admit(cid, "someone", standing, Box::new(from), Box::new(to));
@@ -81,12 +89,12 @@ impl Client {
         self.says.unbounded_send(framed(&frame)).unwrap();
     }
 
-    async fn hears(&mut self) -> Frame {
+    pub(super) async fn hears(&mut self) -> Frame {
         let heard = tokio::time::timeout(SOON, self.hears.next()).await;
         unframe(heard.expect("nothing was said").expect("the line ended"))
     }
 
-    async fn asks(&mut self) -> Frame {
+    pub(super) async fn asks(&mut self) -> Frame {
         self.say(Frame::Ask(ASK));
         self.hears().await
     }

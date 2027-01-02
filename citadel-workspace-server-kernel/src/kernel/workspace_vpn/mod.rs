@@ -29,6 +29,8 @@ use citadel_workspace_types::workspace_vpn::{
     validate_vpn_policy, vpn_candidate_rows, VpnAdvertisePolicy, VpnServerCandidate,
     WorkspaceVpnRefusal as Refusal, WorkspaceVpnRequest as Req, WorkspaceVpnResponse as Answer,
 };
+#[cfg(feature = "vpn")]
+use citadel_workspace_types::workspace_vpn_records::VpnServerKeeps;
 use citadel_workspace_types::workspace_vpn_records::{validate_vpn_lending_start, VpnOwnServer};
 use citadel_workspace_types::WorkspaceProtocolResponse;
 
@@ -101,7 +103,15 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
             });
         }
         Req::SetRecordsDefault { on } => {
+            let _guard = WORKSPACE_VPN_LOCK.lock().await;
             backend.save_workspace_vpn_records_default(*on).await?;
+            // In force at this server's own exit before the admin is answered; the other nodes
+            // are told with the next list.
+            #[cfg(feature = "vpn")]
+            {
+                let _changed = kernel.vpn_exit().workspace_records(*on);
+                issuer::reissue_soon(kernel);
+            }
             info!(target: "citadel", "[WorkspaceVpn] {actor} set connection records by default to {on}");
             stored_policy(kernel).await?
         }
@@ -150,7 +160,10 @@ fn own_server<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
 ) -> Option<VpnOwnServer> {
     kernel.vpn_exit().offer().map(|offer| VpnOwnServer {
-        keeps: keeps::states(&offer),
+        keeps: VpnServerKeeps {
+            follows_workspace: kernel.vpn_exit().follows_workspace(),
+            ..keeps::states(&offer)
+        },
         label: offer.label,
     })
 }
@@ -162,15 +175,19 @@ fn own_server<R: Ratchet + Send + Sync + 'static>(
     None
 }
 
-/// Applies the stored policy's relay choice to the node's relay, at start-up.
+/// Applies what the admins chose before to this node, at start-up: whether its relay carries VPN,
+/// and whether an exit that follows the workspace records by default.
 #[cfg(feature = "vpn")]
-pub(crate) async fn apply_stored_relay_choice<R: Ratchet + Send + Sync + 'static>(
+pub(crate) async fn apply_stored_choices<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
 ) -> Result<(), NetworkError> {
     let policy = stored_policy(kernel).await?;
     kernel
         .vpn_advertiser()
         .allow_through_relays(policy.allow_citadel_relays);
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    let records = backend.workspace_vpn_records_default().await? == Some(true);
+    let _changed = kernel.vpn_exit().workspace_records(records);
     Ok(())
 }
 

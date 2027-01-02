@@ -1,7 +1,7 @@
 //! Starting a node's exit: whatever the node, the same egress port, checks and records.
 
 use super::{ExitHost, Inner, Running};
-use crate::vpn::exit_config::ExitRole;
+use crate::vpn::exit_config::{ExitRole, RecordsDefault};
 use crate::vpn::open_tunnels::OpenTunnels;
 use crate::vpn::{
     ConnectionRecording, Ended, ExitEgress, ExitRun, MachineNetworks, RecordFiles, Recording,
@@ -27,9 +27,9 @@ struct Ends<A> {
 
 impl<A> Drop for Ends<A> {
     fn drop(&mut self) {
-        let mut running = self.host.running.lock();
-        if running.0 == self.start {
-            running.1 = None;
+        let mut runs = self.host.runs.lock();
+        if runs.start == self.start {
+            runs.now = None;
         }
     }
 }
@@ -57,26 +57,32 @@ impl<A: Clone + Send + 'static> ExitHost<A> {
         let (joins, clients) = mpsc::unbounded();
         let (stop, stopped) = oneshot::channel();
         let open = OpenTunnels::default();
+        let (records_changed, records_by_default) = mpsc::unbounded();
+        let follows = role.records.default == RecordsDefault::Workspace;
+        let mut offer = role.offer(audience);
         let ends = {
-            let mut running = self.0.running.lock();
-            if running.1.is_some() {
+            let mut runs = self.0.runs.lock();
+            if runs.now.is_some() {
                 return Err("the exit runs already".into());
             }
-            running.0 += 1;
-            running.1 = Some(Running {
-                offer: role.offer(audience.clone()),
+            offer.records.on |= follows && runs.workspace_records;
+            runs.start += 1;
+            runs.now = Some(Running {
+                offer: offer.clone(),
+                follows_workspace: follows.then_some(records_changed),
                 joins,
                 open: open.clone(),
                 _stop: stop,
             });
             Ends {
                 host: self.0.clone(),
-                start: running.0,
+                start: runs.start,
             }
         };
         self.0.clients.rejoin(|c| self.join(c));
         let exit = ready(ExitRun {
-            audience,
+            offer,
+            records_by_default: records_by_default.boxed(),
             clients: clients.boxed(),
             open,
             recording: Recording::to_log(RECORDS_CHECK, connections),

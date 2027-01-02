@@ -4,11 +4,11 @@
 //! client's packet; `owner_of` maps a response back to its client. The same table says whose
 //! connections are recorded: exactly theirs whose grant says so (19 §19.4).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
-use crate::frame::{Ask, Frame, Grant, RefuseReason, Want};
+use crate::frame::{Ask, CloseReason, Frame, Grant, RecordsChoice, RefuseReason, Want};
 use crate::ip::{addresses, is_internal, is_never_served};
 use crate::net::IpNet;
 use crate::offer::{Records, ServerOffer, Serves};
@@ -49,6 +49,8 @@ pub struct ExitTable {
     opened: HashMap<u64, Grant>,
     /// The newest round each open client asked with on its connection.
     rounds: HashMap<u64, u64>,
+    /// The open clients that made no choice of their own about records.
+    followers: HashSet<u64>,
 }
 
 impl ExitTable {
@@ -63,6 +65,7 @@ impl ExitTable {
             by_v4: HashMap::new(),
             opened: HashMap::new(),
             rounds: HashMap::new(),
+            followers: HashSet::new(),
         }
     }
 
@@ -148,6 +151,10 @@ impl ExitTable {
         };
         let _ = self.opened.insert(cid, grant.clone());
         let _ = self.rounds.insert(cid, ask.round);
+        let _ = match ask.records {
+            RecordsChoice::ServerSetting => self.followers.insert(cid),
+            RecordsChoice::On | RecordsChoice::Off => self.followers.remove(&cid),
+        };
         Some(Frame::Grant(grant))
     }
 
@@ -179,6 +186,33 @@ impl ExitTable {
     pub fn close(&mut self, cid: u64) {
         let _ = self.opened.remove(&cid);
         let _ = self.rounds.remove(&cid);
+        let _ = self.followers.remove(&cid);
+    }
+
+    /// Whoever made no choice of their own is recorded from now on, or no longer: what each open
+    /// one of them is told. Turned off, it goes on under the new grant. Turned on, its tunnel is
+    /// closed: nothing of it is recorded before it asked again and heard what is kept.
+    pub fn records_by_default(&mut self, on: bool) -> Vec<(u64, Frame)> {
+        if self.offer.records.on == on {
+            return Vec::new();
+        }
+        self.offer.records.on = on;
+        if on {
+            let followers = std::mem::take(&mut self.followers).into_iter();
+            let closed = Frame::Close(CloseReason::RecordsChanged);
+            let told = followers.inspect(|cid| self.close(*cid));
+            return told.map(|cid| (cid, closed.clone())).collect();
+        }
+        let records = self.offer.records.outcome(RecordsChoice::ServerSetting);
+        let (opened, followers) = (&mut self.opened, &self.followers);
+        followers
+            .iter()
+            .filter_map(|cid| {
+                let grant = opened.get_mut(cid)?;
+                grant.records = records;
+                Some((*cid, Frame::Grant(grant.clone())))
+            })
+            .collect()
     }
 
     /// Whether `cid`'s packet may go out.
