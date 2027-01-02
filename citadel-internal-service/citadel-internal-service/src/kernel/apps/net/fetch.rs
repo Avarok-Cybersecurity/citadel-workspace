@@ -175,7 +175,7 @@ impl AppNet {
     ) -> Result<Allowed, AppFetchRefusal> {
         let rules = door.rules(&self.deployments, self.ports.attached.as_ref());
         let rules = rules.map_err(|why| {
-            info!(target: "citadel", "[APP-NET] {install}: this computer's networks are unknown: {why}");
+            info!(target: "citadel", "[APP-NET] {install}: what is not a public site is unknown: {why}");
             AppFetchRefusal::Unavailable(AppFetchUnavailable::Network)
         })?;
         let allowed = match self.decide_all(hop, &[], &rules) {

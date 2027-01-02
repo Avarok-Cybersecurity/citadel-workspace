@@ -39,7 +39,7 @@ pub(super) struct World {
     pub connector: Arc<FakeConnector>,
     pub clock: Arc<FakeClock>,
     pub attached: Arc<FakeAttached>,
-    pub workspace: OwnPlaces,
+    pub workspace: Result<OwnPlaces, String>,
     pub settings: FakeSettings,
     pub server: FakeServer,
 }
@@ -93,7 +93,7 @@ pub(super) fn world_with(agent_port: u16, settings: FakeSettings) -> World {
         connector,
         clock,
         attached,
-        workspace: OwnPlaces::default(),
+        workspace: Ok(OwnPlaces::default()),
         settings,
         server,
     }

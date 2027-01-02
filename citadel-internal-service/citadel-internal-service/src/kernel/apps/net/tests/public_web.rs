@@ -193,7 +193,7 @@ async fn only_https_and_never_the_agents_port() {
     let mut granted = server_grant(APP, &[], false);
     granted.public = true;
     w.server.approve(&key().install_id, Some(granted));
-    w.workspace = Default::default();
+    w.workspace = Ok(Default::default());
     w.resolver.answer("example.com", &[SITE]);
     refused(&w, "https://example.com:8443/").await;
     assert!(w.open_site("https://example.com/").await.is_ok());
@@ -230,4 +230,21 @@ async fn a_cookie_a_site_sets_is_not_shown() {
     w.connector.reply(reply);
     let fetched = w.open_site("https://example.com/").await.expect("opened");
     assert!(fetched.headers.iter().all(|h| h.name != "set-cookie"));
+}
+
+/// A session that says neither its host nor an address has nothing to refuse by. A listed host
+/// needs none of it, and is still reached.
+#[tokio::test]
+async fn nothing_is_opened_while_the_workspaces_own_places_are_unknown() {
+    let mut w = world_granting((&["api.example.com"], false, true));
+    w.resolver.answer("example.com", &[SITE]);
+    w.resolver.answer("api.example.com", &[SITE]);
+    w.workspace = workspace_places(None, "");
+    let asked: Reaches<'_> = (&["api.example.com"], false, true);
+    let site = w.ask(asked, &get("https://example.com/")).await;
+    let why = AppFetchRefusal::Unavailable(AppFetchUnavailable::Network);
+    assert_eq!(site, Err(why));
+    assert!(w.connector.attempts().is_empty());
+    let listed = w.ask(asked, &get("https://api.example.com/")).await;
+    assert_eq!(listed.expect("listed").status, 200);
 }

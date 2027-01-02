@@ -101,8 +101,8 @@ pub(crate) struct FetchInput<'a> {
     pub grant: &'a citadel_internal_service_types::AppNetGrant,
     pub request: &'a citadel_internal_service_types::AppHttpRequest,
     /// The workspace server's hosts as this session knows them, which no app reaches as a public
-    /// web site (`public_web::workspace_places`).
-    pub workspace: &'a citadel_app_net_policy::OwnPlaces,
+    /// web site (`public_web::workspace_places`), or why they are not known: none is opened then.
+    pub workspace: &'a Result<citadel_app_net_policy::OwnPlaces, String>,
     /// Whether a redirect is the answer, or followed.
     pub hand_back_redirects: bool,
     /// The member's own grants on this agent (kernel/apps/settings.rs).
