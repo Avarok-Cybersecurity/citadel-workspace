@@ -13,7 +13,9 @@ publish = false
 
 [features]
 # Competitor libraries measured in-process on the same corpus. CI-only; never in a shipped tree.
-competitors = ["dep:docx-rs", "dep:rustybuzz", "dep:yrs"]
+# Only for timing them: this feature changes the code the compiler makes of our engine in the same
+# binary, so ours is timed by a harness built without it (.github/workflows/bench.yml).
+competitors = ["dep:rustybuzz", "dep:yrs"]
 
 [dependencies]
 cdoc-model = { workspace = true }
@@ -31,7 +33,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
-docx-rs = { version = "=0.4.22", default-features = false, optional = true }
 rustybuzz = { version = "=0.20.1", optional = true }
 yrs = { version = "=0.21.3", optional = true }
 
