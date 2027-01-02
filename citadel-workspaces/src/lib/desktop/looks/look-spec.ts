@@ -9,6 +9,8 @@
 export const LOOK_IDS = ['classic', 'ledge', 'altitude'] as const;
 export type LookId = (typeof LOOK_IDS)[number];
 /** The look a person who has not chosen gets: the one the desktop shipped with. */
+/** A built-in look's name, known without loading it: its id, as a name (each look's `name` is the same word). */
+export const lookName = (id: LookId): string => id[0].toUpperCase() + id.slice(1);
 export const FIRST_LOOK: LookId = 'classic';
 
 /** Numbers only, each within TOKEN_LIMITS; they reach the stylesheet as `--desk-*`. */

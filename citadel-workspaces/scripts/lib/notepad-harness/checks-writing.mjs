@@ -3,7 +3,7 @@ import { card, choose, desktop, field, icon, menuOf, saved, still, until } from 
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 const windowOf = (page) => page.locator('[data-testid="app-text"]:not([data-within="card"])');
-const state = (page) => windowOf(page).getByTestId('app-text-state').innerText();
+const state = async (page) => (await windowOf(page).getByTestId('app-text-state').innerText()).trim();
 const FILE = 'Shopping.txt';
 
 async function opens(page, name, phone) {

@@ -5,6 +5,6 @@
 import './altitude.css';
 import { ALTITUDE_SPEC } from '@/lib/desktop/looks/builtin/altitude';
 import type { DeskLook } from '../desk-look';
-import { Contours, Dock, TopBar } from './Altitude';
+import { Contours, Dock } from './Altitude';
 
-export const ALTITUDE_LOOK: DeskLook = { spec: ALTITUDE_SPEC, Above: TopBar, Below: Dock, Backdrop: Contours };
+export const ALTITUDE_LOOK: DeskLook = { spec: ALTITUDE_SPEC, Below: Dock, Backdrop: Contours };

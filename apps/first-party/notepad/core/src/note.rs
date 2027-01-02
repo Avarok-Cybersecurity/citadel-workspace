@@ -8,7 +8,7 @@ use crate::act::{unsaved, Do, AGAIN};
 use crate::text_file::{Form, TextFile};
 use crate::MAX_FILE_BYTES;
 use citadel_app_sdk_types::calls::{
-    OpenedFileSaved, OpenedFileSaves, TextKeep, TextShow, TextShown, TextState, TextValue,
+    OpenedFileSaved, OpenedFileSaves, TextDraft, TextKeep, TextShow, TextState, TextValue,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,19 +32,37 @@ pub(crate) enum Step {
         text: String,
         again: bool,
     },
+    /// Waiting for the person to name the file `text` goes to; `again` as above.
+    Naming {
+        revision: u32,
+        text: String,
+        again: bool,
+    },
     /// The file became `theirs`; the person has not chosen yet.
     Asked { rev: String, theirs: TextFile },
 }
 
 pub struct Note {
-    name: String,
+    pub(crate) name: String,
     /// None where it can only be read.
     pub(crate) saves: Option<OpenedFileSaves>,
     pub(crate) form: Form,
     /// The text of the version this note is typed over.
-    saved: String,
+    pub(crate) saved: String,
     pub(crate) saved_revision: u32,
     pub(crate) step: Step,
+    /// What the field held when it was last read.
+    pub(crate) typed: String,
+    /// The field holds something that could not be read: it is over the limit.
+    pub(crate) unread: bool,
+    /// In no file yet, and written in all the same.
+    pub(crate) fresh: bool,
+    /// The person asked for a name, and the field is read first.
+    pub(crate) wants_name: bool,
+    /// The host holds something of this note, which has to stay true.
+    pub(crate) keeps: bool,
+    /// What an earlier window on this file left unsaved.
+    pub(crate) left: Option<TextDraft>,
 }
 
 impl Note {
@@ -57,6 +75,12 @@ impl Note {
         });
         let note = Note {
             name: name.into(),
+            typed: file.text.clone(),
+            unread: false,
+            fresh: false,
+            wants_name: false,
+            keeps: false,
+            left: None,
             saves: saves.filter(|_| read_only.is_none()),
             form: file.form,
             saved: file.text,
@@ -93,59 +117,20 @@ impl Note {
         }
     }
 
-    /// What became of a `Do::Show`: None when the field refused it, because somebody types in it.
-    pub fn shown(&mut self, shown: Option<TextShown>) -> Vec<Do> {
-        match std::mem::replace(&mut self.step, Step::Rest) {
-            Step::Opening => shown.map_or_else(Vec::new, |s| self.opened(s)),
-            Step::Following { rev, theirs, again } => {
-                let took = shown.is_some();
-                if let Some(shown) = shown {
-                    self.form = theirs.form;
-                    self.now_at(rev, theirs.text);
-                    self.saved_revision = shown.revision;
-                }
-                if again {
-                    return self.changed();
-                }
-                took.then(|| Do::Mark(self.is_saved(self.saved_revision)))
-                    .into_iter()
-                    .collect()
-            }
-            step => {
-                self.step = step;
-                Vec::new()
-            }
-        }
-    }
-
-    /// The field shows the file, and says what was typed in it before and never saved.
-    fn opened(&mut self, shown: TextShown) -> Vec<Do> {
-        self.saved_revision = shown.revision;
-        let (Some(draft), Some(_)) = (shown.draft, &self.saves) else {
-            return Vec::new();
-        };
-        if draft.text == self.saved {
-            return vec![Do::Mark(self.is_saved(shown.revision))];
-        }
-        let over_this = draft.base == self.rev();
-        let mine = Do::Show(self.show(draft.text, None, draft.base));
-        if over_this {
-            self.step = Step::Reading;
-            return vec![mine, Do::Mark(TextState::Saving), Do::Read];
-        }
-        let theirs = TextFile {
-            text: self.saved.clone(),
-            form: self.form,
-            problem: None,
-        };
-        [vec![mine], self.ask(self.rev(), theirs)].concat()
-    }
-
     pub(crate) fn is_saved(&self, revision: u32) -> TextState {
         TextState::Saved {
             revision,
             base: self.rev(),
         }
+    }
+
+    /// It is saved, and what the host holds of it says so too.
+    pub(crate) fn marked(&self, revision: u32) -> Vec<Do> {
+        let kept = self.keeps.then(|| Do::Keep(self.kept()));
+        [Do::Mark(self.is_saved(revision))]
+            .into_iter()
+            .chain(kept)
+            .collect()
     }
 
     /// The person typed and rests.
@@ -155,7 +140,9 @@ impl Note {
                 self.step = Step::Reading;
                 vec![Do::Read]
             }
-            Step::Saving { again, .. } | Step::Following { again, .. } => {
+            Step::Saving { again, .. }
+            | Step::Following { again, .. }
+            | Step::Naming { again, .. } => {
                 *again = true;
                 Vec::new()
             }
@@ -174,16 +161,25 @@ impl Note {
     /// What the field holds; None when it could not be read (it is over the limit, which the page
     /// says itself).
     pub fn read(&mut self, value: Option<TextValue>) -> Vec<Do> {
-        let (Step::Reading, Some(saves)) = (&self.step, &self.saves) else {
+        if self.step != Step::Reading {
+            return Vec::new();
+        }
+        self.step = Step::Rest;
+        self.unread = value.is_none();
+        let Some(TextValue { revision, text }) = value else {
+            self.wants_name = false;
             return Vec::new();
         };
-        self.step = Step::Rest;
-        let Some(TextValue { revision, text }) = value else {
+        self.typed.clone_from(&text);
+        if self.fresh {
+            return self.fresh_read(revision, text);
+        }
+        let Some(saves) = &self.saves else {
             return Vec::new();
         };
         if text == self.saved {
             self.saved_revision = revision;
-            return vec![Do::Mark(self.is_saved(revision))];
+            return self.marked(revision);
         }
         let bytes = self.form.write(&text);
         if bytes.len() > MAX_FILE_BYTES as usize {
@@ -220,16 +216,16 @@ impl Note {
             Ok(OpenedFileSaved::Saved { rev }) => {
                 self.now_at(rev, text);
                 self.saved_revision = revision;
-                let marked = Do::Mark(self.is_saved(revision));
+                let marked = self.marked(revision);
                 let more = if again { self.changed() } else { Vec::new() };
-                [vec![marked], more].concat()
+                [marked, more].concat()
             }
             Ok(OpenedFileSaved::Changed { rev, bytes }) => {
                 let theirs = TextFile::read(&bytes.0);
                 if theirs.text == text {
                     self.now_at(rev, text);
                     self.saved_revision = revision;
-                    return vec![Do::Mark(self.is_saved(revision))];
+                    return self.marked(revision);
                 }
                 self.ask(rev, theirs)
             }

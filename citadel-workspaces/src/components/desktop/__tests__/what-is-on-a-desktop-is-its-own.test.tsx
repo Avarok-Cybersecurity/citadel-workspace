@@ -31,9 +31,9 @@ const HERE: InstallsHere = { kind: 'known', installs: INSTALLS, me: 'maya', node
 const win = (id: number, app: WindowApp): DeskWindow => ({ id, app, rect: { x: 60, y: 40, w: 520, h: 380 }, mode: 'normal', minimised: false });
 const memory = (desk: Partial<DeskState>, home: string | null): DeskMemory => ({ desk: { ...EMPTY_DESK, ...desk }, recents: [], folder: null, home });
 
-interface Seen { readonly folders: Set<string | null>; readonly panes: Map<string, PaneFile | null>; readonly files: { last: FilesPaneProps | null } }
+interface Seen { readonly made: (string | null)[]; readonly folders: Set<string | null>; readonly panes: Map<string, PaneFile | null>; readonly files: { last: FilesPaneProps | null } }
 async function shown(): Promise<Seen> {
-  const seen: Seen = { folders: new Set(), panes: new Map(), files: { last: null } };
+  const seen: Seen = { made: [], folders: new Set(), panes: new Map(), files: { last: null } };
   let kept: unknown = keptDeskRecord({ style: { id: 'classic', plain: false }, themes: [],
     strip: { desks: [{ id: 'room', name: 'Room', place: 'room', base: 'room', temporary: false, share: 'off' }, { id: 'private:1', name: 'Desktop 1', place: null, base: 'room', temporary: false, share: 'off' }], current: 'room', page: 'room', next: 2, unseen: [] },
     nodes: [
@@ -45,7 +45,7 @@ async function shown(): Promise<Seen> {
   const folderAt = (path: string | null): DeskFolder => {
     const known: DeskFolder | undefined = folders.get(path);
     if (known !== undefined) return known;
-    const made: DeskFolder = { at: path === null ? null : { account: 7n, path }, storage: { kind: 'ready' }, exists: path === '/Desktop/Room', items: [], make: none, rename: none, duplicate: none, remove: none, read: (): Promise<Uint8Array> => Promise.resolve(new Uint8Array()) };
+    const made: DeskFolder = { at: path === null ? null : { account: 7n, path }, storage: { kind: 'ready' }, exists: path === '/Desktop/Room', items: [], make: (): Promise<void> => { seen.made.push(path); return none(); }, rename: none, duplicate: none, remove: none, read: (): Promise<Uint8Array> => Promise.resolve(new Uint8Array()) };
     folders.set(path, made);
     return made;
   };
@@ -126,5 +126,23 @@ describe('what is on a desktop', () => {
     fireEvent.click(screen.getByTestId('desk-undo'));
     await waitFor((): void => { expect(cardsOn('room')).toEqual(['file:Ideas.note']); });
     expect(keys()).toContain('room#card-2');
+  });
+
+  it('is what its bar names, makes things on and shares; a private one cannot be shared', async () => {
+    const seen: Seen = await shown();
+    fireEvent.click(screen.getByTestId('desk-notch-place'));
+    fireEvent.click(screen.getByTestId('desk-notch-share-row'));
+    await waitFor((): void => { expect(screen.getByTestId('desk-notch-share-row').textContent).toContain('Sharing is on'); });
+    expect(screen.getByTestId('desk-notch').dataset.live).toBe('true');
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByTestId('desk-notch-body')).toBeNull();
+    await go('private:1');
+    fireEvent.click(screen.getByTestId('desk-notch-place'));
+    expect(screen.getByTestId('desk-notch-place').textContent).toBe('Desktop 1');
+    expect(screen.queryByTestId('desk-notch-share-row')).toBeNull();
+    expect(screen.getByTestId('desk-notch-body').textContent).toContain('Only you can see this desktop');
+    fireEvent.keyDown(screen.getByTestId('desk-bar-title-new'), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /folder/i }));
+    await waitFor((): void => { expect(seen.made).toEqual(['/Desktop/Desktop 1']); });
   });
 });

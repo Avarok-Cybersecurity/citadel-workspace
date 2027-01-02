@@ -4,7 +4,7 @@ import { CONVERSATION_MAX_ENTRIES, CONVERSATION_MAX_LINE_CHARS, CONVERSATION_MAX
 import { faceFits, rowsAfter } from '../conversation-rules';
 import { card, party, row, said, view } from './conversation-fixtures';
 
-type Kept = ReturnType<typeof rowsAfter>;
+type KeptLines = ReturnType<typeof rowsAfter>;
 
 const rows = (n: number, from: number = 0): ReturnType<typeof row>[] => Array.from({ length: n }, (_, i: number) => row({ id: `r${from + i}`, at_ms: BigInt(from + i) }));
 
@@ -33,20 +33,20 @@ describe('a face', () => {
 
 describe('rows', () => {
   it('are kept in time order, replaced by id, and removed', () => {
-    const first: Kept = rowsAfter([], { put: [row({ id: 'b', at_ms: 2n }), row({ id: 'a', at_ms: 1n })], gone: [] });
+    const first: KeptLines = rowsAfter([], { put: [row({ id: 'b', at_ms: 2n }), row({ id: 'a', at_ms: 1n })], gone: [] });
     expect(first?.map((r) => r.id)).toEqual(['a', 'b']);
-    const second: Kept = rowsAfter(first ?? [], { put: [row({ id: 'a', at_ms: 1n, text: 'changed' }), row({ id: 'c', at_ms: 0n })], gone: ['b'] });
+    const second: KeptLines = rowsAfter(first ?? [], { put: [row({ id: 'a', at_ms: 1n, text: 'changed' }), row({ id: 'c', at_ms: 0n })], gone: ['b'] });
     expect(second?.map((r) => [r.id, r.text])).toEqual([['c', 'hello'], ['a', 'changed']]);
     expect(second?.[1]).not.toBe(first?.[0]);
   });
 
   it('keeps the same row when nothing in the call names it, so only what changed is drawn again', () => {
-    const before: NonNullable<Kept> = rowsAfter([], { put: rows(2), gone: [] }) ?? [];
+    const before: NonNullable<KeptLines> = rowsAfter([], { put: rows(2), gone: [] }) ?? [];
     expect(rowsAfter(before, { put: [row({ id: 'z', at_ms: 9n })], gone: [] })?.[0]).toBe(before[0]);
   });
 
   it('are refused past the page’s total, a text too long, or too many in one call (control: a removal makes room)', () => {
-    let kept: NonNullable<Kept> = [];
+    let kept: NonNullable<KeptLines> = [];
     for (let i: number = 0; i < CONVERSATION_MAX_ROWS; i += 100) kept = rowsAfter(kept, { put: rows(100, i), gone: [] }) ?? kept;
     expect(kept).toHaveLength(CONVERSATION_MAX_ROWS);
     expect(rowsAfter(kept, { put: rows(1, 9000), gone: [] })).toBeNull();

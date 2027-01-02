@@ -68,7 +68,9 @@ export const EMPTY_DESK: DeskState = { windows: [], nextId: 1, focused: null, ta
 
 export type DeskAction =
   /** A new window, or with `reuse` the front one already showing this app. */
-  | { readonly kind: 'open'; readonly app: WindowApp; readonly reuse: boolean }
+  | { readonly kind: 'open'; readonly app: WindowApp; readonly reuse: boolean; /** Where a new one stands; where there is room when absent. */ readonly at?: Pick<DeskWindow, 'rect' | 'mode'> }
+  /** What is in the window is this file from now on. */
+  | { readonly kind: 'on-file'; readonly id: number; readonly file: string }
   | { readonly kind: 'focus'; readonly id: number }
   | { readonly kind: 'move'; readonly id: number; readonly x: number; readonly y: number }
   | { readonly kind: 'resize'; readonly id: number; readonly rect: Rect }

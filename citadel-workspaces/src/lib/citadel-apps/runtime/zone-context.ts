@@ -7,7 +7,9 @@
 import type { AppInstall, InstallScope } from 'citadel-workspace-client-ts';
 import { ABI_MINOR } from '../sdk/generated/AbiConstants';
 import type { AppContext } from '../sdk/generated/AppContext';
+import type { StartedFrom } from '../sdk/generated/StartedFrom';
 import type { AppScope } from '../sdk/generated/AppScope';
+import type { Suspension } from '../sdk/generated/Suspension';
 import type { Surface } from '../sdk/generated/Surface';
 import type { Capability } from '../host/capabilities';
 import { namedMembers } from '../chat-scope';
@@ -48,9 +50,11 @@ export interface ZonePlacement {
   readonly locale: string;
   /** Theme token name -> CSS value, as the page resolves them. */
   readonly theme: Readonly<Record<string, string>>;
+  /** What it was suspended with and starts from; null for a fresh start. */
+  readonly suspension: Suspension | null;
 }
 
-export function zoneContext(p: ZonePlacement): AppContext {
+export function zoneContext(p: ZonePlacement): AppContext & StartedFrom {
   return {
     app_id: p.install.app_id, install_id: p.install.id, scope: appScopeOf(p.install.scope),
     granted: [...p.install.granted].sort() as Capability[],
@@ -58,5 +62,6 @@ export function zoneContext(p: ZonePlacement): AppContext {
     theme: { ...p.theme }, locale: p.locale, acting_username: p.actingUsername, node_id: p.nodeId, close_grace_ms: p.closeGraceMs,
     // What this host paints (the CW-5 canvas extension among it), so a guest can tell an older host.
     sdk_abi_minor: ABI_MINOR,
+    ...(p.suspension === null ? {} : { suspension: p.suspension }),
   };
 }

@@ -31,9 +31,11 @@ import type { OpEntry } from './ops';
 import type { HostPorts, LogPort, PortAnswer, PortKey } from './ports';
 import { ReplyTable } from './reply-table';
 import { systemPort, type SystemSources } from './system-port';
-import { bindGuest, withBytes, type Guest } from './worker-guest';
+import { askStop, bindGuest, withBytes, type Guest } from './worker-guest';
+import type { StopAnswer } from '../sdk/generated/StopAnswer';
 import type { LoadMessage, ToWorker, WorkerChannel } from './worker-protocol';
 import { isToWorker } from './worker-protocol';
+import { stopAsk, type StopAsk } from './worker-stop';
 
 /** Answered in the worker: the canvas it owns, random bytes and the time, and log (which also tells the page). */
 const LOCAL_PORTS: ReadonlySet<PortKey | 'host'> = new Set<PortKey | 'host'>(['canvas', 'log', 'system', 'host']);
@@ -95,9 +97,17 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     }
   };
 
+  const quiet = (): boolean => queue.length === 0 && (replies?.pendingCount ?? 0) === 0;
+  const stop: StopAsk = stopAsk(clock, quiet, (): void => {
+    const seq: number = --selfSeq;
+    let answer: StopAnswer | null = null;
+    channel.post({ kind: 'busy', seq });
+    if (run(seq, (g: Guest): void => { answer = askStop(g); })) channel.post({ kind: 'stopped', seq, has: guest?.stop !== null, answer });
+  });
+
   /** A closing instance is settled once nothing it waits on is pending and nothing is queued for it. */
   const settleIfDone = (): void => {
-    if (dead || queue.length > 0 || (replies?.pendingCount ?? 0) > 0 || !life.step('settled')) return;
+    if (dead || !quiet() || !life.step('settled')) return;
     dead = true;
     channel.post({ kind: 'settled' });
   };
@@ -126,6 +136,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
       const seq: number = --selfSeq;
       channel.post({ kind: 'busy', seq });
       if (run(seq, () => {})) channel.post({ kind: 'done', seq });
+      stop.check();
       settleIfDone();
     });
   };
@@ -216,6 +227,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
         if (life.state !== 'running' || run(msg.seq, (g: Guest) => g.frame?.(msg.dtMs))) channel.post({ kind: 'done', seq: msg.seq });
         return;
       case 'resize': resize(msg.seq, msg.width, msg.height, msg.dpr); return;
+      case 'stop': stop.asked(msg.afterMs); return;
       case 'close': close(msg.reason); return;
       case 'port_reply': {
         const resolve: ((a: PortAnswer) => void) | undefined = waiting.get(msg.id);

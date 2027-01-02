@@ -15,6 +15,9 @@ const FROM: Readonly<Record<'name' | 'tools', { readonly three: number; readonly
 export interface BarAsked { readonly widthPx: number; /** What is in the window puts tools of its own in its bar. */ readonly tools: boolean; readonly people: number }
 export interface BarRoom { readonly faces: number; /** The people who are not a face: "+9" beside faces, "3" alone. */ readonly rest: number }
 
+/** A bar whose owner has said how many faces it has room for. */
+export const mostFaces = (most: number) => (people: number): BarRoom => ({ faces: Math.min(people, most), rest: Math.max(0, people - most) });
+
 export function barRoom({ widthPx, tools, people }: BarAsked): BarRoom {
   const { three, one } = FROM[tools ? 'tools' : 'name'];
   const most: number = widthPx >= three ? MOST_FACES : widthPx >= one ? 1 : 0;

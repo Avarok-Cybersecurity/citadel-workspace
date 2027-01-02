@@ -14,8 +14,13 @@
 /* While a window is held, by its title bar or an edge, what is inside any window takes no pointer, so an app's frame cannot swallow the drag. */
 .desk-ground:has(.desk-window[data-held]) .desk-body { pointer-events: none; }
 .desk-titlebar { display: flex; align-items: center; flex: none; height: var(--desk-title-h); touch-action: none; user-select: none; cursor: default; }
+/* One that fills the desktop has no bar of its own (bar/DeskBar.tsx has its name and its buttons), but for the tools its contents put there; and no frame. */
+.desk-titlebar[data-bare='true']:not(:has(> [data-desk-slot='tools']:not(:empty))) { display: none; }
+.desk[data-look] .desk-window[data-mode='maximised'] { border-width: 0; box-shadow: none; }
 /* A window whose contents put their tools in its bar (titlebar-tools.tsx): its name stands over their side, as wide as that is, and the tools have the rest. */
 .desk-name { display: contents; }
+.desk-only-you { display: inline-flex; align-items: center; gap: 5px; height: 22px; margin-left: 8px; padding: 0 8px; border-radius: 11px; background: color-mix(in oklab, currentColor 12%, transparent); font-size: 12px; font-weight: 600; vertical-align: middle; }
+.desk-only-you svg { width: 12px; height: 12px; }
 .desk-titlebar > [data-desk-slot='tools'] { display: flex; flex: 1 1 0; min-width: 0; align-self: stretch; align-items: center; }
 .desk-titlebar > [data-desk-slot='tools']:empty { display: none; }
 .desk-titlebar > [data-desk-slot='tools'] > .fx-tools { height: 100%; }
@@ -80,8 +85,9 @@
 .desk-menu-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; font-size: 13.5px; cursor: default; outline: none; }
 .desk-main-menu { width: min(432px, calc(100vw - 16px)); padding: 0; overflow: hidden; }
 .desk-window-menu, .desk-ground-menu { min-width: 220px; }
-.desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; overflow-x: auto; scrollbar-width: none; }
-.desk-switcher::-webkit-scrollbar { display: none; }
+.desk-switcher { position: relative; display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; }
+.desk-switch-row { display: flex; align-items: stretch; flex: 1 1 0; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.desk-switch-row::-webkit-scrollbar { display: none; }
 .desk-switch { display: flex; align-items: center; gap: 7px; flex: none; min-width: 44px; height: 44px; max-width: 168px; padding: 0 11px; font-size: 13px; }
 /* Fingers: every bar and every control in one is 44px, whatever a look's title bar is. */
 .desk { --desk-ctl-w: 34px; }

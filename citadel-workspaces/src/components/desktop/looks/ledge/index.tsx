@@ -5,6 +5,6 @@
 import './ledge.css';
 import { LEDGE_SPEC } from '@/lib/desktop/looks/builtin/ledge';
 import type { DeskLook } from '../desk-look';
-import { LedgeBar, LedgePath } from './LedgeBar';
+import { LedgeBar } from './LedgeBar';
 
-export const LEDGE_LOOK: DeskLook = { spec: LEDGE_SPEC, Above: LedgePath, Below: LedgeBar, Backdrop: null };
+export const LEDGE_LOOK: DeskLook = { spec: LEDGE_SPEC, Below: LedgeBar, Backdrop: null };

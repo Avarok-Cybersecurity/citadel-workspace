@@ -6,22 +6,28 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import { swipePull, swipeTo } from '@/lib/desktop/edge-hold';
 import { shownRect } from '@/lib/desktop/window-geometry';
-import type { Area, DeskState, DeskWindow } from '@/lib/desktop/window-types';
+import { frontWindow } from '@/lib/desktop/window-reducer';
+import type { Area, DeskAction, DeskState, DeskWindow } from '@/lib/desktop/window-types';
 import { useDeskPorts } from '../../desk-ports';
 import { besideIn, type OrgSwitch, type StripPlace, type StripShell } from '../../strip-shell';
 
 const elsewhere = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[role="dialog"]:not(.desk-window), [role="alertdialog"], [role="menu"]') !== null;
 const writing = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
 
-interface StripInput { readonly strip: StripShell; readonly org: OrgSwitch; readonly onPark: () => void; readonly state: DeskState; readonly area: Area | null; readonly undo: (() => void) | null }
+interface StripInput { readonly strip: StripShell; readonly org: OrgSwitch; readonly onPark: () => void; readonly state: DeskState; readonly dispatch: (action: DeskAction) => void; readonly area: Area | null; readonly undo: (() => void) | null }
 
 /** Does what a key asks; false when it asks for nothing here. */
-function asked(event: KeyboardEvent, { strip, org, onPark, state, area, undo }: StripInput): boolean {
+function asked(event: KeyboardEvent, { strip, org, onPark, state, dispatch, area, undo }: StripInput): boolean {
   if (event.ctrlKey && !event.altKey && !event.metaKey && event.code === 'KeyZ' && undo !== null && !writing(event.target)) { undo(); return true; }
   if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && /^Digit[1-9]$/.test(event.code) && !writing(event.target)) {
     const to: StripPlace | undefined = strip.desks[Number(event.code.slice(5)) - 1];
     if (to !== undefined) { org.set(false); strip.act({ kind: 'go', to: to.id }); }
     return to !== undefined;
+  }
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.code === 'KeyM' || event.code === 'ArrowUp') && !writing(event.target)) {
+    const front: DeskWindow | null = org.open ? null : frontWindow(state.windows);
+    if (front !== null) dispatch({ kind: event.code === 'KeyM' ? 'minimise' : 'toggle-maximise', id: front.id });
+    return front !== null;
   }
   if (!event.ctrlKey || !event.altKey || event.metaKey) return false;
   if (event.code === 'ArrowUp') { if (event.shiftKey) onPark(); else org.set(true); return true; }

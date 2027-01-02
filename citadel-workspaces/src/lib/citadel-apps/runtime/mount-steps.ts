@@ -8,79 +8,35 @@
  * runs, and a file a member opens in the install reaches it as `open_file` (opened-files.ts).
  * Every dependency is passed in (SBIO); page-runtime.ts composes the page's.
  */
-import type { AppInstall, AppManifest } from 'citadel-workspace-client-ts';
+import type { AppManifest } from 'citadel-workspace-client-ts';
 import type { AppZoneHandle, ZoneHost } from '@/components/office/app-zone/app-zone-environment';
-import type { AppsTransport } from '@/lib/workspace-service/apps-operations';
-import type { DispatchClock } from '../host/dispatch';
 import { launchAppInstance, type AppInstance, type InstanceState, type Launch } from '../host/instance';
-import type { InstanceSlots } from '../host/instance-slots';
-import { instanceLimits, type HostPolicy } from '../host/limits';
-import type { HostChannel } from '../host/worker-protocol';
-import type { ArtifactVerifierPort } from '../host/verify-artifact';
+import { instanceLimits } from '../host/limits';
 import type { CloseReason } from '../sdk/generated/CloseReason';
 import type { SuspendReason } from '../sdk/generated/SuspendReason';
 import type { AppEvent } from '../sdk/generated/AppEvent';
 import { feedApp } from './feed-app';
 import { hostPortsFor, sessionBindingOf, type BoundPorts, type PortWorld } from './host-ports';
-import type { InputHold } from './input-hold';
 import type { InstallPlaneRegistry } from './install-plane-registry';
 import type { TextDrafts } from '../text/text-drafts';
-import type { MountedFile } from './mounted-file';
+import type { PlacedMount, ZoneRuntimeDeps } from './mount-types';
 import { OpenedFileSeat, type Seated } from './opened-file-seat';
-import { takeDeclared, type OpenedFile, type OpenedFiles } from './opened-files';
-import { placementId, placementPhrase, runsOn, sizeIn, surfacesOf, surfaceOf, type PlacedSize, type Placement } from './placement';
+import { takeDeclared, type OpenedFile } from './opened-files';
+import { placementId, placementPhrase, runsOn, sizeIn, surfacesOf, surfaceOf, type PlacedSize } from './placement';
 import { loadRelease, type LoadedRelease } from './release-loader';
-import { closeZone, type ZoneCloseDeps } from './zone-close';
+import type { ZoneParts } from './zone-close';
 import { stoppedCopy, failureCopy } from './zone-copy';
 import { scopeKeyOf, zoneContext } from './zone-context';
-import { zoneInput, type FrameLoop, type ZoneInput } from './zone-input';
+import { zoneInput, type ZoneInput } from './zone-input';
 import { ZonePresence } from './zone-presence';
-import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import { zoneSurface, type ZoneSurface } from './zone-surface';
 import { zoneToolbar, type ZoneToolbar } from './zone-toolbar';
 import { reportingVia } from './via-badge';
 import { zoneUiPort } from './ui-port';
-import type { PageLife, ZoneWatchers } from './zone-watchers';
+import { closeIn, NO_WINDOW_UI, WindowSeat, type Seating } from './window-seat';
+import type { PageLife } from './zone-watchers';
 
-export interface ZoneRuntimeDeps extends ZoneCloseDeps {
-  readonly transport: AppsTransport;
-  readonly verifier: ArtifactVerifierPort;
-  readonly policy: HostPolicy;
-  readonly slots: InstanceSlots;
-  readonly clock: DispatchClock;
-  readonly spawn: () => HostChannel;
-  readonly frames: FrameLoop;
-  readonly watch: ZoneWatchers;
-  /** A fresh name for one running instance: 1 to 64 of `[A-Za-z0-9_-]` (its advertisement's key). */
-  readonly newInstanceId: () => string;
-  /** The canvas's bitmap for the worker (`transferControlToOffscreen` on a page). */
-  readonly offscreen: (canvas: HTMLCanvasElement) => OffscreenCanvas;
-  /** The world the ports are bound in, read once per mount (the session may change between). */
-  readonly portWorld: () => Promise<Omit<PortWorld, 'policy'>>;
-  readonly pageUrl: () => string;
-  readonly locale: () => string;
-  readonly dpr: () => number;
-  readonly theme: () => Readonly<Record<string, string>>;
-  /** Files the member chose to open in an app; its running instance takes them (opened-files.ts). */
-  readonly opened: OpenedFiles;
-  /** Where what is typed in the app's field and not saved is kept on this device; null with nobody signed in. */
-  readonly textDrafts: (appId: string) => Promise<TextDrafts | null>;
-  /** Set while the workspace asks for a secret: apps get none of the person's input then. */
-  readonly inputHold: InputHold;
-}
-
-/** One instance to mount: its install, where it is placed, and who it acts for. */
-export interface PlacedMount {
-  readonly install: AppInstall;
-  readonly name: string;
-  readonly nodeId: string;
-  readonly me: string;
-  readonly placement: Placement;
-  /** The file it is opened on; null for an app opened by itself. */
-  readonly file: MountedFile | null;
-  /** Who else is in the window it is in; null in no window. */
-  readonly people: PeopleStore | null;
-}
+export type { PlacedMount, ZoneRuntimeDeps } from './mount-types';
 
 const measure = (host: HTMLElement): PlacedSize => {
   const rect: DOMRect = host.getBoundingClientRect();
@@ -95,7 +51,8 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
   const surface: ZoneSurface = zoneSurface(host, name, { ...size, dpr }, placement.kind !== 'zone', (id: string): void => given({ activate: { id } }));
   const input: ZoneInput = zoneInput(deps.frames);
   const presence: ZonePresence = new ZonePresence();
-  const seat: OpenedFileSeat | null = placed.file === null ? null : new OpenedFileSeat(placed.file, deps.report);
+  const inWindow: WindowSeat | null = placed.window === null ? null : new WindowSeat(placed.window, { id: install.app_id, name }, { nowMs: deps.clock.now, report: deps.report });
+  const seat: OpenedFileSeat = new OpenedFileSeat(placed.file, inWindow === null ? null : inWindow.saveNew, deps.report);
   let closing: Promise<void> | null = null;
   let leaving: boolean = false;
   let instance: AppInstance | null = null;
@@ -130,7 +87,10 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
 
   const watching: (() => void)[] = [];
   const close = (reason: CloseReason): Promise<void> => {
-    closing ??= closeZone({
+    if (closing !== null) return closing;
+    // The app is asked what it holds: it hears of the last change first.
+    if (reason !== 'host_shutdown') inWindow?.hear(slots.text);
+    const parts: ZoneParts = {
       ids: { appId: install.app_id, installId: install.id, zoneId: placementId(placement) },
       instance, bound, disposeSurface: (): void => { slots.text.end(); surface.dispose(); }, leaving: (): boolean => leaving,
       quiesce: (): void => {
@@ -140,11 +100,13 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
         slots.conversation.end();
         // The closing app still reads and saves its text: the field ends after it, above.
         slots.text.keepNow();
-        seat?.end();
+        seat.end();
       },
-    }, reason, deps).catch((error: unknown): void => {
+    };
+    closing = closeIn(inWindow, parts, reason, deps).catch((error: unknown): void => {
       if (!leaving) deps.report(`[apps] closing ${name} failed`, error);
     });
+    inWindow?.closing(closing);
     return closing;
   };
 
@@ -177,10 +139,11 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
       return;
     }
     if (seated !== null) running.postEvent(seated.event);
-    seat?.follow((event: AppEvent): void => running.postEvent(event));
+    seat.follow((event: AppEvent): void => running.postEvent(event));
     sync();
+    seat.takes(manifest.opens, bound?.held.has('files.opened') === true);
     // A file offered to the app is for whichever of its places has none.
-    if (closing === null && seat === null) {
+    if (closing === null && placed.file === null) {
       watching.push(takeDeclared(deps.opened, install.app_id, manifest.opens, surfacesOf(placement.kind),
         (file: OpenedFile): void => running.postEvent({ open_file: { ...file } }),
         (file: OpenedFile, why: string): void => deps.report(`[apps] ${name} was not handed ${file.name}: ${why}`, file.name)));
@@ -200,17 +163,19 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
       return;
     }
     const world: PortWorld = { ...(await deps.portWorld()), policy: deps.policy };
-    const drafts: TextDrafts | null = await deps.textDrafts(install.app_id);
     const scopeKey: string = await scopeKeyOf(install.scope, world.sha256Hex);
-    if (closing !== null) return;
-    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar), conversation: slots.conversation.port, text: slots.text.port, openedFiles: seat?.port ?? null, people: placed.people }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me, slots.identity), {
+    const seating: Seating = await inWindow?.take(loaded.manifest.version, loaded.module) ?? { kind: 'start', suspension: null };
+    const kept: TextDrafts | null = await deps.textDrafts(install.app_id);
+    const drafts: TextDrafts | null = inWindow === null ? kept : inWindow.drafts(kept);
+    if (closing !== null || seating.kind === 'unreadable') return;
+    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar, inWindow?.ui ?? NO_WINDOW_UI), conversation: slots.conversation.port, text: slots.text.port, openedFiles: seat.port, people: placed.people }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me, slots.identity), {
       id: loaded.manifest.id, name: loaded.manifest.name, nodeId: placed.nodeId,
     });
-    const opening: Promise<Seated> | null = seat?.open(loaded.manifest.opens, surfacesOf(placement.kind), bound.held.has('files.opened')) ?? null;
+    const opening: Promise<Seated> | null = placed.file === null ? null : seat.open(placed.file, loaded.manifest.opens, surfacesOf(placement.kind), bound.held.has('files.opened'));
     const closeGraceMs: number = loaded.manifest.limits.close_grace_ms;
     const launch: Launch = launchAppInstance({
       appId: install.app_id, module: loaded.module, granted: bound.held, memory: loaded.memory, closeGraceMs,
-      context: zoneContext({ install, surface: surfaceOf(placement), nodeId: placed.nodeId, actingUsername: placed.me, ...size, dpr, closeGraceMs, locale: deps.locale(), theme: deps.theme() }),
+      context: zoneContext({ install, surface: surfaceOf(placement), nodeId: placed.nodeId, actingUsername: placed.me, ...size, dpr, closeGraceMs, locale: deps.locale(), theme: deps.theme(), suspension: seating.suspension }),
       pageUrl: deps.pageUrl(), policy: deps.policy, limits: instanceLimits(loaded.manifest.limits), clock: deps.clock, slots: deps.slots, spawn: deps.spawn,
       ports: bound.ports.ihttp === undefined ? bound.ports : { ...bound.ports, ihttp: reportingVia(bound.ports.ihttp, toolbar.via) },
     });
@@ -225,10 +190,12 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     running.attachCanvas(deps.offscreen(surface.canvas), dpr);
     running.onState((state: InstanceState): void => {
       if (state === 'running') {
+        inWindow?.window.enter((menu: string, row: string): void => given({ menu_chosen: { menu, row } }));
         if (opening === null) begin(running, loaded.manifest, null);
         else void opening.then((seated: Seated): void => { if (closing === null && running.state === 'running') begin(running, loaded.manifest, seated); });
         return;
       }
+      if (closing === null) inWindow?.ended(running.initStatus, state);
       stopInput();
       toolbar.dispose();
       slots.conversation.end();

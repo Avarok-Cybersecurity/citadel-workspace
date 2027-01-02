@@ -9,20 +9,24 @@
 import { isOwnKey } from './own-key';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { isEnterCommit } from '@/lib/keyboard-commit';
-import { Minus, Square, Copy, X } from 'lucide-react';
 import type { Edge } from '@/lib/desktop/window-geometry';
-import type { WindowControl } from '@/lib/desktop/looks/look-spec';
 import type { Area, DeskAction, DeskTask, DeskWindow, Rect } from '@/lib/desktop/window-types';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import { TitlebarProvider, type TitlebarRoom } from '../../titlebar-tools';
 import { WindowFaces } from '../../people/WindowFaces';
 import { WindowPeopleProvider } from '../../people/window-people-context';
+import { barRoom, type BarRoom } from '@/lib/desktop/people/bar-room';
 import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import { useLook } from '../look-context';
 import type { KeyMode } from '@/lib/desktop/desk-actions';
+import type { AppWindow } from '@/lib/desktop/app-window/app-window';
+import { Lock } from 'lucide-react';
+import { AppWindowProvider, useWindowFace } from '../../app-window-context';
+import { SaveSheet, type SaveHome } from './SaveSheet';
 import type { WindowHand } from './use-window-hand';
 import { useSettle } from './use-settle';
+import { WindowControls } from './WindowControls';
 import { WindowMenu } from './WindowMenu';
 import { boxStyle, useWindowPointer, type WindowPointer } from './use-window-pointer';
 
@@ -41,6 +45,10 @@ interface DeskFrameProps {
   tasks: readonly DeskTask[] | null;
   /** Who else is in it. It is the window's: what it shows only reads it. */
   people: PeopleStore;
+  /** What is in it, as it shares it with the desktop. */
+  own: AppWindow;
+  /** Where a file it makes goes. */
+  saveHome: SaveHome | null;
   children: ReactNode;
 }
 
@@ -50,7 +58,7 @@ const KEY_STEP: number = 24;
 const EDGES: readonly Edge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 const ARROWS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, desk, hand, tasks, people, children }: DeskFrameProps): JSX.Element {
+export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, desk, hand, tasks, people, own, saveHome, children }: DeskFrameProps): JSX.Element {
   const frame: RefObject<HTMLElement> = useRef<HTMLElement>(null);
   const bar: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const pointer: WindowPointer = useWindowPointer({ win, area, layer, frame, dispatch, desk, hand });
@@ -63,14 +71,19 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, des
   const room: TitlebarRoom = useMemo((): TitlebarRoom => ({
     slot, filled: setTools, bar: { ...on, onPointerDown: move, onDoubleClick: (): void => dispatch({ kind: 'toggle-maximise', id: win.id }) },
   }), [slot, on, move, dispatch, win.id]);
-  const maximised: boolean = win.mode === 'maximised';
+  /** It fills the desktop: its name, people and buttons are in the desktop's bar (bar/DeskBar.tsx), and here only its tools are left. */
+  const bare: boolean = win.mode === 'maximised';
   const { spec } = useLook();
+  /** Its app named it: it is no file yet, and nobody else's. */
+  const unfiled: boolean = useWindowFace(own)?.title != null;
 
   // The window that gets the keyboard takes the focus, unless something in it already has it; what is inside may name the part that keys are for.
   useEffect((): void => {
     const el: HTMLElement | null = frame.current;
     if (active && el !== null && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[data-desk-focus]') ?? el).focus({ preventScroll: true });
   }, [active]);
+  // The button that made it fill the desktop, or gave it back its size, is drawn in another bar then: the keyboard stays with the window.
+  useEffect((): void => { if (active && document.activeElement === document.body) frame.current?.focus({ preventScroll: true }); }, [active, bare]);
   useEffect((): void => { if (keyMode !== null) bar.current?.focus(); }, [keyMode]);
 
   const onBarKey = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -107,6 +120,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, des
         ref={bar}
         role="toolbar"
         className="desk-titlebar"
+        data-bare={bare}
         data-testid="desk-titlebar"
         tabIndex={keyMode === null ? undefined : 0}
         aria-label={keyMode === null ? `${entry.name} window` : `${keyMode === 'move' ? 'Moving' : 'Sizing'} ${entry.name}. Arrow keys ${keyMode}, Enter when done.`}
@@ -116,30 +130,19 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, des
         {...pointer.on}
         onDoubleClick={(): void => dispatch({ kind: 'toggle-maximise', id: win.id })}
       >
-        <div className="desk-name">
+        {!bare && <div className="desk-name">
         {menu}
         <span className="desk-title min-w-0 flex-1 truncate px-[4px]">
           {keyMode === null ? entry.name : `${entry.name}: arrow keys ${keyMode}, Enter when done`}
+          {unfiled && keyMode === null && <span className="desk-only-you"><Lock aria-hidden />Only you</span>}
         </span>
-        </div>
+        </div>}
         <div ref={setSlot} data-desk-slot="tools" />
-        <span data-desk-slot="presence" className="flex flex-none items-center"><WindowFaces store={people} widthPx={rect.w} tools={tools} active={active} over={frame} /></span>
-        {spec.controls.map((control: WindowControl): JSX.Element => (control === 'minimise' ? (
-          <button key={control} type="button" className="desk-ctl" aria-label={`Minimise ${entry.name}`} title="Minimise" onClick={(): void => dispatch({ kind: 'minimise', id: win.id })}>
-            <span><Minus aria-hidden className="h-[13px] w-[13px]" /></span>
-          </button>
-        ) : control === 'maximise' ? (
-          <button key={control} type="button" className="desk-ctl" aria-label={`${maximised ? 'Restore' : 'Maximise'} ${entry.name}`} title={maximised ? 'Restore' : 'Maximise'} onClick={(): void => dispatch({ kind: 'toggle-maximise', id: win.id })}>
-            <span>{maximised ? <Copy aria-hidden className="h-[11px] w-[11px]" /> : <Square aria-hidden className="h-[11px] w-[11px]" />}</span>
-          </button>
-        ) : (
-          <button key={control} type="button" className="desk-ctl" data-kind="close" aria-label={`Close ${entry.name}`} title="Close" onClick={(): void => dispatch({ kind: 'close', id: win.id })}>
-            <span><X aria-hidden className="h-[13px] w-[13px]" /></span>
-          </button>
-        )))}
+        {!bare && <span data-desk-slot="presence" className="flex flex-none items-center"><WindowFaces store={people} room={(n: number): BarRoom => barRoom({ widthPx: rect.w, tools, people: n })} active={active} over={frame} /></span>}
+        {!bare && <WindowControls win={win} name={entry.name} dispatch={dispatch} />}
       </div>
       )}</WindowMenu>
-      <div className="desk-body" data-testid="desk-window-body"><WindowPeopleProvider value={people}><TitlebarProvider value={room}>{children}</TitlebarProvider></WindowPeopleProvider></div>
+      <div className="desk-body" data-testid="desk-window-body"><AppWindowProvider value={own}><WindowPeopleProvider value={people}><TitlebarProvider value={room}>{children}</TitlebarProvider></WindowPeopleProvider></AppWindowProvider><SaveSheet own={own} at={saveHome} phone={false} /></div>
       {win.mode === 'normal' && EDGES.map((edge: Edge): JSX.Element => (
         <div key={edge} aria-hidden="true" data-edge={edge} className="desk-edge" onPointerDown={pointer.resize(edge)} {...pointer.on} />
       ))}

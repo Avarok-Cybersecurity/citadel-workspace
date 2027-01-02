@@ -16,11 +16,15 @@ import type { MapNode } from '@/lib/desktop/desk-map';
 import { deskStore } from '@/lib/desktop/desk-store';
 import type { PeopleStore, PeopleWire, WindowPerson } from '@/lib/desktop/people/window-people';
 import { Relay, Clock } from '@/lib/desktop/people/__tests__/relay';
+import type { AppWindow } from '@/lib/desktop/app-window/app-window';
+import { Browser } from '@/lib/desktop/suspended/__tests__/suspended-rig';
+import type { SuspendedApps } from '@/lib/desktop/suspended/suspended-apps';
 import type { ShareMode } from '@/lib/desktop/strip';
 import { EMPTY_DESK, type DeskWindow } from '@/lib/desktop/window-types';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { installOf, listingOf } from '@/test/app-manifests';
 import { Desktop } from '../../Desktop';
+import { useAppWindow } from '../../app-window-context';
 import type { DeskPorts } from '../../desk-ports';
 import { PAGE_DESK_PORTS } from '../../desk-ports-page';
 import { usePeopleIn, useWindowPeopleStore } from '../window-people-context';
@@ -38,14 +42,15 @@ let clock: Clock; let relay: Relay;
 const pass = (ms: number): void => act((): void => clock.forward(ms));
 
 /** What any app is to its frame: it can be started again, and may ask who is here. */
-function App(): JSX.Element {
+function App({ seated }: { seated: (own: AppWindow | null) => void }): JSX.Element {
+  seated(useAppWindow());
   const [run, setRun] = useState<number>(0);
   return <div><button type="button" onClick={(): void => setRun(run + 1)}>Start again</button><Inside key={run} /></div>;
 }
 function Inside(): JSX.Element { const store: PeopleStore | null = useWindowPeopleStore(); if (store === null) throw new Error('no frame'); return <Names of={store} />; }
 function Names({ of }: { of: Parameters<typeof usePeopleIn>[0] }): JSX.Element { return <output>{usePeopleIn(of).map((p: WindowPerson): string => p.name).join(', ')}</output>; }
 
-interface Shown { readonly root: HTMLElement; readonly messaged: string[] }
+interface Shown { readonly root: HTMLElement; readonly messaged: string[]; readonly window: () => AppWindow; readonly apps: SuspendedApps }
 function desktop(cid: bigint, { share = 'read' as ShareMode, place = 'room' as string | null }: { share?: ShareMode; place?: string | null } = {}): Shown {
   const id: string = place ?? 'private:1';
   let kept: unknown = keptDeskRecord({ style: { id: 'classic', plain: false }, themes: [],
@@ -53,6 +58,8 @@ function desktop(cid: bigint, { share = 'read' as ShareMode, place = 'room' as s
     nodes: [{ node: id, at: 1, memory: { desk: { ...EMPTY_DESK, windows: [WIN], nextId: 2, focused: 1 }, recents: [], folder: null, home: null } }] });
   const none = (): Promise<void> => Promise.resolve();
   const messaged: string[] = [];
+  const apps: SuspendedApps = new Browser().tab(cid);
+  let own: AppWindow | null = null;
   const wire: PeopleWire = relay.page(cid).wire;
   const folder: ReturnType<DeskPorts['useFolder']> = { at: null, storage: { kind: 'ready' }, exists: false, items: [], make: none, rename: none, duplicate: none, remove: none, read: (): Promise<Uint8Array> => Promise.resolve(new Uint8Array()) };
   const ports: DeskPorts = {
@@ -62,7 +69,7 @@ function desktop(cid: bigint, { share = 'read' as ShareMode, place = 'room' as s
     recentFiles: { ...PAGE_DESK_PORTS.recentFiles, list: (): Promise<[]> => Promise.resolve([]), subscribe: () => (): void => undefined },
     useMap: () => MAP, useFolder: () => folder,
     useOrg: () => ({ About: (): null => null, mayRun: (): boolean => true, version: '', openAbout: (): void => undefined }),
-    Space: ({ children }) => <>{children}</>, appPane: (): JSX.Element => <App />,
+    Space: ({ children }) => <>{children}</>, appPane: (): JSX.Element => <App seated={(w: AppWindow | null): void => { own = w; }} />, suspendedOf: () => apps,
     people: {
       world: { clock, random: (): number => 0.5, newSource: (): string => `s${cid}`, whoIs: (who: bigint) => ({ username: `u${who}`, name: NAMES[who.toString()], kind: who === 3n ? 'bot' : 'person' }) },
       onRenamed: () => (): void => undefined, useWire: () => wire, usePresent: () => true,
@@ -72,7 +79,7 @@ function desktop(cid: bigint, { share = 'read' as ShareMode, place = 'room' as s
   const env: Partial<AppZoneEnvironment> = { nodeId: 'room', data: { listing: () => Promise.resolve({ ok: true, value: LISTED }) } as Partial<AppZoneEnvironment['data']> as AppZoneEnvironment['data'] };
   const model: Partial<NodeTabsModel> = { list: { tabs: [], source: 'none' } as Partial<NodeTabsModel['list']> as NodeTabsModel['list'], canConfigure: false };
   const { container } = render(<AppZoneContext.Provider value={env as AppZoneEnvironment}><ConfirmDialogProvider><Desktop nodeId="room" account={cid} here={HERE} reaching={INSTALLS} model={model as NodeTabsModel} ports={ports} /></ConfirmDialogProvider></AppZoneContext.Provider>);
-  return { root: container, messaged };
+  return { root: container, messaged, apps, window: (): AppWindow => { if (own === null) throw new Error('no window'); return own; } };
 }
 const faces = (root: HTMLElement): HTMLElement | null => root.querySelector<HTMLElement>('.desk-titlebar [data-testid="desk-people"]');
 const ready = async (root: HTMLElement): Promise<void> => { await waitFor((): void => { expect(root.querySelector('output')).not.toBeNull(); }, { timeout: 5_000 }); };
@@ -168,5 +175,37 @@ describe('a desktop that is not shared', () => {
     expect(relay.sent.length).toBeGreaterThan(0);
     expect(relay.sent.filter((s): boolean => s.from === 1n)).toEqual([]);
     expect([faces(maya.root), faces(ada.root)]).toEqual([null, null]);
+  });
+});
+
+describe('what somebody writes before it is in a file', () => {
+  it('names their own window, button, box and card, and is on nobody else’s screen and in nothing that is sent', async () => {
+    const maya: Shown = desktop(1n, { share: 'collaborate' }); const ada: Shown = desktop(2n, { share: 'collaborate' });
+    await ready(maya.root); await ready(ada.root);
+    const [words, text, lines]: readonly string[] = ['Ring the roller people', 'and the rest of the note', '2 lines not saved'];
+    const secret: RegExp = /roller people|rest of the note|lines not saved/;
+    const own: AppWindow = maya.window();
+    act((): void => own.show(words, []));
+    pass(10_000);
+    // Both are in the window, and each is told so: the silence below is not that of a desktop that says nothing.
+    expect(faces(ada.root)?.getAttribute('aria-label')).toBe('1 person in this window: Maya Lindqvist');
+    expect(maya.root.querySelector('.desk-titlebar')?.textContent).toContain(words);
+    expect(maya.root.querySelector('.desk-task')?.textContent).toContain(words);
+    expect(ada.root.innerHTML).not.toMatch(secret);
+
+    await act(async (): Promise<void> => {
+      const held: Awaited<ReturnType<SuspendedApps['claim']>> = await maya.apps.claim({ appId: KANBAN, appName: 'Kanban', appVersion: '1' }, own.where);
+      await held.keep({ version: 1, bytes: new TextEncoder().encode(`${words}\n${text}`) }, lines, null);
+      held.release();
+    });
+    fireEvent.click(within(maya.root).getByRole('button', { name: `Close ${words}` }));
+    const box: HTMLElement = await within(maya.root).findByTestId('desk-suspended');
+    expect(box.getAttribute('aria-label')).toContain(`${words}, Kanban, suspended. ${lines}`);
+    pass(130_000);
+    expect(within(ada.root).queryByTestId('desk-suspended')).toBeNull();
+    expect(ada.root.innerHTML).not.toMatch(secret);
+    const sent: string[] = relay.sent.filter((m): boolean => m.from === 1n).map((m): string => new TextDecoder().decode(m.payload));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.join('\n')).not.toMatch(secret);
   });
 });

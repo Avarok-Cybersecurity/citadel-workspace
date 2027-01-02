@@ -21,6 +21,8 @@ export interface AppModuleOptions {
   readonly frame?: readonly number[];
   /** app_close's body; local 0 is the reason code. Answers CLOSE_RESULT.OK when left out. */
   readonly close?: readonly number[];
+  /** app_stop's body, answering where its answer is; not exported when left out. */
+  readonly stop?: readonly number[];
   readonly start?: boolean;
   readonly data?: ModuleSpec['data'];
 }
@@ -59,6 +61,7 @@ export function appModuleSpec(options: AppModuleOptions = {}): ModuleSpec {
     { export: 'app_close', params: [I32], results: [I32], body: options.close ?? op.i32(0) },
   ];
   if (options.frame !== undefined) funcs.push({ export: 'app_frame', params: [I32], results: [], body: options.frame });
+  if (options.stop !== undefined) funcs.push({ export: 'app_stop', params: [], results: [I32], body: options.stop });
   const kept: FuncSpec[] = funcs.map((f: FuncSpec): FuncSpec => (f.export !== undefined && omit.has(f.export) ? { ...f, export: undefined } : f));
   if (options.start === true) kept.push({ params: [], results: [], body: [] });
   return {

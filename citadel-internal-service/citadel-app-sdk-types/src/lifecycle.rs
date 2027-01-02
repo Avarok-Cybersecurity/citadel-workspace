@@ -77,16 +77,20 @@ pub enum CloseReason {
     VersionUpdate = 4,
     /// The host must stop the app for a fault of its own (a port the app runs on failed).
     HostError = 5,
+    /// A person closed the app's window and the app could not stop cleanly: what it handed over
+    /// is kept, and it is started from that when they resume it. ABI minor 6.
+    Suspended = 6,
 }
 
 impl CloseReason {
-    pub const ALL: [CloseReason; 6] = [
+    pub const ALL: [CloseReason; 7] = [
         Self::Unmount,
         Self::Uninstall,
         Self::AccessRevoked,
         Self::HostShutdown,
         Self::VersionUpdate,
         Self::HostError,
+        Self::Suspended,
     ];
 
     pub const fn code(self) -> i32 {

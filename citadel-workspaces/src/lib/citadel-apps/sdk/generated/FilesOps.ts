@@ -3,6 +3,7 @@ import type { FilesDelete } from "./FilesDelete";
 import type { FilesList } from "./FilesList";
 import type { FilesRead } from "./FilesRead";
 import type { FilesWrite } from "./FilesWrite";
+import type { NewFileSave } from "./NewFileSave";
 import type { OpenedFileSave } from "./OpenedFileSave";
 
-export type FilesOps = { "FilesList": FilesList } | { "FilesRead": FilesRead } | { "FilesWrite": FilesWrite } | { "FilesDelete": FilesDelete } | { "OpenedFileSave": OpenedFileSave };
+export type FilesOps = { "FilesList": FilesList } | { "FilesRead": FilesRead } | { "FilesWrite": FilesWrite } | { "FilesDelete": FilesDelete } | { "OpenedFileSave": OpenedFileSave } | { "NewFileSave": NewFileSave };

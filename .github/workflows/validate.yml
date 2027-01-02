@@ -1276,7 +1276,7 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # stall-attribution.mjs decides which stalled samples the sidebar sweep may discard (docs/GATES.md);
         # motion-probe.test.mjs pins what counts as a jump, at full and half frame rate.
-        run: node --test scripts/lib/polish-harness/stall-attribution.test.mjs scripts/lib/polish-harness/motion-probe.test.mjs scripts/lib/polish-harness/sweep-shards.test.mjs scripts/lib/quiet-limit.test.mjs
+        run: node --test scripts/lib/polish-harness/stall-attribution.test.mjs scripts/lib/polish-harness/motion-probe.test.mjs scripts/lib/polish-harness/sweep-shards.test.mjs scripts/lib/quiet-limit.test.mjs scripts/lib/notepad-harness/parts.test.mjs
         working-directory: citadel-workspaces
       - name: Service logs survive a failing test
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2950,12 +2950,22 @@ jobs:
         working-directory: citadel-workspaces
       # Notepad on a desktop: Create File, what is saved and what is not, two windows on one file, text that outlives
       # its page, a megabyte typed into, and an icon growing into a card and back; at 1280 and 390, in every look.
+      # Two steps, each its own half of the parts; lib/notepad-harness/parts.test.mjs holds them to being the whole.
       - name: Notepad on a desktop
         if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:notepad
         env:
           POLISH_ENGINES: chromium
+          NOTEPAD_PARTS: desk
+        working-directory: citadel-workspaces
+      - name: New and suspended notes on a desktop
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:notepad
+        env:
+          POLISH_ENGINES: chromium
+          NOTEPAD_PARTS: notes
         working-directory: citadel-workspaces
       # The place around an app: the panel that unlocks this person's identity, the skeleton while it loads, a load
       # that fails, and the line saying who sees what; at 1440 and 390, light and dark, by keyboard.

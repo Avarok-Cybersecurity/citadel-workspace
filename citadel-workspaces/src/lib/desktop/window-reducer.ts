@@ -60,9 +60,11 @@ export function deskReducer(state: DeskState, action: DeskAction, area: Area): D
     case 'open': {
       const open: DeskWindow | undefined = action.reuse ? [...state.windows].reverse().find((w: DeskWindow): boolean => sameApp(w.app, action.app)) : undefined;
       if (open !== undefined) return raised(state, open.id);
-      const win: DeskWindow = { id: state.nextId, app: action.app, rect: openingRect(action.app, state.windows.length, area), mode: 'normal', minimised: false };
+      const win: DeskWindow = { id: state.nextId, app: action.app, rect: action.at === undefined ? openingRect(action.app, state.windows.length, area) : clampRect(action.at.rect, area, minSizeOf(action.app)), mode: action.at?.mode ?? 'normal', minimised: false };
       return { ...state, windows: [...state.windows, win], nextId: state.nextId + 1, focused: win.id };
     }
+    case 'on-file':
+      return { ...state, windows: state.windows.map((w: DeskWindow): DeskWindow => (w.id === action.id && w.app.kind === 'app' ? { ...w, app: { ...w.app, file: action.file } } : w)) };
     case 'focus':
       return raised(state, action.id);
     case 'move':

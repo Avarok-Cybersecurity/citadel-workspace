@@ -57,6 +57,8 @@ groups! {
         ShowDialog = 3 -> (), Ui;
         ShowToast = 4 -> (), Ui;
         RequestHeight = 5 -> HeightGranted, Ui;
+        SetMenus = 6 -> (), Ui;
+        KeepState = 7 -> (), Ui;
     }
     Events = 2, "events", EventsOps {
         Subscribe = 1 -> (), Events;
@@ -84,6 +86,7 @@ groups! {
         FilesWrite = 3 -> (), FilesWrite;
         FilesDelete = 4 -> (), FilesWrite;
         OpenedFileSave = 5 -> OpenedFileSaved, FilesOpened;
+        NewFileSave = 6 -> NewFileSaved, FilesOpened;
     }
     Chat = 7, "chat", ChatOps {
         ChatRecent = 1 -> ChatMessages, ChatRead;

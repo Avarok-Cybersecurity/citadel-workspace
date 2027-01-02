@@ -44,6 +44,7 @@ import type { IhttpCall } from "./IhttpCall";
 import type { IhttpConsumed } from "./IhttpConsumed";
 import type { IhttpRespond } from "./IhttpRespond";
 import type { IhttpServe } from "./IhttpServe";
+import type { KeepState } from "./KeepState";
 import type { KvDelete } from "./KvDelete";
 import type { KvGet } from "./KvGet";
 import type { KvList } from "./KvList";
@@ -64,6 +65,8 @@ import type { MembersList } from "./MembersList";
 import type { NavigateOpen } from "./NavigateOpen";
 import type { NetStreamClose } from "./NetStreamClose";
 import type { NetStreamRead } from "./NetStreamRead";
+import type { NewFileSave } from "./NewFileSave";
+import type { NewFileSaved } from "./NewFileSaved";
 import type { NodeChildren } from "./NodeChildren";
 import type { NodeCreate } from "./NodeCreate";
 import type { NodeGet } from "./NodeGet";
@@ -87,6 +90,7 @@ import type { SessionClose } from "./SessionClose";
 import type { SessionOpen } from "./SessionOpen";
 import type { SessionSend } from "./SessionSend";
 import type { SessionState } from "./SessionState";
+import type { SetMenus } from "./SetMenus";
 import type { SetToolbar } from "./SetToolbar";
 import type { ShowDialog } from "./ShowDialog";
 import type { ShowToast } from "./ShowToast";
@@ -123,13 +127,14 @@ export const EXPORT_INIT = "app_init" as const;
 export const EXPORT_EVENT = "app_event" as const;
 export const EXPORT_FRAME = "app_frame" as const;
 export const EXPORT_CLOSE = "app_close" as const;
+export const EXPORT_STOP = "app_stop" as const;
 export const REFUSED_CLOSING = "closing" as const;
 export const REFUSED_CLOSED = "closed" as const;
 export const REFUSED_UNKNOWN_OP = "unknown_op" as const;
 export const REFUSED_BAD_ARGUMENTS = "bad_arguments" as const;
 export const REFUSED_REQUEST_BYTES = "request_bytes" as const;
 export const REQUIRED_EXPORTS = ["app_alloc", "app_free", "app_init", "app_event", "app_close"] as const;
-export const OPTIONAL_EXPORTS = ["app_frame"] as const;
+export const OPTIONAL_EXPORTS = ["app_frame", "app_stop"] as const;
 export const PAGE_BYTES = 65536 as const;
 /** The ceiling on a manifest's limits.close_grace_ms. */
 export const MAX_CLOSE_GRACE_MS = 2000 as const;
@@ -150,6 +155,7 @@ export const INIT_RESULT = {
   OK: 0,
   BAD_CONTEXT: 1,
   DECLINED: 2,
+  CANNOT_READ: 3,
 } as const;
 
 export const CLOSE_RESULT = {
@@ -269,6 +275,8 @@ export const OPS = [
   { group: "ui", op: 3, name: "ShowDialog", granted_by: ["ui"] },
   { group: "ui", op: 4, name: "ShowToast", granted_by: ["ui"] },
   { group: "ui", op: 5, name: "RequestHeight", granted_by: ["ui"] },
+  { group: "ui", op: 6, name: "SetMenus", granted_by: ["ui"] },
+  { group: "ui", op: 7, name: "KeepState", granted_by: ["ui"] },
   { group: "events", op: 1, name: "Subscribe", granted_by: ["events"] },
   { group: "events", op: 2, name: "RequestFrames", granted_by: ["events"] },
   { group: "navigate", op: 1, name: "NavigateOpen", granted_by: ["navigate"] },
@@ -286,6 +294,7 @@ export const OPS = [
   { group: "files", op: 3, name: "FilesWrite", granted_by: ["files.write"] },
   { group: "files", op: 4, name: "FilesDelete", granted_by: ["files.write"] },
   { group: "files", op: 5, name: "OpenedFileSave", granted_by: ["files.opened"] },
+  { group: "files", op: 6, name: "NewFileSave", granted_by: ["files.opened"] },
   { group: "chat", op: 1, name: "ChatRecent", granted_by: ["chat.read"] },
   { group: "chat", op: 2, name: "ChatSend", granted_by: ["chat.send"] },
   { group: "members", op: 1, name: "MembersList", granted_by: ["members.list"] },
@@ -350,6 +359,8 @@ export type OpArgs = {
   ShowDialog: ShowDialog;
   ShowToast: ShowToast;
   RequestHeight: RequestHeight;
+  SetMenus: SetMenus;
+  KeepState: KeepState;
   Subscribe: Subscribe;
   RequestFrames: RequestFrames;
   NavigateOpen: NavigateOpen;
@@ -367,6 +378,7 @@ export type OpArgs = {
   FilesWrite: FilesWrite;
   FilesDelete: FilesDelete;
   OpenedFileSave: OpenedFileSave;
+  NewFileSave: NewFileSave;
   ChatRecent: ChatRecent;
   ChatSend: ChatSend;
   MembersList: MembersList;
@@ -431,6 +443,8 @@ export type OpReplies = {
   ShowDialog: null;
   ShowToast: null;
   RequestHeight: HeightGranted;
+  SetMenus: null;
+  KeepState: null;
   Subscribe: null;
   RequestFrames: null;
   NavigateOpen: null;
@@ -448,6 +462,7 @@ export type OpReplies = {
   FilesWrite: null;
   FilesDelete: null;
   OpenedFileSave: OpenedFileSaved;
+  NewFileSave: NewFileSaved;
   ChatRecent: ChatMessages;
   ChatSend: null;
   MembersList: MemberList;
@@ -518,6 +533,7 @@ export const CLOSE_REASON_CODE: Readonly<Record<CloseReason, number>> = {
   host_shutdown: 3,
   version_update: 4,
   host_error: 5,
+  suspended: 6,
 };
 
 /** The groups a closing app may still call. */

@@ -58,6 +58,7 @@ app how long it has to close.
 | `host_shutdown` | 3 | the page itself is closing or reloading |
 | `version_update` | 4 | another release replaces this one, or one is waiting on consent |
 | `host_error` | 5 | the host must stop the app for a fault of its own |
+| `suspended` | 6 | the person closed its window and it could not stop cleanly; what it handed over is kept |
 
 The size of the surface is in `AppContext.size` at `app_init`. Changes arrive as
 `AppEvent::Resize`.
@@ -80,6 +81,35 @@ would be the one actually taken. Making it required costs nothing today:
 `missing_export:app_close`: the Rust one (`citadel-app-abi-inspect/src/rules.rs`) and the
 browser's (`host/inspect.ts`). The SDK fixtures and the inspector tests pin that code on both
 sides.
+
+## Closed with something unsaved: `app_stop`
+
+`app_stop() -> i32` is optional (ABI minor 6). `export_app!` emits it; a module without it is closed
+as before. It is asked only of an app in a desktop window, before the close, once what the person
+typed has been delivered. It is not the state machine's `suspend`, which is about being out of sight.
+
+| `App` method | default | what it says |
+|---|---|---|
+| `can_cleanly_stop()` | `Ok(true)` | whether nothing would be lost |
+| `get_suspension_tooltip()` | empty | one line of plain text, at most 80 characters, shown to the person |
+| `suspension_state()` | `Err` | a `Kept { version, bytes }`, at most 1 MiB |
+| `start_from(ctx, suspension)` | `Err(CANNOT_READ)` | the start, in place of `init`, when the person resumes it |
+
+An app can also call `suspension::keep` while it runs; the host goes back to the last one when the
+app gives no answer, stops by itself, or its page goes. What the host does with the answer
+(`runtime/window-seat.ts`):
+
+| answer | then |
+|---|---|
+| clean | closed; what was kept before is removed |
+| not clean, with a state | the state is kept and the app is closed with `suspended` |
+| an error, no answer in three quarters of the grace, or a crash | the last kept state stays, and its card says what happened; with none, the person is told |
+| no `app_stop` | closed |
+
+What is kept is the person's own: sealed in this browser under their account
+(`lib/desktop/suspended/`), removed when they sign out, and shown to nobody else. It is not carried
+to their other devices. One instance at a time holds an entry, by a Web Lock, so two tabs never
+resume the same one. An app that answers `CANNOT_READ` leaves it kept, and the person can save a copy.
 
 ## The close grace: a bounded-cleanup contract
 

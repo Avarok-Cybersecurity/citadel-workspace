@@ -9,7 +9,7 @@ use crate::{pending, App, InitFailure};
 use citadel_app_sdk_types::abi::InitResult;
 use citadel_app_sdk_types::calls::{LogLevel, LogWrite};
 use citadel_app_sdk_types::lifecycle::IllegalTransition;
-use citadel_app_sdk_types::{decode, AppContext, AppEvent, LifecycleState};
+use citadel_app_sdk_types::{decode, AppContext, AppEvent, LifecycleState, StartedFrom};
 use core::cell::{Cell, RefCell};
 use std::alloc::{alloc, dealloc, Layout};
 
@@ -85,7 +85,7 @@ pub(crate) fn init_with<A: App>(
     raw: &(impl RawAbi + 'static),
     bytes: &[u8],
 ) -> i32 {
-    let Ok(ctx) = decode::<AppContext>(bytes) else {
+    let (Ok(ctx), Ok(from)) = (decode::<AppContext>(bytes), decode::<StartedFrom>(bytes)) else {
         return InitResult::BadContext.code();
     };
     let Ok(mut cell) = slot.app.try_borrow_mut() else {
@@ -95,7 +95,11 @@ pub(crate) fn init_with<A: App>(
         return InitFailure::DECLINED.0;
     }
     let grace_ms = ctx.close_grace_ms;
-    match A::init(ctx) {
+    let started = match from.suspension {
+        Some(suspension) => A::start_from(ctx, suspension),
+        None => A::init(ctx),
+    };
+    match started {
         Ok(app) => {
             slot.grace_ms.set(grace_ms);
             slot.life.set(LifecycleState::Initialised);
@@ -222,6 +226,11 @@ mod wasm {
 
     pub fn wasm_frame<A: App>(slot: &Slot<A>, dt_ms: i32) {
         frame_with(slot, &WASM, dt_ms)
+    }
+
+    pub fn wasm_stop<A: App>(slot: &Slot<A>) -> i32 {
+        crate::stop::handed_over(&crate::stop::stop_with(slot, &WASM))
+            .map_or(0, |p| p as usize as i32)
     }
 
     pub fn wasm_close<A: App>(slot: &Slot<A>, reason: i32) -> i32 {

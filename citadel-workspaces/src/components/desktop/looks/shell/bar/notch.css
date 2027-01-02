@@ -1,0 +1,66 @@
+/*
+ * The notch (Notch.tsx), as on a Mac: plain black in every theme and look, rounded below, exactly
+ * as high as the bar at rest. No line anywhere: what says that the desktop is shared moves inside
+ * the black. Its radius is a registered length, so it changes along with the width.
+ */
+@property --notch-r { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.desk-notch-slot { position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; justify-content: center; height: 0; pointer-events: none; }
+.desk-notch-slot[data-phone='true'] { position: relative; z-index: 12; flex: none; height: 44px; }
+.desk-notch-scrim { position: absolute; top: 0; left: 0; right: 0; height: 300vh; pointer-events: auto; }
+.desk-notch {
+  --notch-h: var(--bar-h); --notch-r: 9px; --notch-ink: #fff; --notch-dim: hsl(240 6% 74%); --notch-tint: rgb(255 255 255 / 0.14);
+  position: relative; display: flex; flex-direction: column; align-self: flex-start; max-width: 100%; border-radius: 0 0 var(--notch-r) var(--notch-r); background: #000; color: var(--notch-ink); font-size: 13px; line-height: 16px; pointer-events: auto;
+  transition: width var(--bar-dur) var(--bar-ease), --notch-r var(--bar-dur) var(--bar-ease), box-shadow var(--bar-dur) var(--bar-ease);
+}
+.desk-notch[data-wide='true'] { --notch-h: calc(var(--bar-h) + 10px); --notch-r: 13px; box-shadow: 0 12px 26px -12px rgb(0 0 0 / 0.6); }
+.desk-notch[data-open='true'] { --notch-r: 22px; box-shadow: 0 18px 40px -14px rgb(0 0 0 / 0.65); }
+.desk-notch-slot[data-phone='true'] .desk-notch { --notch-h: 44px; --notch-r: 14px; }
+.desk-notch-slot[data-phone='true'] .desk-notch[data-open='true'] { --notch-r: 24px; }
+.desk-notch-top { display: flex; align-items: center; flex: none; gap: 6px; height: var(--notch-h); padding: 0 8px 0 4px; transition: height var(--bar-dur) var(--bar-ease); }
+.desk-notch-place { display: flex; align-items: center; flex: 1 1 0; gap: 8px; min-width: 0; height: 100%; padding: 0 8px; border-radius: 12px; font-weight: 600; text-align: left; white-space: nowrap; cursor: default; }
+/* A press that begins on the arrow ends on the button though the arrow goes away meanwhile. */
+.desk-notch button > * { pointer-events: none; }
+.desk-notch-mark { --citadel-ink: #fff; --citadel-arrow: #9b87f5; display: inline-flex; flex: none; }
+.desk-notch-sign { display: inline-flex; align-items: center; flex: none; gap: 6px; color: var(--notch-dim); font-weight: 600; }
+/* With nothing after it, it stands as far from its end as the mark does from the other. */
+.desk-notch-sign:last-child { margin-right: 4px; }
+.desk-notch-sign > i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--notch-dim); }
+.desk-notch-sign > i[data-on='true'] { background: hsl(140 62% 62%); box-shadow: none; }
+.desk-notch-do { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 9px; color: var(--notch-ink); }
+.desk-notch-do svg { width: 16px; height: 16px; }
+.desk-notch[data-wide='true'] .desk-notch-do { width: 36px; height: min(36px, calc(var(--notch-h) - 6px)); border-radius: 10px; }
+.desk-notch[data-wide='true'] .desk-notch-do svg { width: 18px; height: 18px; }
+.desk-notch-slot[data-phone='true'] .desk-notch .desk-notch-do { width: 44px; height: 44px; }
+@media (pointer: coarse) { .desk-notch .desk-notch-do { width: 44px; height: 44px; } }
+.desk-notch-do:hover, .desk-notch-do[aria-pressed='true']:not([data-testid='desk-notch-screen']), button.desk-notch-row:hover, .desk-notch-path button:hover { background: var(--notch-tint); }
+.desk .desk-notch :focus-visible { outline: 2px solid hsl(199 95% 74%); outline-offset: -2px; }
+.desk-notch-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--bar-dur) var(--bar-ease); }
+.desk-notch[data-open='true'] .desk-notch-fold { grid-template-rows: 1fr; }
+.desk-notch-fold > div { min-height: 0; overflow: hidden; }
+.desk-notch-body { display: flex; flex-direction: column; padding: 0 6px 6px; }
+.desk-notch-body svg { flex: none; width: 18px; height: 18px; }
+.desk-notch-path { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; min-height: 36px; margin: 0 0 4px; padding: 0 10px 4px; border-bottom: 1px solid var(--notch-tint); color: var(--notch-dim); font-weight: 600; }
+.desk-notch-path > svg { width: 16px; height: 16px; margin-right: 4px; }
+.desk-notch-path span > svg { width: 14px; height: 14px; }
+.desk-notch-path button { min-height: 28px; padding: 0 4px; border-radius: 6px; }
+.desk-notch-path b { padding: 0 4px; color: var(--notch-ink); font-weight: 650; }
+.desk-notch-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin: 0; padding: 4px 10px; border-radius: 12px; font-size: 14px; font-weight: 500; text-align: left; }
+.desk-notch-row > span { flex: 1 1 auto; min-width: 0; }
+.desk-notch-row > small { color: var(--notch-dim); font-size: 13px; }
+.desk-notch kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4); color: #fff; font: 600 11px/1 system-ui, sans-serif; }
+.desk-notch-hint { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; margin: 0; padding: 0 12px 4px; font-size: 14px; font-weight: 550; }
+@media (pointer: coarse) { .desk-notch-path button { min-height: 44px; } }
+
+/* While the desktop is shared: a faint green, along the inside of the lower edge. */
+.desk-notch-edge {
+  position: absolute; left: calc(var(--notch-r) + 6px); right: calc(var(--notch-r) + 6px); bottom: 3px; height: 2px; border-radius: 1px; opacity: 0; pointer-events: none; transition: opacity var(--bar-dur) var(--bar-ease);
+  background: linear-gradient(90deg, hsl(140 60% 60% / 0), hsl(140 60% 60% / 0.3) 18%, hsl(140 72% 70% / 0.95) 50%, hsl(140 60% 60% / 0.3) 82%, hsl(140 60% 60% / 0)) 0 0 / 55% 100% no-repeat, linear-gradient(90deg, hsl(140 60% 60% / 0), hsl(140 60% 60% / 0.28) 12% 88%, hsl(140 60% 60% / 0));
+  box-shadow: 0 0 6px 0 hsl(140 70% 60% / 0.35);
+  /* The glow spreads upwards only: the notch's own last row stays black. */
+  clip-path: inset(-8px -8px -2px);
+}
+.desk-notch[data-live='true'] .desk-notch-edge { opacity: 1; animation: desk-notch-turn 9s ease-in-out infinite alternate; }
+@keyframes desk-notch-turn { to { background-position: 100% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .desk-notch, .desk-notch-top, .desk-notch-fold, .desk-notch-edge { transition: none; } .desk-notch[data-live='true'] .desk-notch-edge { animation: none; background-position: 62% 0, 0 0; } }
+.lite-motion .desk-notch[data-live='true'] .desk-notch-edge { animation: none; background-position: 62% 0, 0 0; }
+@media (forced-colors: active) { .desk-notch { border: 1px solid CanvasText; border-top: 0; } }

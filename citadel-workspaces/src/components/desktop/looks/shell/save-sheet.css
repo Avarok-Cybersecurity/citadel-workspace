@@ -1,0 +1,20 @@
+/* The sheet a new file's name is asked in (SaveSheet.tsx): out of the window's title bar, or from the foot of a phone. */
+.desk-save-sheet { position: absolute; top: 0; left: 50%; z-index: 8; width: min(380px, calc(100% - 24px)); transform: translateX(-50%); padding: 14px; border: 1px solid hsl(var(--control-border)); border-top: 0; border-radius: 0 0 14px 14px; background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 22px 40px -16px rgb(0 0 0 / 0.5); }
+.desk-save { display: flex; flex-direction: column; }
+.desk-save > label { margin-bottom: 5px; font-size: 12px; font-weight: 650; color: hsl(var(--muted-foreground)); }
+.desk .desk-save > input { height: 36px; padding: 0 10px; border: 1px solid hsl(var(--control-border)); border-radius: 8px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 14px; font-weight: 500; }
+.desk .desk-save > input:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+.desk-save-path { display: flex; align-items: center; margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: hsl(var(--muted)); overflow: hidden; font: 13px/16px ui-monospace, 'SF Mono', Menlo, monospace; white-space: nowrap; }
+.desk-save-path > svg { margin-right: 7px; }
+.desk-save-who { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; color: hsl(var(--muted-foreground)); }
+.desk-save-why { margin: 8px 0 0; font-size: 13px; font-weight: 550; color: hsl(var(--destructive-emphasis)); }
+.desk-save-why:empty { display: none; }
+.desk-save-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.desk .desk-save-acts .desk-do { height: 36px; padding: 0 14px; font-size: 14px; }
+.desk-sheet > .desk-save { padding: 0 8px; }
+.desk .desk-sheet > .desk-save > input, .desk.desk-sheet > .desk-save > input { height: 48px; font-size: 16px; }
+.desk.desk-sheet > .desk-save .desk-do { flex: 1 1 0; height: 48px; font-size: 16px; }
+@media (pointer: coarse) { .desk .desk-save > input { height: 44px; font-size: 16px; } .desk .desk-save-acts .desk-do { height: 44px; } }
+@media (prefers-reduced-motion: no-preference) { .desk-save-sheet { animation: desk-save-drop 260ms var(--go, ease); } }
+.lite-motion .desk-save-sheet { animation: none; }
+@keyframes desk-save-drop { from { transform: translate(-50%, -24px); opacity: 0; } }

@@ -94,4 +94,10 @@ impl AppContext {
     pub fn has_people(&self) -> bool {
         self.sdk_abi_minor >= crate::abi::ABI_MINOR_PEOPLE
     }
+
+    /// Whether the host draws menus, saves a new file, and keeps what a suspended app hands over.
+    /// Under an older one a closed app is gone, so an app must not hold what only it has.
+    pub fn has_suspension(&self) -> bool {
+        self.sdk_abi_minor >= crate::abi::ABI_MINOR_SUSPENSION
+    }
 }

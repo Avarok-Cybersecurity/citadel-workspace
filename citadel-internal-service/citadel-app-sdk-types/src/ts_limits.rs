@@ -1,10 +1,10 @@
 //! Renders `bindings/AbiLimits.ts`: the limits and versions the host enforces, by the names the
 //! Rust uses. `AbiConstants.ts` hands them on, so the host has one place to import from.
 
-use crate::abi;
 use crate::calls::{
-    canvas_check as canvas, conversation, people, pixels, session, system, text, topic,
+    canvas_check as canvas, conversation, menus, people, pixels, session, system, text, topic,
 };
+use crate::{abi, suspension};
 use std::fmt::Write;
 use std::string::String;
 
@@ -45,7 +45,19 @@ pub fn render() -> String {
         ("ABI_MINOR_LOOK", abi::ABI_MINOR_LOOK),
         ("ABI_MINOR_TEXT", abi::ABI_MINOR_TEXT),
         ("ABI_MINOR_PEOPLE", abi::ABI_MINOR_PEOPLE),
+        ("ABI_MINOR_SUSPENSION", abi::ABI_MINOR_SUSPENSION),
         ("ABI_MINOR_PIXELS", abi::ABI_MINOR_PIXELS),
+        ("MENUS_MAX", menus::MENUS_MAX as u32),
+        ("MENUS_MAX_ROWS", menus::MENUS_MAX_ROWS as u32),
+        ("MENUS_MAX_INNER_ROWS", menus::MENUS_MAX_INNER_ROWS as u32),
+        ("MENUS_MAX_LABEL_CHARS", menus::MENUS_MAX_LABEL_CHARS as u32),
+        ("MENUS_MAX_NOTE_CHARS", menus::MENUS_MAX_NOTE_CHARS as u32),
+        ("MENUS_MAX_TITLE_CHARS", menus::MENUS_MAX_TITLE_CHARS as u32),
+        ("MENUS_MAX_ID_CHARS", menus::MENUS_MAX_ID_CHARS as u32),
+        ("MENUS_MAX_BYTES", menus::MENUS_MAX_BYTES),
+        ("MENUS_MAX_PER_S", menus::MENUS_MAX_PER_S),
+        ("KEPT_MAX_BYTES", suspension::KEPT_MAX_BYTES),
+        ("TOOLTIP_MAX_CHARS", suspension::TOOLTIP_MAX_CHARS as u32),
         ("PIXEL_BYTES", pixels::PIXEL_BYTES),
         ("PIXELS_MAX_PARTS", pixels::PIXELS_MAX_PARTS as u32),
         ("PIXELS_MAX_AREA", pixels::PIXELS_MAX_AREA),
@@ -113,11 +125,20 @@ pub fn render() -> String {
         ("LIMIT_CONVERSATION", conversation::LIMIT_CONVERSATION),
         ("LIMIT_TEXT", text::LIMIT_TEXT),
         ("REFUSED_TYPED_SINCE", text::REFUSED_TYPED_SINCE),
+        ("LIMIT_MENUS", menus::LIMIT_MENUS),
+        ("LIMIT_MENUS_RATE", menus::LIMIT_MENUS_RATE),
+        ("LIMIT_KEPT", suspension::LIMIT_KEPT),
         ("LIMIT_SESSION_BYTES", session::LIMIT_SESSION_BYTES),
         ("LIMIT_SESSION_RATE", session::LIMIT_SESSION_RATE),
         ("LIMIT_CANVAS_DRAW", canvas::LIMIT_CANVAS_DRAW),
     ] {
         writeln!(o, "export const {name} = {} as const;", q(value)).unwrap();
     }
+    writeln!(
+        o,
+        "export const MENUS_RESERVED = {:?} as const;",
+        menus::MENUS_RESERVED
+    )
+    .unwrap();
     o
 }

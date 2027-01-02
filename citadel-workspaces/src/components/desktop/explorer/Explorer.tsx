@@ -16,6 +16,8 @@ import { ExplorerSide, type SideSection } from './ExplorerSide';
 import { ExplorerTools, type ExplorerView, type FolderTools } from './ExplorerTools';
 import type { ExplorerNav } from './use-explorer-nav';
 import { useExplorerSize, type ExplorerSize } from './use-explorer-size';
+import { useOwnMenus } from '../use-own-menus';
+import { explorerMenus } from './explorer-menus';
 import { useFolderDrops, type FolderDrops } from './use-folder-drops';
 import './explorer.css';
 
@@ -84,11 +86,17 @@ export function Explorer({ nav, at, sources, read, sections, entries, empty, dat
   const closeDrawer = (): void => { back.current = drawer; setDrawer(false); };
   // Grouping is by date, so asking for it sorts by date too.
   const onGrouped = (): void => { if (order.by !== 'date') { setOrder(NEWEST); setGrouped(true); } else setGrouped(!grouped); };
+  const up: (() => void) | null = trail.length > 1 ? (): void => nav.go(trail[trail.length - 2].place) : null;
+  const onFind = (): void => searchField.current?.focus();
+  const tools: FolderTools | null = folder === null ? null : { ...folder.tools, onSend: nodes.length === 0 ? null : (): void => folder.work.actions.share(nodes) };
+  const byDate: boolean = grouped && order.by === 'date';
+  const onOrder = (by: SortBy): void => setOrder(orderAfter(order, by));
+  useOwnMenus(explorerMenus({ nav, up, folder: tools, reading: instead !== null, view: size.room === 'narrow' ? null : view, onView: setView, order, dateName, onOrder, grouped: byDate, onGrouped, sections, onPath: (): void => setTyping(true), onFind }));
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) return;
     const mod: boolean = e.ctrlKey || e.metaKey;
     const inField: boolean = e.target instanceof HTMLInputElement;
-    const act: (() => void) | null = keyAct({ key: e.key, mod, alt: e.altKey, inField }, { nav, path: (): void => setTyping(true), search: (): void => searchField.current?.focus(), up: trail.length > 1 ? (): void => nav.go(trail[trail.length - 2].place) : null });
+    const act: (() => void) | null = keyAct({ key: e.key, mod, alt: e.altKey, inField }, { nav, path: (): void => setTyping(true), search: onFind, up });
     if (act === null) return;
     e.preventDefault();
     act();
@@ -101,8 +109,8 @@ export function Explorer({ nav, at, sources, read, sections, entries, empty, dat
       <div className="fx-main">
         <ExplorerTools
           nav={nav} title={title} room={size.room} onPlaces={(): void => setDrawer(!drawer)} placesOut={drawer} view={view} onView={setView}
-          grouped={grouped && order.by === 'date'} onGrouped={onGrouped} onOpenSpace={onOpenSpace} transfers={transfers}
-          folder={folder === null ? null : { ...folder.tools, onSend: nodes.length === 0 ? null : (): void => folder.work.actions.share(nodes) }}
+          grouped={byDate} onGrouped={onGrouped} onOpenSpace={onOpenSpace} transfers={transfers}
+          folder={tools}
           search={instead !== null ? null : { text: search.text, onText: search.onText, field: searchField, onLeave: toList }}
         />
         {above}
@@ -110,7 +118,7 @@ export function Explorer({ nav, at, sources, read, sections, entries, empty, dat
           {instead?.shows ?? (
             <ExplorerList
               title={title} placeKey={placeKey(nav.place)} entries={shown} empty={search.text.trim() === '' ? empty : `Nothing here is called “${search.text.trim()}”.`}
-              dateName={dateName} order={order} onOrder={(by: SortBy): void => setOrder(orderAfter(order, by))} grouped={grouped} view={view} room={size.room} tiles={size.tiles} touch={touch}
+              dateName={dateName} order={order} onOrder={onOrder} grouped={grouped} view={view} room={size.room} tiles={size.tiles} touch={touch}
               selected={selected} onSelected={onSelected} open={open} folder={folder?.work ?? null} drops={drops} now={now} scroller={scroller}
             />
           )}
