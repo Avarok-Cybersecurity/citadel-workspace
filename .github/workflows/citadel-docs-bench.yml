@@ -59,9 +59,14 @@ jobs:
       - uses: ./.github/actions/wasm-ship-tools
         with:
           directory: .
-      - name: build the harness (release, with the in-process competitors) and the wasm artefacts
+      - name: build the harness (release), one more with the in-process competitors, and the wasm artefacts
+        # Two, because the harness is one LTO unit: a competitor linked in changes the machine code of our
+        # own engine, and its features reach our crates (docx-rs gave us zlib-rs, which we do not ship).
+        # Without them, both sides are the same code unless ours changed.
         run: |
           cargo build --release -p cdoc-bench --features competitors
+          cp "$CARGO_TARGET_DIR/release/cdoc-bench" "$RUNNER_TEMP/competitors-bench"
+          cargo build --release -p cdoc-bench
           env -u RUSTFLAGS scripts/build-wasm.sh "$RUNNER_TEMP/wasm"
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -101,7 +106,7 @@ jobs:
               | tee "$RUNNER_TEMP/no-base"
             exit 0
           fi
-          (cd "$RUNNER_TEMP/base" && cargo build --release -p cdoc-bench --features competitors)
+          (cd "$RUNNER_TEMP/base" && cargo build --release -p cdoc-bench)
           cp "$CARGO_TARGET_DIR/release/cdoc-bench" "$RUNNER_TEMP/base-bench"
       - name: main and this change, three processes each, interleaved on this runner (ours above is head run 1)
         run: |
@@ -118,9 +123,9 @@ jobs:
             "$bin" run --corpus "$RUNNER_TEMP/corpus" --pages "$PAGES" --plan bench/plan.toml $wasm \
               --machine "$(scripts/runner-machine.sh)" --commit "$leg" --out "$RUNNER_TEMP/$leg.json"
           done
-      - name: in-process competitors (docx-rs, rustybuzz, yrs)
+      - name: in-process competitors (rustybuzz, yrs)
         run: |
-          target/release/cdoc-bench competitors --corpus "$RUNNER_TEMP/corpus" --pages "$PAGES" \
+          "$RUNNER_TEMP/competitors-bench" competitors --corpus "$RUNNER_TEMP/corpus" --pages "$PAGES" \
             --plan bench/plan.toml --out "$RUNNER_TEMP/competitors"
       - name: mammoth
         run: |
