@@ -10,6 +10,8 @@ import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
 import type { DeskPorts, FilesPaneProps, PaneFile } from './desk-ports';
 import { DeskSpace } from './DeskSpace';
 import { FileAppPane } from './FileAppPane';
+import type { TaskDesk } from './task-manager/task-desk';
+import { TaskWindow } from './task-manager/TaskWindow';
 import { useOrgPorts } from './org/use-org-ports';
 import { deskClock } from './page-clock';
 import { PAGE_PEOPLE } from './people/page-people';
@@ -37,6 +39,7 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   suspendedOf,
   newFiles: PAGE_NEW_FILES,
   download: (name: string, bytes: Uint8Array): void => downloadBlob(new Blob([bytes.slice().buffer]), name),
+  taskPane: (desk: TaskDesk): ReactNode => <TaskWindow desk={desk} />,
   aboutPane: (): ReactNode => <AboutWindow />,
   filesPane: (props: FilesPaneProps): ReactNode => <FilesWindow {...props} />,
 };

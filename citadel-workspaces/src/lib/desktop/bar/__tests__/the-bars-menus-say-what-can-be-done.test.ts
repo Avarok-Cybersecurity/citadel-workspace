@@ -1,7 +1,7 @@
 /** The bar's menus, as data: nothing here is offered that the desktop cannot do, and what cannot be done now says why. */
 import { describe, expect, it } from 'vitest';
 import { groundRows } from '../../desk-actions';
-import type { DeskWindow } from '../../window-types';
+import { openTaskManager, type DeskWindow } from '../../window-types';
 import { appMenu, deskMenus, foldedChip, windowMenu, type BarItem, type BarMenu, type BarRow, type DeskAsked } from '../bar-menus';
 
 const NOTE: DeskWindow = { id: 2, app: { kind: 'app', appId: 'a.note', file: '/x.txt' }, rect: { x: 0, y: 0, w: 1, h: 1 }, mode: 'normal', minimised: false };
@@ -35,11 +35,11 @@ describe('the bar of a desktop with no window in front', () => {
 });
 
 describe('the bar of a window in front', () => {
-  it('names the app, leads to its page and closes every window of it', () => {
+  it('names the app, leads to its page and to what it takes, and closes every window of it', () => {
     const chip: BarMenu = appMenu(NOTE, 'Notepad', WINDOWS);
     expect(chip.label).toBe('Notepad');
-    expect(items(chip.rows).map((i: BarItem) => i.do)).toEqual([{ kind: 'app-page', appId: 'a.note' }, { kind: 'close-all', ids: [3, 2] }]);
-    expect(labels(appMenu(WINDOWS[0], 'Files', WINDOWS))).toEqual(['Close its window']);
+    expect(items(chip.rows).map((i: BarItem) => i.do)).toEqual([{ kind: 'app-page', appId: 'a.note' }, { kind: 'desk', action: openTaskManager }, { kind: 'close-all', ids: [3, 2] }]);
+    expect(labels(appMenu(WINDOWS[0], 'Files', WINDOWS))).toEqual(['Task Manager', 'Close its window']);
   });
   it('lists the windows in the order they were opened, with a tick at the front one', () => {
     const rows: readonly BarItem[] = items(windowMenu({ windows: WINDOWS.map((win: DeskWindow) => ({ win, name: `w${win.id}` })), front: NOTE, screen: { on: true } }).rows);

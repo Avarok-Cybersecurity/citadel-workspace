@@ -28,8 +28,9 @@ export interface SuspendedEntry {
   readonly title: string;
   /** The app's own line. */
   readonly tooltip: string;
-  readonly kept: KeptState;
-  /** When `kept` was handed over, in wall-clock ms. */
+  /** What it handed over; null when nothing was unsaved and the person put it aside: it opens from its start, where it was. */
+  readonly kept: KeptState | null;
+  /** When it was handed over or put aside, in wall-clock ms. */
   readonly at: number;
   readonly rect: Rect;
   readonly mode: WindowMode;
@@ -61,10 +62,12 @@ export interface Windows {
   readonly open: ReadonlySet<string>;
 }
 /** The boxes of the desktop on screen, the newest first. What belongs to a desktop that is not there any more is shown on this one. */
-export function boxesOn({ entries, running, here }: Suspended, { current, desks, open }: Windows): readonly SuspendedEntry[] {
+export const boxesOn = (suspended: Suspended, windows: Windows): readonly SuspendedEntry[] => boxesIn(suspended, windows, [windows.current]);
+/** The boxes of every desktop of `read`, those whose windows are known. */
+export function boxesIn({ entries, running, here }: Suspended, { desks, open }: Omit<Windows, 'current'>, read: readonly string[]): readonly SuspendedEntry[] {
   return entries.filter((e: SuspendedEntry): boolean => {
     if (running.has(e.id)) return false;
-    if (e.place.desk !== current && desks.includes(e.place.desk)) return false;
+    if (!read.includes(e.place.desk) && desks.includes(e.place.desk)) return false;
     const window: string = placeKey(e.place);
     return !desks.includes(e.place.desk) || !open.has(window) || (here.has(window) && here.get(window) !== e.id) || e.trouble === 'unreadable';
   }).sort(newestFirst);
@@ -96,7 +99,8 @@ export function cardOf(e: SuspendedEntry, installed: InstalledNow, locale?: stri
 }
 
 /** The name of a copy of what was kept: text as text, anything else as it is. */
-export function copyOf(e: SuspendedEntry): { readonly name: string; readonly bytes: Uint8Array } {
+export function copyOf(e: SuspendedEntry): { readonly name: string; readonly bytes: Uint8Array } | null {
+  if (e.kept === null) return null;
   const title: string = e.title.replace(/[/\\\p{Cc}]+/gu, '-').trim() || e.appName;
   // What follows a zero byte is the app's own.
   const end: number = e.kept.bytes.indexOf(0);
@@ -110,13 +114,14 @@ export function copyOf(e: SuspendedEntry): { readonly name: string; readonly byt
 }
 
 type Fields = Readonly<Record<string, unknown>>;
+const NOTHING_KEPT_FIELDS: Fields = { version: 0, bytes: new Uint8Array() };
 const text = (v: unknown): v is string => typeof v === 'string';
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const fields = (v: unknown): Fields => (typeof v === 'object' && v !== null ? (v as Fields) : {});
 /** An entry as it was written; null for anything else. */
 export function readEntry(raw: unknown): SuspendedEntry | null {
   const e: Fields = fields(raw);
-  const [place, kept, rect]: readonly Fields[] = [fields(e.place), fields(e.kept), fields(e.rect)];
+  const [place, kept, rect]: readonly Fields[] = [fields(e.place), e.kept === null ? NOTHING_KEPT_FIELDS : fields(e.kept), fields(e.rect)];
   const ok: boolean = [e.id, e.appId, e.appName, e.appVersion, e.title, e.tooltip, place.desk].every(text) && [place.id, e.at, kept.version, rect.x, rect.y, rect.w, rect.h].every(num)
     && ArrayBuffer.isView(kept.bytes) && (e.file === null || text(e.file)) && ['normal', 'maximised', 'left', 'right'].includes(String(e.mode)) && (e.trouble === null || TROUBLES.includes(String(e.trouble)));
   return ok ? (raw as SuspendedEntry) : null;

@@ -12,6 +12,7 @@ import { installOf, manifestJson, type ManifestChanges } from '@/test/app-manife
 import { readManifestBytes, type ManifestReading } from '@/lib/citadel-apps/manifest/manifest-rules';
 import { decodeCbor, encodeCbor } from '../../host/cbor';
 import { STANDARD_HOST_POLICY } from '../../host/limits';
+import { AppMeters } from '../../host/app-meters';
 import { InstanceSlots } from '../../host/instance-slots';
 import type { HostChannel, ToWorker } from '../../host/worker-protocol';
 import type { SurfaceOf } from '../../host/worker-host';
@@ -127,6 +128,7 @@ export interface Rig {
   opened: OpenedFiles;
   /** Every notification an instance raised, as the page's sink was handed it. */
   notices: AppNoticeEntry[];
+  meters: AppMeters;
 }
 
 /** The world the rig's ports are bound in, over `kernel`: no agent session, so no peer plane. */
@@ -148,6 +150,7 @@ export function rigWorld(kernel: AppsTransport, listeners: Set<(answer: unknown)
 /** `surfaceOf`: what the in-process worker paints on; nothing, unless a test is about painting. */
 export function rig(kernel: FakeRuntimeKernel, over: Partial<ZoneRuntimeDeps> = {}, verifier: ArtifactVerifierPort = fakeVerifier, surfaceOf: SurfaceOf = () => null): Rig {
   const worker: InProcess = inProcess(surfaceOf);
+  const meters: AppMeters = new AppMeters(realClock);
   let spawned: number = 0;
   let instances: number = 0;
   const watch: FakeWatchers = fakeWatchers();
@@ -175,11 +178,11 @@ export function rig(kernel: FakeRuntimeKernel, over: Partial<ZoneRuntimeDeps> = 
     // The in-process worker draws nothing (its surfaceOf answers null), so any clonable stands in for the bitmap.
     offscreen: (): OffscreenCanvas => ({}) as OffscreenCanvas,
     portWorld: async () => rigWorld(kernel, listeners, reports, notices),
-    pageUrl: (): string => 'https://work.example/workspace', locale: (): string => 'en', dpr: (): number => 2, theme: () => ({}), opened, inputHold: new InputHold(), textDrafts: async (): Promise<null> => null,
+    pageUrl: (): string => 'https://work.example/workspace', locale: (): string => 'en', dpr: (): number => 2, theme: () => ({}), opened, inputHold: new InputHold(), meters, textDrafts: async (): Promise<null> => null,
     ...over,
   });
   const push = (answer: unknown): void => [...listeners].forEach((l: (answer: unknown) => void) => l(answer));
-  return { runtime, spawned: () => spawned, close: () => worker.close(), watch, terminated: () => worker.terminated(), sent, audits, reports, push, opened, notices };
+  return { runtime, spawned: () => spawned, close: () => worker.close(), watch, terminated: () => worker.terminated(), sent, audits, reports, push, opened, notices, meters };
 }
 
 export function zoneOf(r: Release): AppZoneMount {

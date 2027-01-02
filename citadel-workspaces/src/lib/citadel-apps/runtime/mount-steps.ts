@@ -176,7 +176,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     const launch: Launch = launchAppInstance({
       appId: install.app_id, module: loaded.module, granted: bound.held, memory: loaded.memory, closeGraceMs,
       context: zoneContext({ install, surface: surfaceOf(placement), nodeId: placed.nodeId, actingUsername: placed.me, ...size, dpr, closeGraceMs, locale: deps.locale(), theme: deps.theme(), suspension: seating.suspension }),
-      pageUrl: deps.pageUrl(), policy: deps.policy, limits: instanceLimits(loaded.manifest.limits), clock: deps.clock, slots: deps.slots, spawn: deps.spawn,
+      pageUrl: deps.pageUrl(), policy: deps.policy, limits: instanceLimits(loaded.manifest.limits), clock: deps.clock, slots: deps.slots, spawn: () => deps.meters.of({ key: placementId(placement), installId: install.id }, deps.spawn()),
       ports: bound.ports.ihttp === undefined ? bound.ports : { ...bound.ports, ihttp: reportingVia(bound.ports.ihttp, toolbar.via) },
     });
     if (!launch.ok) {

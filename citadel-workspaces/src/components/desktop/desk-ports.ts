@@ -15,6 +15,7 @@ import type { MapNode } from '@/lib/desktop/desk-map';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import type { DeskSpaceProps } from './DeskSpace';
 import type { OrgPorts } from './org/org-ports';
+import type { TaskDesk } from './task-manager/task-desk';
 import type { PeoplePort } from './people/people-port';
 import type { DeskPictures } from '@/lib/desktop/desk-picture';
 import type { DeskStore } from '@/lib/desktop/desk-store';
@@ -115,6 +116,8 @@ export interface DeskPorts {
   readonly download: (name: string, bytes: Uint8Array) => void;
   /** The version, and this computer's own figures. */
   readonly aboutPane: () => ReactNode;
+  /** What runs on these desktops and what it takes. */
+  readonly taskPane: (desk: TaskDesk) => ReactNode;
   /** The file browser in a window. */
   readonly filesPane: (props: FilesPaneProps) => ReactNode;
 }

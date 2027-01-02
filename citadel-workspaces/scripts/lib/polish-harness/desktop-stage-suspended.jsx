@@ -19,7 +19,7 @@ export const suspendedOn = (appId) => [
  * @param {{ entries: readonly SuspendedEntry[], entryFor: (app: import('@/lib/desktop/window-types').WindowApp) => import('@/components/desktop/desk-entries').DeskEntry, dispatch: (action: import('@/lib/desktop/window-types').DeskAction) => void }} props
  */
 export function useStageWindows({ entries, entryFor, dispatch }) {
-  const windows = useMemo(() => new AppWindows({ suspended: null, close: ({ id }) => dispatch({ kind: 'close', id }), another: () => undefined, say: () => undefined }), []); // eslint-disable-line react-hooks/exhaustive-deps -- one for the scenario's life
+  const windows = useMemo(() => new AppWindows({ suspended: null, close: ({ id }) => dispatch({ kind: 'close', id }), another: () => undefined, say: () => undefined }, Date.now), []); // eslint-disable-line react-hooks/exhaustive-deps -- one for the scenario's life
   useSyncExternalStore(windows.subscribe, windows.snapshot);
   const [there, setThere] = useState(entries);
   const drop = (/** @type {SuspendedEntry} */ entry) => setThere((all) => all.filter((e) => e.id !== entry.id));

@@ -3,6 +3,7 @@ import type { AppInstall } from 'citadel-workspace-client-ts';
 import type { AppWindow } from '@/lib/desktop/app-window/app-window';
 import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import type { AppsTransport } from '@/lib/workspace-service/apps-operations';
+import type { AppMeters } from '../host/app-meters';
 import type { DispatchClock } from '../host/dispatch';
 import type { InstanceSlots } from '../host/instance-slots';
 import type { HostPolicy } from '../host/limits';
@@ -25,6 +26,8 @@ export interface ZoneRuntimeDeps extends ZoneCloseDeps {
   readonly slots: InstanceSlots;
   readonly clock: DispatchClock;
   readonly spawn: () => HostChannel;
+  /** What each running app takes, for whoever asks; every worker started here is put in it. */
+  readonly meters: AppMeters;
   readonly frames: FrameLoop;
   readonly watch: ZoneWatchers;
   /** A fresh name for one running instance: 1 to 64 of `[A-Za-z0-9_-]` (its advertisement's key). */

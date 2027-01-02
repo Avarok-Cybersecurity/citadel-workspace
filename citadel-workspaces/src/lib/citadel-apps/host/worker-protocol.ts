@@ -48,6 +48,8 @@ export type ToWorker =
   | { readonly kind: 'canvas'; readonly canvas: OffscreenCanvas; readonly dpr: number }
   /** The zone's new size in CSS px: the bitmap follows, then AppEvent resize. */
   | { readonly kind: 'resize'; readonly seq: number; readonly width: number; readonly height: number; readonly dpr: number }
+  /** What the app takes now; `measured` answers. Runs no guest code. */
+  | { readonly kind: 'measure' }
   /** Runs app_stop, once nothing it waits on is pending or `afterMs` have gone; `stopped` answers. */
   | { readonly kind: 'stop'; readonly afterMs: number }
   /** Runs app_close; `closing` answers when it returned, `settled` once nothing it waits on is left. */
@@ -68,13 +70,15 @@ export type FromWorker =
   /** What app_stop answered, and the end of its `busy`; null for an answer that does not read, and `has` says whether the module has one. */
   | { readonly kind: 'stopped'; readonly seq: number; readonly has: boolean; readonly answer: StopAnswer | null }
   | { readonly kind: 'closing'; readonly result: number }
+  /** Answers `measure` (app-meters.ts): the guest memory's size now, in 64 KiB pages, and the time spent in guest code so far, both it and `atMs` by the worker's own clock. */
+  | { readonly kind: 'measured'; readonly memoryPages: number; readonly busyMs: number; readonly atMs: number }
   /** The last painted frame's `Region`s in draw order (an empty list clears), sent when they change. */
   | { readonly kind: 'regions'; readonly regions: readonly CanvasRegion[] }
   | { readonly kind: 'settled' };
 
-const TO_WORKER: ReadonlySet<string> = new Set<ToWorker['kind']>(['load', 'event', 'frame', 'port_reply', 'ihttp', 'canvas', 'resize', 'stop', 'close']);
+const TO_WORKER: ReadonlySet<string> = new Set<ToWorker['kind']>(['load', 'event', 'frame', 'port_reply', 'ihttp', 'canvas', 'resize', 'stop', 'close', 'measure']);
 const FROM_WORKER: ReadonlySet<string> = new Set<FromWorker['kind']>(['done', 'busy', 'loaded', 'trapped', 'log', 'port_call', 'ihttp_out', 'ihttp_call_out', 'stopped', 'closing', 'settled',
-  'regions',
+  'regions', 'measured',
 ]);
 
 export function isToWorker(value: unknown): value is ToWorker {

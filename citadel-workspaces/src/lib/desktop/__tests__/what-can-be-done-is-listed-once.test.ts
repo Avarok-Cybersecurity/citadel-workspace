@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { CreatableFile } from '../create-file';
 import { groundRows, iconRows, keyRow, PLACES, windowRows, type DeskThing, type GroundDo, type IconsAsked, type MenuRow } from '../desk-actions';
 import type { ShareMode } from '../strip';
-import { openAbout, type DeskWindow } from '../window-types';
+import { openAbout, openTaskManager, type DeskWindow } from '../window-types';
 
 const NOTE: CreatableFile = { appId: 'com.acme.pad', appName: 'Pad', icon: { png_base64: 'AA==', max_bytes: 1n }, name: 'Note', fileName: 'Untitled note.note', surface: 'desktop_window', widget: false };
 const APP: DeskThing = { key: 'app:com.acme.pad', kind: 'entry', name: 'Pad' };
@@ -66,7 +66,8 @@ describe('what can be done', () => {
 
   it('with a window says what it would do now', () => {
     const win: DeskWindow = { id: 3, app: { kind: 'files' }, rect: { x: 0, y: 0, w: 900, h: 500 }, mode: 'maximised', minimised: false, task: 1 };
-    expect(labels(windowRows(win, null))).toEqual(['Move with the arrow keys', 'Size with the arrow keys', 'Fill the left half', 'Fill the right half', 'Restore', 'Minimise', 'Close']);
+    expect(labels(windowRows(win, null))).toEqual(['Move with the arrow keys', 'Size with the arrow keys', 'Fill the left half', 'Fill the right half', 'Restore', 'Minimise', 'Task Manager', 'Close']);
+    expect(labels(windowRows({ ...win, app: { kind: 'task-manager' } }, null))).not.toContain('Task Manager');
     expect(labels(windowRows(win, [{ id: 1, name: 'Review' }, { id: 2, name: 'Plan' }]))).toEqual(expect.arrayContaining(['Put in “Plan”', 'Put in a new task', 'Take out of “Review”', 'Rename “Review”…']));
   });
 
@@ -74,8 +75,9 @@ describe('what can be done', () => {
     expect(labels(groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 1, share: null }))).toEqual(expect.arrayContaining([PLACES.style.label, PLACES['all-apps'].label]));
   });
 
-  it('ends the menu of the ground with About, which opens the one window of it', (): void => {
-    const last: MenuRow<GroundDo> | undefined = groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0, share: null }).at(-1);
+  it('ends the menu of the ground with the Task Manager and About, each of which opens the one window of it', (): void => {
+    const [tasks, last]: readonly MenuRow<GroundDo>[] = groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0, share: null }).slice(-2);
+    expect(tasks).toMatchObject({ id: 'task-manager', label: 'Task Manager', off: null, do: { kind: 'desk', action: openTaskManager } });
     expect(last).toMatchObject({ kind: 'item', id: 'about', label: 'About', off: null, do: { kind: 'desk', action: openAbout } });
   });
 });

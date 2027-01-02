@@ -6,7 +6,7 @@
 import type { MachineStatsResponse } from 'citadel-internal-service-wasm-client';
 import { AgentNotConnectedError } from '@/lib/agent-conversations/agent-not-connected';
 import type { BooleanSignal } from '@/lib/browser-signals';
-import { withReading, type MachineView } from './figures';
+import { withReading, type MachineView, type Missing } from './figures';
 
 export const ASK_EVERY_MS: number = 1000;
 export const ASK_AGAIN_MS: number = 5000;
@@ -21,6 +21,17 @@ export interface MachinePorts {
   readonly after: (ms: number, run: () => void) => () => void;
 }
 
+export type MachineAnswer = { readonly kind: 'live'; readonly answer: MachineStatsResponse } | { readonly kind: 'missing'; readonly why: Missing };
+export type MachineNow = { readonly kind: 'asking' } | MachineAnswer;
+/** One question to the agent: its figures, or why there are none. */
+export async function askMachine(ports: Pick<MachinePorts, 'reads' | 'ask'>): Promise<MachineAnswer> {
+  try {
+    return (await ports.reads()) ? { kind: 'live', answer: await ports.ask() } : { kind: 'missing', why: 'older' };
+  } catch (error: unknown) {
+    return { kind: 'missing', why: error instanceof AgentNotConnectedError ? 'not-connected' : 'silent' };
+  }
+}
+
 export function watchMachine(ports: MachinePorts, shown: BooleanSignal, say: (view: MachineView) => void): () => void {
   let live: boolean = true;
   let asking: boolean = false;
@@ -30,15 +41,9 @@ export function watchMachine(ports: MachinePorts, shown: BooleanSignal, say: (vi
   let cancel: (() => void) | null = null;
 
   const once = async (): Promise<{ readonly view: MachineView; readonly next: number | null }> => {
-    try {
-      if (!(await ports.reads())) return { view: { kind: 'missing', why: 'older' }, next: null };
-      const answer: MachineStatsResponse = await ports.ask();
-      history = withReading(history, answer);
-      return { view: { kind: 'live', answer, history }, next: ASK_EVERY_MS };
-    } catch (error: unknown) {
-      history = [];
-      return { view: { kind: 'missing', why: error instanceof AgentNotConnectedError ? 'not-connected' : 'silent' }, next: ASK_AGAIN_MS };
-    }
+    const now: MachineAnswer = await askMachine(ports);
+    history = now.kind === 'live' ? withReading(history, now.answer) : now.why === 'older' ? history : [];
+    return now.kind === 'live' ? { view: { ...now, history }, next: ASK_EVERY_MS } : { view: now, next: now.why === 'older' ? null : ASK_AGAIN_MS };
   };
   const rest = (): void => { cancel?.(); cancel = null; };
   const look = (): void => {

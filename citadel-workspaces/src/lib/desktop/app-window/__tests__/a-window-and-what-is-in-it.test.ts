@@ -23,7 +23,7 @@ describe('a row that is chosen', () => {
   });
   it('closes the window it is in, wherever that is by now', () => {
     const d: ReturnType<typeof door> = door();
-    const all: AppWindows = new AppWindows(d);
+    const all: AppWindows = new AppWindows(d, (): number => 5);
     const own: AppWindow = all.of('k', windowAt(1));
     expect(all.of('k', windowAt(4))).toBe(own);
     own.choose({ kind: 'app', menu: 'file', row: 'close', role: 'close' });

@@ -27,6 +27,15 @@ const figures = (measured) => ({
   cores: 16, memory_used_bytes: 35n * GB + BigInt(asked) * 10_000_000n, memory_total_bytes: 64n * GB, system: 'macOS', system_version: '27.4', architecture: 'aarch64',
 });
 
+/** How many KB a second the Task Manager's apps send and receive, by installed app; the rest move nothing. */
+const MOVES = new Map([['i2', [412, 133]], ['i0', [66, 21]], ['i4', [14, 62]], ['i1', [1, 2]]]);
+/** Counted from when the page was opened, as an agent counts from when it started. @param {{ cid: bigint, install_id: string }} asked @param {string | undefined} requestId */
+const moved = ({ cid, install_id }, requestId) => {
+  const [out, back] = MOVES.get(install_id) ?? [0, 0];
+  const since = (/** @type {number} */ kb) => BigInt(Math.round((kb * 1024 * (performance.now() + 600_000)) / 1000));
+  return { cid, request_id: requestId, install_id, bytes_out: since(out), bytes_in: since(back), requests: 1n, refused: 0n };
+};
+
 /** Puts the agent the address asks for in place, once, before the page under it is drawn. @param {{ children: import('react').ReactNode }} props */
 export function WithAgent({ children }) {
   useState(() => standIn(new URLSearchParams(window.location.search).get('agent') ?? 'installed'));
@@ -36,8 +45,9 @@ export function WithAgent({ children }) {
 /** @param {string} agent */
 function standIn(agent) {
   agentMode.set(agent === 'in-page' ? 'worker' : 'loopback');
-  registerCapabilityRoute({ isLeader: () => false, askLeader: async () => ({ ...OFFERS, readsMachine: agent !== 'older' && agent !== 'in-page' }) });
+  registerCapabilityRoute({ isLeader: () => false, askLeader: async () => ({ ...OFFERS, servesApps: agent !== 'older', readsMachine: agent !== 'older' && agent !== 'in-page' }) });
   registerConversationSender(async (request, requestId) => {
+    if ('GetAppNetUsage' in request) { queueMicrotask(() => eventEmitter.emit('websocket-message', { AppNetUsage: moved(/** @type {{ cid: bigint, install_id: string }} */ (request.GetAppNetUsage), requestId) })); return; }
     if (!('MachineStats' in request)) return;
     asked += 1;
     document.documentElement.dataset.asked = String(asked);

@@ -52,9 +52,10 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
   let painter: WorkerCanvas | null = null;
   let router: IhttpRouter | null = null;
   let replies: ReplyTable | null = null;
-  let memoryPages: number = 0;
+  let pagesNow: () => number = (): number => 0;
   let nextCall: number = 0;
   let selfSeq: number = 0;
+  let busyMs: number = 0;
   const life: Lifecycle = new Lifecycle();
   const waiting: Map<number, (answer: PortAnswer) => void> = new Map<number, (answer: PortAnswer) => void>();
   const queue: Uint8Array[] = [];
@@ -71,7 +72,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     dead = true;
     life.abort();
     const message: string = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    channel.post({ kind: 'trapped', seq, message, memoryPages: guest === null ? memoryPages : guest.memory.buffer.byteLength / PAGE_BYTES });
+    channel.post({ kind: 'trapped', seq, message, memoryPages: pagesNow() });
   };
 
   const deliver = (g: Guest, bytes: Uint8Array): void => withBytes(g, bytes, g.event);
@@ -81,6 +82,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
   /** Tells the guest what was queued before, runs guest code, then every event it queued; false if it trapped. */
   const run = (seq: number, body: (g: Guest) => void): boolean => {
     if (dead || guest === null) return false;
+    const from: number = clock.now();
     painter?.turn();
     try {
       deliverQueued(guest);
@@ -90,7 +92,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     } catch (error: unknown) {
       trap(seq, error);
       return false;
-    }
+    } finally { busyMs += clock.now() - from; }
   };
 
   const quiet = (): boolean => queue.length === 0 && (replies?.pendingCount ?? 0) === 0;
@@ -154,7 +156,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
   const load = (msg: LoadMessage): void => {
     const granted: ReadonlySet<Capability> = effectiveGrant(new Set<Capability>(msg.granted));
     const memory: WebAssembly.Memory = new WebAssembly.Memory({ initial: msg.memory.initialPages, maximum: msg.memory.maxPages });
-    memoryPages = memory.buffer.byteLength / PAGE_BYTES;
+    pagesNow = (): number => memory.buffer.byteLength / PAGE_BYTES;
     const table: ReplyTable = new ReplyTable(msg.policy.maxLiveReplies, msg.policy.replyTtlMs, clock.now);
     replies = table;
     router = new IhttpRouter(msg.appId, msg.policy.ihttp, msg.limits.p2p);
@@ -227,6 +229,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
         return;
       case 'resize': resize(msg.seq, msg.width, msg.height, msg.dpr); return;
       case 'stop': stop.asked(msg.afterMs); return;
+      case 'measure': channel.post({ kind: 'measured', memoryPages: pagesNow(), busyMs, atMs: clock.now() }); return;
       case 'close': close(msg.reason); return;
       case 'port_reply': {
         const resolve: ((a: PortAnswer) => void) | undefined = waiting.get(msg.id);

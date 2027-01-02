@@ -28,6 +28,7 @@ import { PromptDialogProvider } from '@/components/shared/prompt-dialog';
 import { InstanceSlots } from '@/lib/citadel-apps/host/instance-slots';
 import { STANDARD_HOST_POLICY } from '@/lib/citadel-apps/host/limits';
 import { listedApps } from '@/lib/citadel-apps/listing-model';
+import { pageAppMeters } from '@/lib/citadel-apps/runtime/page-app-meters';
 import { pageInputHold } from '@/lib/citadel-apps/runtime/input-hold';
 import { OpenedFiles } from '@/lib/citadel-apps/runtime/opened-files';
 import { pageArtifactVerifier, type AppSignatureCheck } from '@/lib/citadel-apps/runtime/verifier';
@@ -125,7 +126,7 @@ async function start(): Promise<void> {
       groupHolds: { held: () => undefined, released: () => undefined }, report, notices: pageAppNotices, ownWrites: null,
     }),
     pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme: () => ({}),
-    opened: new OpenedFiles(), inputHold: pageInputHold, textDrafts: pageTextDrafts,
+    opened: new OpenedFiles(), inputHold: pageInputHold, meters: pageAppMeters, textDrafts: pageTextDrafts,
   });
   const env: AppZoneEnvironment = {
     nodeId: SPACE, me: ME, ancestors: ['ops', 'hw'], mayInstall: 'yes', managesApps: 'no', runtime,

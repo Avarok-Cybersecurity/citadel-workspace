@@ -15,6 +15,7 @@ export type WindowApp =
   | { readonly kind: 'launcher' }
   | { readonly kind: 'files' }
   | { readonly kind: 'about' }
+  | { readonly kind: 'task-manager' }
   /** `file`: the file of the person's own storage it is open on, by its path. */
   | { readonly kind: 'app'; readonly appId: string; readonly file?: string };
 
@@ -97,6 +98,7 @@ export type DeskAction =
 
 /** What every way to the About page dispatches: a menu's row, a press on the version. */
 export const openAbout: DeskAction = { kind: 'open', app: { kind: 'about' }, reuse: true };
+export const openTaskManager: DeskAction = { kind: 'open', app: { kind: 'task-manager' }, reuse: true };
 
 export const sameApp = (a: WindowApp, b: WindowApp): boolean => a.kind === b.kind && (a.kind !== 'app' || (b.kind === 'app' && a.appId === b.appId && a.file === b.file));
 /** A name for an app that is the same wherever it is written: recents and React keys. */
