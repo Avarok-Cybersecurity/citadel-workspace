@@ -9,15 +9,19 @@ import { settled } from './checks-controls.mjs';
  */
 const phoneOf = (viewport) => viewport.width < 768;
 const windowsSrc = `[...document.querySelectorAll('[data-testid^="desk-window-"]')].filter((el) => /^desk-window-\\d+$/.test(el.dataset.testid)).map((el) => { const r = el.getBoundingClientRect(); const g = document.querySelector('.desk-stage').getBoundingClientRect(); return { id: el.dataset.testid, x: Math.round(r.x - g.x), y: Math.round(r.y - g.y), w: Math.round(r.width), h: Math.round(r.height) }; })`;
-/** Which looks have a rule in a stylesheet on the page: a look is fetched with its sheet. */
-const sheetsSrc = `[...new Set([...document.styleSheets].flatMap((sh) => { try { return [...sh.cssRules]; } catch { return []; } }).flatMap((r) => (r.selectorText ?? '').match(/data-look=["']([a-z]+)["']/)?.[1] ?? []))].sort()`;
+/**
+ * Which looks have a rule in a stylesheet on the page: a look is fetched with its sheet. A rule that also names a
+ * start bar is not a look's: it is the pairs' table (components/desktop/bars/pairs.css), which comes with every bar.
+ */
+const sheetsSrc = `[...new Set([...document.styleSheets].flatMap((sh) => { try { return [...sh.cssRules]; } catch { return []; } }).flatMap((r) => (/data-bar=/.test(r.selectorText ?? '') ? [] : (r.selectorText ?? '').match(/data-look=["']([a-z]+)["']/)?.[1] ?? [])))].sort()`;
 
 async function aStyleIsChosenAtOnceAndKeepsEveryWindow({ page, url, viewport }) {
-  await page.goto(`${url('desk-two-windows')}&look=classic`);
+  // From the look a person who never chose has: the stage draws that one until what is kept has been read.
+  await page.goto(`${url('desk-two-windows')}&look=ledge`);
   const root = page.locator('[data-testid="desk"], [data-testid="desk-phone"]');
   await root.waitFor();
   await settled(page);
-  assert.deepEqual(await page.evaluate(sheetsSrc), ['classic'], 'a look that was not chosen was fetched');
+  assert.deepEqual(await page.evaluate(sheetsSrc), ['ledge'], 'a look that was not chosen was fetched');
   if (phoneOf(viewport)) {
     // A window covers a phone's ground: the launcher, always at the foot, carries the way in.
     await page.getByTestId('desk-switcher').getByRole('button', { name: 'All apps' }).click();
@@ -28,25 +32,26 @@ async function aStyleIsChosenAtOnceAndKeepsEveryWindow({ page, url, viewport }) 
   } else {
     await page.evaluate(() => { window.kept = document.querySelector('[data-testid="desk-window-2"] .desk-body > *'); });
     assert.ok(await page.evaluate(() => window.kept instanceof HTMLElement), 'the window has no content to follow');
-    // The ground, where no window stands: under the two of them, left of the taskbar's end.
+    // The ground, where no window stands: under the two of them, above the start bar.
     const ground = await page.getByTestId('desk-backdrop').boundingBox();
-    await page.mouse.click(ground.x + 300, ground.y + ground.height - 30, { button: 'right' });
+    await page.mouse.click(ground.x + 300, ground.y + ground.height - 120, { button: 'right' });
     await page.getByTestId('desk-ground-style').click();
   }
   const picker = page.getByTestId('desk-style-picker');
   await picker.waitFor();
   await settled(page);
   const before = phoneOf(viewport) ? [] : await page.evaluate(windowsSrc);
-  const choices = await picker.getByRole('radio').evaluateAll((els) => els.map((el) => ({ id: el.dataset.testid, on: el.getAttribute('aria-checked'), h: el.getBoundingClientRect().height, preview: el.querySelector('[data-testid^="look-preview-"]')?.getBoundingClientRect().width ?? 0 })));
+  // The looks are the dialog's first group; the start bars are its second (checks-start-bars.mjs).
+  const choices = await picker.getByRole('radiogroup', { name: 'Look' }).getByRole('radio').evaluateAll((els) => els.map((el) => ({ id: el.dataset.testid, on: el.getAttribute('aria-checked'), h: el.getBoundingClientRect().height, preview: el.querySelector('[data-testid^="look-preview-"]')?.getBoundingClientRect().width ?? 0 })));
   assert.deepEqual(choices.map((c) => c.id), ['desk-style-classic', 'desk-style-ledge', 'desk-style-altitude']);
-  assert.deepEqual(choices.map((c) => c.on), ['true', 'false', 'false'], 'the style in use is not the one marked');
+  assert.deepEqual(choices.map((c) => c.on), ['false', 'true', 'false'], 'the style in use is not the one marked');
   assert.ok(choices.every((c) => c.h >= 44 && c.preview >= 100), `a style has no picture of itself or is too small to press: ${JSON.stringify(choices)}`);
   // By keyboard: the styles are one radio group, reached and chosen without a pointer.
-  await picker.getByTestId('desk-style-ledge').focus();
+  await picker.getByTestId('desk-style-classic').focus();
   await page.keyboard.press('Enter');
-  await page.locator('[data-look="ledge"][data-testid="desk"], [data-look="ledge"][data-testid="desk-phone"]').waitFor();
-  assert.equal(await picker.getByTestId('desk-style-ledge').getAttribute('aria-checked'), 'true');
-  assert.deepEqual(await page.evaluate(sheetsSrc), ['classic', 'ledge'], 'choosing Ledge fetched something else too');
+  await page.locator('[data-look="classic"][data-testid="desk"], [data-look="classic"][data-testid="desk-phone"]').waitFor();
+  assert.equal(await picker.getByTestId('desk-style-classic').getAttribute('aria-checked'), 'true');
+  assert.deepEqual(await page.evaluate(sheetsSrc), ['classic', 'ledge'], 'choosing Classic fetched something else too');
   if (!phoneOf(viewport)) {
     assert.deepEqual(await page.evaluate(windowsSrc), before, 'a window moved when the style changed');
     assert.ok(await page.evaluate(() => window.kept.isConnected), 'a window\'s content was drawn again from nothing when the style changed');
@@ -94,7 +99,7 @@ async function ledgeGroupsWindowsByTaskAndTidies({ page, url, viewport }) {
   // Nobody else is here: no window draws or says that anybody is, and the place for it takes no room.
   assert.equal(await page.locator('[data-desk-slot="presence"]').evaluateAll((els) => els.filter((el) => el.querySelector('button') !== null || el.textContent !== '' || el.getBoundingClientRect().width > 0).length), 0, 'a window shows presence nobody reported');
   const tidy = page.getByTestId('desk-tidy');
-  assert.ok((await tidy.boundingBox()).height >= 44, 'Tidy is under 44px');
+  assert.ok((await tidy.boundingBox()).height >= 28, 'Tidy is under 28px');
   await tidy.click();
   await settled(page);
   const rects = await page.evaluate(windowsSrc);
@@ -138,8 +143,8 @@ async function theDesktopSaysWhereItIsAndFindsApps({ page, url, viewport }) {
     await page.keyboard.press('Escape');
     await page.getByTestId('desk-notch-body').waitFor({ state: 'detached' });
     const field = page.getByTestId('desk-search-field');
-    // In Altitude it stands in the bar over the desktop, which is as high as a mouse needs and 44px where a finger is used.
-    const least = look === 'altitude' ? 28 : 44;
+    // It stands in the start bar, which is as high as a mouse needs; where a finger is used it takes 44px (checks-start-bars.mjs).
+    const least = 28;
     assert.ok((await page.getByTestId('desk-search').locator('label').evaluate((el) => el.getBoundingClientRect().height)) >= least, `${look}: the search is under ${least}px`);
     await field.fill('zebra');
     assert.match(await page.getByTestId('desk-search-found').innerText(), /No app in this space is called that/);

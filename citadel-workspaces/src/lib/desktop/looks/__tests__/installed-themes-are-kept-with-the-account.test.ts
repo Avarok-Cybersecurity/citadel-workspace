@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { deskStore, type DeskStore } from '../../desk-store';
 import { BUILT_IN_LOOKS } from '../builtin';
+import { FIRST_LOOK } from '../look-spec';
 import { MAX_THEMES, resolveStyle, withTheme, withoutTheme, type KeptLooks } from '../kept-looks';
 import { shelfThemes, type ShelfTheme } from '../shelf';
 import { builtInTheme, readTheme, type ThemePackage, type ThemeRead } from '../theme-format';
@@ -17,7 +18,7 @@ const paper = (n: number = 0): ThemePackage => {
 };
 function store(records: Map<string, unknown> = new Map<string, unknown>()): DeskStore {
   return deskStore({
-    records: { keyOf: (a: bigint): string => `k${a.toString()}`, keys: (): Promise<string[]> => Promise.resolve([...records.keys()]), get: (k: string): Promise<unknown> => Promise.resolve(structuredClone(records.get(k))), put: (k: string, v: unknown): Promise<void> => { records.set(k, structuredClone(v)); return Promise.resolve(); } },
+    records: { keyOf: (a: bigint): string => `k${a.toString()}`, barKeyOf: (a: bigint): string => `k${a.toString()}#start-bar`, keys: (): Promise<string[]> => Promise.resolve([...records.keys()]), get: (k: string): Promise<unknown> => Promise.resolve(structuredClone(records.get(k))), put: (k: string, v: unknown): Promise<void> => { records.set(k, structuredClone(v)); return Promise.resolve(); } },
     locks: { run: <T,>(_name: string, work: () => Promise<T>): Promise<T> => work() },
     now: (): number => 1, report: (error: unknown): void => { throw error; },
   });
@@ -60,7 +61,7 @@ describe('an installed theme', () => {
     raw.themes[0].tokens.radius = 900;
     const kept: KeptLooks = await store(records).styleOf(7n).load();
     expect(kept.themes).toEqual([]);
-    expect(resolveStyle(kept.style ?? { id: '', plain: false }, kept.themes)).toEqual({ look: 'classic', theme: null });
+    expect(resolveStyle(kept.style ?? { id: '', plain: false }, kept.themes)).toEqual({ look: FIRST_LOOK, theme: null });
   });
   it('is at most a dozen: the oldest goes first, never the one in use', () => {
     let looks: KeptLooks = { style: { id: 'com.example.paper-1', plain: false }, themes: [] };

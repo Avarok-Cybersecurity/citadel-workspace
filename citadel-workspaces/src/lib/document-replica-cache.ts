@@ -66,6 +66,8 @@ const DESKTOPS: string = `${RESERVED}desktops`;
 /** The account's desktops, one per space (lib/desktop/desk-store.ts). */
 export const desktopsKey = (account: bigint): string => `${accountPrefix(account)}${DESKTOPS}`;
 export const desktopsKeys = async (): Promise<string[]> => (await dbKeysWithPrefix('keyValue', ROOT)).filter((key: string): boolean => key.endsWith(DESKTOPS));
+/** The start bar the account chose (lib/desktop/bars/kept-bar.ts): a record of its own, which a client from before there were bars never writes. */
+export const startBarKey = (account: bigint): string => `${accountPrefix(account)}${RESERVED}start-bar`;
 export const atRestModeKey = (account: bigint): string => `${accountPrefix(account)}${RESERVED}at-rest`;
 export const accountRecordsPrefix = (account: bigint): string => accountPrefix(account);
 

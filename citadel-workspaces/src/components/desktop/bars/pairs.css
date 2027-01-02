@@ -1,0 +1,8 @@
+/*
+ * The pairs: a value one look and one bar need together, and neither has alone. Everything a
+ * look says of bars is in its own sheet, everything a bar says of itself in its own; what is
+ * here is the little that is true only of the two together. Nothing else may name both.
+ */
+
+/* Classic's well is a shade of its own purple, and Filament stands its desktops where the wallpaper under the glass is lightest: a number in it read 4.2:1. */
+.desk[data-look='classic'] .sb[data-bar='filament'] { --sb-well: color-mix(in oklab, hsl(var(--desk-shade)) 42%, transparent); }

@@ -1,5 +1,5 @@
 /*
- * Ledge (looks/desk-look.ts): the windows everyone knows on calm frames, a taskbar on a plate
+ * Ledge (looks/desk-look.ts): the windows everyone knows on calm frames, bars on a plate
  * grouped by task, solid glyphs on filled square plates. Every rule is under this look's root.
  *
  * Every colour is one of the workspace's tokens (index.css) or two of them mixed, so the desktop
@@ -28,15 +28,6 @@
 
 /* ---- where this desktop is: chips over the ground's first band ---- */
 
-/* ---- search ---- */
-.desk[data-look='ledge'] .desk-search-box { border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); }
-.desk[data-look='ledge'] .desk-search-box:focus-within { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
-.desk[data-look='ledge'] .desk-search-field::placeholder { color: hsl(var(--muted-foreground)); opacity: 1; }
-.desk[data-look='ledge'] .desk-search-found { border: 1px solid var(--l-edge); border-radius: var(--desk-radius); background: var(--l-surface); box-shadow: 0 14px 30px -14px var(--l-shade); }
-.desk[data-look='ledge'] .desk-search-item { border-radius: var(--desk-ctl-radius); }
-.desk[data-look='ledge'] .desk-search-item[data-first], .desk[data-look='ledge'] .desk-search-item:hover { background: var(--l-tint); }
-.desk[data-look='ledge'] .desk-search-none { color: var(--l-ink); }
-
 /* ---- window ---- */
 .desk[data-look='ledge'] .desk-window {
   border: var(--desk-border) solid var(--l-edge); border-radius: var(--desk-radius); background: var(--l-surface); color: hsl(var(--card-foreground));
@@ -58,26 +49,26 @@
 .desk[data-look='ledge'] { --bar-bg: color-mix(in oklab, hsl(var(--primary)) 13%, hsl(var(--surface))); --bar-ink: var(--l-ink); --bar-hot: var(--l-pri); --bar-on-hot: var(--l-on-pri); --bar-hover: var(--l-tint); }
 .desk[data-look='ledge'] .desk-bar { --who-bar: var(--bar-bg); }
 
-/* ---- the taskbar: a plate 6px past its button, groups with their task's name before their buttons ---- */
-.desk[data-look='ledge'] .desk-taskbar { display: flex; align-items: center; flex: none; gap: 8px; padding: 6px 8px; background: var(--l-surface); border-top: 1px solid var(--l-edge); color: var(--l-ink); }
-.desk[data-look='ledge'] .desk-start { display: flex; align-items: center; justify-content: center; flex: none; width: 46px; height: 44px; border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); }
-.desk[data-look='ledge'] .desk-start:hover, .desk[data-look='ledge'] .desk-start[data-state='open'] { background: var(--l-tint); }
-.desk[data-look='ledge'] .desk-brand { width: 34px; height: 34px; border-radius: 29%; background: var(--l-pri); color: var(--l-on-pri); }
-/* The Citadel mark has its own two colours, which need the surface under them. */
-.desk[data-look='ledge'] .desk-brand[data-brand='citadel'] { background: var(--l-surface); color: var(--l-ink); }
-.desk[data-look='ledge'] .desk-groups { display: flex; align-items: center; flex: 1 1 0; min-width: 0; gap: 12px; overflow: hidden; }
-.desk[data-look='ledge'] .desk-group { display: flex; align-items: center; gap: 7px; min-width: 44px; flex: 0 1 auto; }
-.desk[data-look='ledge'] .desk-group-name { flex: 0 1 auto; min-width: 28px; max-width: 132px; font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.desk[data-look='ledge'] .desk-group-row { display: flex; gap: 4px; min-width: 0; }
-.desk[data-look='ledge'] .desk-task { display: flex; flex: 0 1 auto; max-width: 220px; min-width: 44px; height: 44px; }
-.desk[data-look='ledge'] .desk-task > span { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 10px 0 6px; border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); font-size: 14px; font-weight: 600; }
-.desk[data-look='ledge'] .desk-task:hover > span { background: var(--l-tint); }
-.desk[data-look='ledge'] .desk-task[aria-pressed='true'] > span { background: var(--l-pri); border-color: var(--l-pri); color: var(--l-on-pri); }
-.desk[data-look='ledge'] .desk-task[aria-pressed='true'] .desk-glyph { background: var(--l-on-pri); color: var(--l-pri); }
-.desk[data-look='ledge'] .desk-tool { display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-width: 44px; height: 44px; padding: 0 11px; border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); font-size: 14px; font-weight: 600; }
-.desk[data-look='ledge'] .desk-tool:hover { background: var(--l-tint); }
-.desk[data-look='ledge'] .desk-tray { display: flex; align-items: center; gap: 8px; flex: none; height: 44px; padding: 0 4px; font-size: 13px; font-variant-numeric: tabular-nums; color: hsl(var(--muted-foreground)); }
-.desk[data-look='ledge'] .desk-taskbar :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+/* ---- the start bar (bars/parts/parts.css): the top bar's twin. What a bar is drawn with, in this look ---- */
+.desk[data-look='ledge'] {
+  --sb-surface: var(--bar-bg); --sb-flat: var(--bar-bg); --sb-glass: color-mix(in oklab, var(--l-surface) 90%, transparent);
+  --sb-ink: var(--l-ink); --sb-quiet: color-mix(in oklab, var(--l-ink) 45%, hsl(var(--muted-foreground)));
+  --sb-well: color-mix(in oklab, var(--l-ink) 7%, transparent); --sb-hover: color-mix(in oklab, var(--l-ink) 10%, transparent); --sb-on: color-mix(in oklab, var(--l-pri) 20%, transparent);
+  --sb-light: var(--l-pri); --sb-mark: var(--l-pri); --sb-mark-ink: var(--l-on-pri); --sb-start-word: none; --sb-start-bg: transparent;
+  --sb-desk-on-bg: var(--l-pri); --sb-desk-on-ink: var(--l-on-pri);
+  --sb-go: color-mix(in oklab, hsl(var(--success)) 52%, var(--l-ink)); --sb-go-bg: hsl(var(--success)); --sb-go-ink: hsl(var(--success-foreground));
+  --sb-amber: color-mix(in oklab, hsl(var(--warning)) 62%, var(--l-ink)); --sb-stop: color-mix(in oklab, hsl(var(--destructive)) 80%, var(--l-ink));
+  --sb-ring: hsl(var(--ring)); --sb-shade: var(--l-shade); --sb-ease: var(--l-ease); --sb-away: 0.75; --sb-asleep: 1;
+  --sb-lift: 0 14px 34px -16px var(--l-shade), inset 0 1px 0 color-mix(in oklab, hsl(var(--card)) 70%, transparent);
+}
+.dark .desk[data-look='ledge'] {
+  --sb-glass: color-mix(in oklab, var(--l-surface) 78%, transparent); --sb-on: color-mix(in oklab, var(--l-pri) 38%, transparent);
+  --sb-light: color-mix(in oklab, var(--l-pri) 45%, var(--l-ink)); --sb-desk-on-bg: var(--sb-light); --sb-desk-on-ink: hsl(var(--background));
+  /* The mark's plate is deepened where the accent is light, so the mark on it reads at 4.5:1. */
+  --sb-mark: color-mix(in oklab, var(--l-pri) 68%, hsl(var(--background)));
+  --sb-go: color-mix(in oklab, hsl(var(--success)) 70%, var(--l-ink)); --sb-stop: color-mix(in oklab, hsl(var(--destructive)) 55%, var(--l-ink)); --sb-asleep: 0.8;
+  --sb-lift: 0 14px 34px -14px var(--l-shade), inset 0 1px 0 color-mix(in oklab, var(--l-ink) 7%, transparent);
+}
 
 /* ---- the menus ---- */
 .desk[data-look='ledge'].desk-menu { border: 1px solid var(--l-edge); border-radius: var(--desk-radius); background: var(--l-surface); color: var(--l-ink); box-shadow: 0 16px 30px -14px var(--l-shade); }
@@ -106,11 +97,8 @@
 
 /* ---- a phone ---- */
 .desk[data-look='ledge'] .desk-phone-bar { background: var(--l-surface2); border-bottom: 1px solid var(--l-line); color: var(--l-ink); }
-.desk[data-look='ledge'] .desk-switcher { background: var(--l-surface); border-top: 1px solid var(--l-edge); color: var(--l-ink); }
-.desk[data-look='ledge'] .desk-switch { border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); font-weight: 600; }
-.desk[data-look='ledge'] .desk-switch[aria-pressed='true'] { background: var(--l-pri); border-color: var(--l-pri); color: var(--l-on-pri); }
-.desk[data-look='ledge'] .desk-switch[aria-pressed='true'] .desk-glyph { background: var(--l-on-pri); color: var(--l-pri); }
-.desk[data-look='ledge'] .desk-phone-bar :focus-visible, .desk[data-look='ledge'] .desk-switcher :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+
+.desk[data-look='ledge'] .desk-phone-bar :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
 
 /* ---- motion: a window settles; nothing else moves on its own ---- */
 @media (prefers-reduced-motion: no-preference) {
@@ -120,7 +108,7 @@
 :root:is(.reduce-motion, .lite-motion) .desk[data-look='ledge'] .desk-window { animation: none; }
 
 @media (forced-colors: active) {
-  .desk[data-look='ledge'] .desk-task[aria-pressed='true'] > span, .desk[data-look='ledge'] .desk-switch[aria-pressed='true'], .desk[data-look='ledge'] .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
+  .desk[data-look='ledge'] .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
   .desk[data-look='ledge'] .desk-glyph, .desk[data-look='ledge'] .desk-mark { border: 1px solid ButtonText; forced-color-adjust: auto; }
 }
 

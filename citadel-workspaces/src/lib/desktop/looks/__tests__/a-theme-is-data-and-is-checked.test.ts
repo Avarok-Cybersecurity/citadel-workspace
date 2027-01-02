@@ -69,7 +69,7 @@ describe('a theme package', () => {
     if (!read.ok) throw new Error(read.faults.join('; '));
     const spec: LookSpec = themedSpec(BUILT_IN_LOOKS.ledge, read.theme);
     expect(spec.id).toBe('ledge');
-    expect(spec.shell).toBe('ledge');
+    expect(spec.topBar).toBe('plate');
     expect(spec.tokens.radius).toBe(2);
     expect(spec.name).toBe('Paper');
     expect((): unknown => themedSpec(BUILT_IN_LOOKS.classic, read.theme)).toThrow();

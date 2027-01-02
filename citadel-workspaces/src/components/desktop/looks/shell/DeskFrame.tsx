@@ -108,6 +108,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, des
       tabIndex={-1}
       className="desk-window outline-none"
       data-testid={`desk-window-${win.id}`}
+      data-window={win.id}
       data-active={active}
       data-mode={win.mode}
       data-task={win.task}

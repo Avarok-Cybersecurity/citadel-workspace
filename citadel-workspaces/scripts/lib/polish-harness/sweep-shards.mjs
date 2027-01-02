@@ -8,7 +8,9 @@
  */
 
 /** Every gate the sweep shards run, by its record's name; each must leave a record from every shard. */
-export const SHARDED_GATES = ['ui-sweep', 'phone-fit'];
+export const SHARDED_GATES = ['ui-sweep', 'phone-fit', 'start-bars'];
+/** Of those, the gates split by check, every leg of a check together: a record's label is a check's name and its leg (`name [leg]`). The others split by leg. */
+export const SPLIT_BY_CHECK = ['ui-sweep', 'start-bars'];
 
 /** `UI_SWEEP_SHARD`: `sweep-2/4` is the second of four; unset is the whole sweep, in one run. */
 export function shardFrom(value) {

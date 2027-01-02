@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { errorLog } from '@/lib/debug-config';
+import type { BarId } from '@/lib/desktop/bars/bar-spec';
 import { BACKGROUNDS } from '@/lib/desktop/icon-places';
 import type { BackgroundId, DeskBackground } from '@/lib/desktop/window-types';
 import type { DeskPicture } from '../use-desk-picture';
@@ -21,12 +22,14 @@ interface BackgroundPickerProps {
   chosen: DeskBackground | null;
   onChoose: (background: DeskBackground | null) => void;
   picture: DeskPicture;
+  /** The start bar the person has, drawn in the picture of their style. */
+  bar: BarId;
 }
 
 const PICTURES: string = 'image/png,image/jpeg,image/webp,image/gif,image/avif';
 const CARD: string = 'flex min-h-[44px] flex-col gap-[6px] rounded-[10px] border border-border bg-card p-[6px] text-left text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:border-primary aria-checked:ring-2 aria-checked:ring-primary';
 
-export function BackgroundPicker({ open, onOpenChange, chosen, onChoose, picture }: BackgroundPickerProps): JSX.Element {
+export function BackgroundPicker({ open, onOpenChange, chosen, onChoose, picture, bar }: BackgroundPickerProps): JSX.Element {
   const { spec } = useLook();
   const field: string = useId();
   const chooser: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
@@ -52,7 +55,7 @@ export function BackgroundPicker({ open, onOpenChange, chosen, onChoose, picture
           <DialogDescription>What is behind this desktop. Only you see it; it is kept for your account on this device.</DialogDescription>
         </DialogHeader>
         <div role="radiogroup" aria-label="Background" className="grid max-h-[60vh] grid-cols-2 gap-[10px] overflow-y-auto p-[2px] sm:grid-cols-4">
-          <button type="button" role="radio" aria-checked={chosen === null} className={CARD} onClick={(): void => onChoose(null)} data-testid="desk-background-own"><span className="desk-swatch block overflow-hidden rounded-[6px]"><LookPreview spec={spec} /></span>As the style draws it</button>
+          <button type="button" role="radio" aria-checked={chosen === null} className={CARD} onClick={(): void => onChoose(null)} data-testid="desk-background-own"><span className="desk-swatch block overflow-hidden rounded-[6px]"><LookPreview spec={spec} bar={bar} /></span>As the style draws it</button>
           {BACKGROUNDS.map(({ id, name }: (typeof BACKGROUNDS)[number]): JSX.Element => swatch(id, name, <span className="desk-paper" data-background={id} />))}
           {picture.url !== null && swatch('picture', 'Your picture', <span className="desk-paper" style={{ backgroundImage: `url("${picture.url}")` }} />)}
         </div>

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Joins the records CI's sweep shards leave (UI_SWEEP_RECORDS), gate by gate: fails when a check of the UI
- * sweep or Phone fit ran in none of them, or in two, and says how long each took.
+ * sweep, of Phone fit or of the start bars ran in none of them, or in two, and says how long each took.
  *
  * Usage: node scripts/ui-sweep-shards.mjs <records dir>            CI, after the shards
  *        node scripts/ui-sweep-shards.mjs <records dir> --times    also rewrites shard-times/<gate>.json, which
@@ -10,7 +10,7 @@
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SHARDED_GATES, secondsPerCheck, unitedProblems } from './lib/polish-harness/sweep-shards.mjs';
+import { SHARDED_GATES, SPLIT_BY_CHECK, secondsPerCheck, unitedProblems } from './lib/polish-harness/sweep-shards.mjs';
 
 const [dir, option] = process.argv.slice(2);
 if (!dir || (option !== undefined && option !== '--times')) {
@@ -18,7 +18,7 @@ if (!dir || (option !== undefined && option !== '--times')) {
   process.exit(2);
 }
 /** The UI sweep splits by check, every leg together; the other gates split by leg, so a label is its own name. */
-const nameOf = (gate) => (gate === 'ui-sweep' ? (label) => label.split(' [')[0] : (label) => label);
+const nameOf = (gate) => (SPLIT_BY_CHECK.includes(gate) ? (label) => label.split(' [')[0] : (label) => label);
 const all = readdirSync(dir, { recursive: true }).filter((name) => /-\d+\.json$/.test(name)).map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')));
 const problems = all.filter((r) => !SHARDED_GATES.includes(r.gate)).map((r) => `a record of a gate nobody listed: ${r.gate}`);
 for (const gate of SHARDED_GATES) {

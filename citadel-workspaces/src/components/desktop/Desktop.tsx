@@ -55,6 +55,7 @@ import { PhoneDesk } from './looks/shell/PhoneDesk';
 import { Launcher, type LauncherProps } from './Launcher';
 import { WindowGuard } from './WindowGuard';
 import { useClock } from './use-clock';
+import { useStartBar, type ChosenBar } from './bars/use-start-bar';
 import type { DeskMap } from './desk-ports';
 import { DeskFilesPane } from './DeskFilesPane';
 import { homeOn } from './use-desk-files';
@@ -123,6 +124,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   const sharingOf: (id: string) => Sharing | null = useSharing({ of: port?.key ?? null, live, notice, placeName: (id: string): string => map.node(id)?.name ?? 'this space' });
 
   const style: DeskStyle = useDeskStyle(useMemo(() => (signedIn === null ? null : ports.store.styleOf(signedIn)), [ports.store, signedIn]));
+  const startBar: ChosenBar = useStartBar(useMemo(() => (signedIn === null ? null : ports.store.barOf(signedIn)), [ports.store, signedIn]));
   const [choosing, setChoosing] = useState<boolean>(false);
   const path: DeskShellProps['path'] = useMemo((): DeskShellProps['path'] => pathTo(base, map.node), [base, map.node]);
   const [filesAsk, setFilesAsk] = useState<(FilesAsk & { readonly desk: string }) | null>(null);
@@ -210,7 +212,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
     ground: (id: string): ReactNode => (
       <ports.Space nodeId={baseOf(id)} onHere={baseOf(id) === nodeId ? null : onHere}>
         <DeskGroundHost desk={live.desk(id)} account={signedIn} here={hereOf(baseOf(id))} reaching={reachingIn(baseOf(id))} path={filesPathOf(id)} phone={phone} icons={phone || look?.spec.backdrop.icons === true}
-          backing={backing && id === current} onBacking={setBacking} askFiles={askFilesOn(id)} onPlace={onPlace} tabFor={tabFor} sharing={sharingOf(id)} onHand={onHand} />
+          backing={backing && id === current} onBacking={setBacking} askFiles={askFilesOn(id)} onPlace={onPlace} tabFor={tabFor} sharing={sharingOf(id)} onHand={onHand} bar={startBar.chosen} />
       </ports.Space>
     ),
   };
@@ -227,7 +229,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
     bar,
     state: memory.desk, area, onArea: live.setArea, dispatch, entryOf: (win: DeskWindow, at: string = current): DeskEntry => windows.entryOf(win, at), windowIn: windows.of, suspended: windows.suspended,
     saveHome: (id: string): SaveHome | null => { const home: string | null = homeOn(live.desk(id), filesPathOf(id)); return signedIn === null || home === null ? null : { account: signedIn, home }; }, entryFor: entries.entryFor, entries: [FILES_ENTRY, LAUNCHER_ENTRY, ...entries.apps], recents, onOpen: openEntry, onPlace,
-    launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, clock: useClock(clock), content, path, onDesk: enter, strip, notice, peopleIn: (win: DeskWindow, at: string) => people.of(frameKey(desks, { desk: at, id: win.id })),
+    launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, now: useClock(clock), startBar, content, path, onDesk: enter, strip, notice, peopleIn: (win: DeskWindow, at: string) => people.of(frameKey(desks, { desk: at, id: win.id })),
     organisation: (props): ReactNode => <Suspense fallback={null}><OrgView {...props} here={base} onPlaceDesk={on?.place === base} node={map.node} ports={org} deskIn={deskIn} entryFor={entries.entryFor} appOf={(w: WindowAt): WindowApp | null => windowAt(desks, w)?.app ?? null}
       onEnter={enter} onPut={(w: WindowAt, id: string): void => { if (w.desk === id) { act({ kind: 'go', to: id }); return; } carry(w, id, { rect: middle(windowAt(desks, w)), mode: 'normal' }); act({ kind: 'go', to: id }); }} onCloseDesk={closeDesk} say={(text: string): void => say(text, null)} /></Suspense>,
   };
@@ -240,7 +242,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
           <LookProvider value={inUse}>{phone ? <PhoneDesk shell={shell} /> : <DeskSurface shell={shell} look={look} />}</LookProvider>
         )}
       </div>
-      <LookPicker open={choosing} onOpenChange={setChoosing} chosen={style.chosen} themes={style.themes} onChoose={style.choose} onMore={(): void => ports.openAppStore({ kind: 'themes' })} />
+      <LookPicker open={choosing} onOpenChange={setChoosing} chosen={style.chosen} themes={style.themes} onChoose={style.choose} bar={startBar.chosen} onBar={startBar.choose} onMore={(): void => ports.openAppStore({ kind: 'themes' })} />
     </DeskPortsProvider>
   );
 }

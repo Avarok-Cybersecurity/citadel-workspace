@@ -4,7 +4,7 @@ import type { LookSpec } from '../look-spec';
 export const CLASSIC_SPEC: LookSpec = {
   id: 'classic',
   name: 'Classic',
-  about: 'Start, a taskbar and coloured title bars.',
+  about: 'Coloured bars and title bars, in the spirit of early desktops.',
   tokens: { radius: 10, border: 1, controlRadius: 5, plateRadius: 22, titleHeight: 36, lift: 3, tint: 100, ground: 20, glass: 100, blur: 0, durationMs: 140 },
   frame: { grip: true, roundWhenSnapped: false },
   titleBar: { fill: 'gradient', focus: 'colour' },
@@ -25,5 +25,6 @@ export const CLASSIC_SPEC: LookSpec = {
   controls: ['minimise', 'maximise', 'close'],
   motion: 'rise',
   backdrop: { art: 'glow', icons: true },
-  shell: 'start',
+  topBar: 'plate',
+  start: 'word',
 };

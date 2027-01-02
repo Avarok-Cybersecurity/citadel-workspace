@@ -20,20 +20,17 @@
 .desk-bar-title:focus-visible > span { box-shadow: 0 0 0 2px hsl(var(--ring)); }
 .desk .desk-bar-title .desk-glyph, .desk .desk-bar-title .desk-mark { box-shadow: none; font-size: 9px; }
 .desk-bar-plate { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: var(--desk-plate-radius); background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
-.desk-bar-clock { padding: 0 8px 0 10px; font-variant-numeric: tabular-nums; font-weight: 550; white-space: nowrap; }
+
 .desk-bar-controls { display: inline-flex; align-items: center; height: 100%; margin-left: 4px; }
 .desk .desk-bar .desk-ctl { width: 30px; height: 100%; color: inherit; }
 .desk .desk-bar .desk-ctl > span { width: 30px; height: 26px; border-radius: var(--bar-title-r); }
 .desk .desk-bar .desk-ctl:not([data-kind='close']):hover > span { background: var(--bar-hover); }
-@media (pointer: coarse) { .desk .desk-bar .desk-ctl, .desk-bar-title { min-width: 44px; } .desk-bar .desk-search-box { height: 44px; } }
+@media (pointer: coarse) { .desk .desk-bar .desk-ctl, .desk-bar-title { min-width: 44px; } }
 .desk .desk-bar .desk-people { height: 26px; margin: 0 2px 0 4px; }
 .desk .desk-bar .desk-people > .desk-face { width: 22px; height: 22px; }
 .desk .desk-bar .desk-people > * + * { margin-left: -3px; }
 .desk .desk-bar .desk-people-n { min-width: 22px; height: 22px; padding: 0 4px; font-size: 10px; }
-.desk-bar .desk-search-box { height: 28px; }
-.desk-bar .desk-search { flex: none; width: 190px; margin-left: 6px; }
-.desk-bar .desk-search-field { font-size: 13px; font-weight: 450; }
-.desk-bar .desk-search-found { left: auto; right: 0; }
+
 /* What folds down from the bar for a window that fills the desktop hangs from the stage's own top. */
 .desk-stage > .desk-people-panel { --who-bar-h: 1px; }
 
@@ -59,7 +56,8 @@
 .desk-phone-do { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 12px; }
 .desk-phone-bar[data-shared='true']::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, hsl(140 60% 42% / 0.45), hsl(140 70% 56%), hsl(140 60% 42% / 0.45)); background-size: 200% 100%; animation: desk-bar-slide 9s linear infinite; pointer-events: none; }
 @keyframes desk-bar-slide { to { background-position: -200% 0; } }
-.desk.desk-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 120; display: flex; flex-direction: column; max-height: 78%; padding: 0 8px calc(14px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 -1px 0 hsl(var(--control-border)); outline: none; animation: desk-sheet-up 260ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+/* A sheet stands on the foot of what is visible: on the on-screen keyboard while one is up (--app-top and --app-height are the visible part), so a sheet that is typed in is not under it. */
+.desk.desk-sheet { position: fixed; left: 0; right: 0; bottom: calc(100% - var(--app-top, 0px) - var(--app-height, 100%)); z-index: 120; display: flex; flex-direction: column; max-height: calc(var(--app-height, 100%) * 0.78); padding: 0 8px calc(14px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 -1px 0 hsl(var(--control-border)); outline: none; animation: desk-sheet-up 260ms cubic-bezier(0.2, 0.7, 0.3, 1); }
 @keyframes desk-sheet-up { from { transform: translateY(40px); opacity: 0; } }
 .desk.desk-sheet:focus { outline: none; }
 .desk-sheet-grab { align-self: center; flex: none; width: 36px; height: 4px; margin: 8px 0 2px; border-radius: 2px; background: hsl(var(--muted-foreground)); opacity: 0.6; }

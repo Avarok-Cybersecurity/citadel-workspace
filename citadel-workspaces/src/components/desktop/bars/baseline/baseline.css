@@ -1,0 +1,11 @@
+/*
+ * Baseline (Baseline.tsx): the familiar bar across the whole foot, the top bar's twin. It stands
+ * on the look's surface, with no line; its light sits on the very edge. Colours are the look's
+ * tokens; sizes are its description's (lib/desktop/bars/builtin/baseline.ts).
+ */
+.sb[data-bar='baseline'] { --sb-light-at: -6px; position: absolute; z-index: 40; left: 0; right: 0; bottom: 0; height: 48px; padding: 0 8px; background: var(--sb-surface); }
+.sb[data-bar='baseline'] [data-zone='launch'] { gap: 6px; }
+.sb[data-bar='baseline'] [data-zone='windows'] { gap: 3px; margin-left: 10px; }
+.sb[data-bar='baseline'] [data-zone='system'] { gap: 6px; margin-left: auto; }
+
+.sb[data-bar='baseline'][data-phone='true'] { --sb-light-at: -8px; position: relative; height: auto; }

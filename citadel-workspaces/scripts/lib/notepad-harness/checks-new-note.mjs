@@ -76,7 +76,7 @@ export async function newOpensAnotherNote({ page, origin, v, query, check }) {
   check(await until(texts, (t) => t === '|Ring the roller people') === '|Ring the roller people', `New is another note, empty, beside the first (${await texts()})`);
   await still(page);
   if (v.phone) return;
-  const names = await page.locator('.desk-task .truncate').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
+  const names = await page.locator('.sb-win-name').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
   check(names.some(([name]) => name === 'Ring the roller people') && names.every(([, cut]) => cut <= 0), `the bar has room for the name of each, and writes it whole (${JSON.stringify(names)})`);
 }
 
@@ -158,8 +158,9 @@ export async function manySuspendedShareTheBar({ page, origin, v, query, check, 
     await closes(page, v.phone);
     await windowOf(page).waitFor({ state: 'detached' });
   }
-  const most = v.phone ? 3 : 7;
-  const last = v.phone ? '+3' : '';
+  // A phone's foot has one box for what is suspended (bars/parts/PhoneFoot.tsx): the app itself when it is one, the list of them when several.
+  const most = v.phone ? 1 : 7;
+  const last = v.phone ? '+5' : '';
   await until(() => boxes(page).last().innerText(), (t) => t === last);
   const n = await until(() => boxes(page).count(), (c) => c === Math.min(5, most));
   await still(page);

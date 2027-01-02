@@ -16,7 +16,6 @@ import { WindowFaces } from '../../../people/WindowFaces';
 import { currentIn } from '../../../strip-shell';
 import type { DeskChromeProps } from '../../desk-look';
 import { useLook } from '../../look-context';
-import { DeskSearch } from '../DeskSearch';
 import { WindowControls } from '../WindowControls';
 import { BarTitles, type BarTitle } from './BarTitles';
 import { textMeasure, type MeasureText } from './measure-text';
@@ -41,14 +40,14 @@ interface DeskBarProps extends DeskChromeProps {
 }
 
 export function DeskBar({ atDesk, over, ...shell }: DeskBarProps): JSX.Element {
-  const { area, org, strip, entries, clock, onOpen, onDesk, onPlace, dispatch, peopleIn, entryOf, bar: { screen, sharing } } = shell;
+  const { area, org, strip, onDesk, onPlace, dispatch, peopleIn, entryOf, bar: { screen, sharing } } = shell;
   const root: RefObject<HTMLElement> = useRef<HTMLElement>(null);
   const [, again]: [unknown, DispatchWithoutAction] = useReducer((n: number): number => n + 1, 0);
   const measure: MeasureText = useMemo((): MeasureText => textMeasure(getComputedStyle(document.body).fontFamily), []);
   const bar: Bar = barOf(shell, org, atDesk);
   const { front } = bar;
   const merged: DeskWindow | null = front?.mode === 'maximised' ? front : null;
-  const capsules: boolean = useLook().spec.shell === 'altitude';
+  const capsules: boolean = useLook().spec.topBar === 'capsules';
   const shape: BarShape = { deskW: area?.w ?? 0, merged: merged !== null, capsules };
   const name: string = currentIn(strip)?.name ?? '';
   const find = (): void => {
@@ -73,12 +72,8 @@ export function DeskBar({ atDesk, over, ...shell }: DeskBarProps): JSX.Element {
   const plain = (menu: BarMenu): BarTitle => ({ menu, kind: 'menu', text: menu.label, plate: null, widest: null, folds: false });
   const rest: readonly BarMenu[] = fit.folded ? [] : bar.menus.slice(fit.shown);
   const left: readonly BarTitle[] = [chip, ...(fit.folded ? [] : bar.menus.slice(0, fit.shown).map(plain)), ...(rest.length === 0 ? [] : [{ ...plain({ id: 'more', label: 'More', rows: foldedRows(rest) }), kind: 'more' as const, folds: true }])];
-  const extras: ReactNode = capsules && merged === null ? (
-    <>
-      <DeskSearch entries={entries} onOpen={(found: DeskEntry): void => { org.set(false); onOpen(found); }} side="bottom" />
-      <time className="desk-bar-clock" aria-label={`The time is ${clock}`}>{clock}</time>
-    </>
-  ) : merged !== null && entry !== null ? (
+  // The search and the clock are the start bar's, in every look (bars/parts).
+  const extras: ReactNode = merged !== null && entry !== null ? (
     <>
       <WindowFaces key={merged.id} store={peopleIn(merged, strip.current)} room={mostFaces(rowFaces(shape.deskW))} active over={over} />
       <span className="desk-bar-controls"><WindowControls win={merged} name={entry.name} dispatch={dispatch} /></span>

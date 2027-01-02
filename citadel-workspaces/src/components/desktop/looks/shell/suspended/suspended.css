@@ -49,13 +49,4 @@
 .desk-zz[data-phone='true'] .desk-zz-card { right: 8px; width: min(310px, calc(100vw - 24px)); }
 @media (pointer: coarse) { .desk .desk-zz-card :is(.desk-do, .desk-zz-item, .desk-zz-bin) { min-height: 44px; } .desk .desk-zz-bin { width: 44px; } .desk-zz-card kbd { display: none; } }
 
-@media (prefers-reduced-motion: no-preference) {
-  .desk-zz-box[data-came='true'] { animation: desk-zz-in 460ms var(--go, ease); }
-  .desk-task[data-back='true'] { animation: desk-zz-out 460ms var(--go, ease); }
-}
-@media (prefers-reduced-motion: reduce) { .desk-zz-box[data-came='true'], .desk-task[data-back='true'] { animation: desk-zz-fade 200ms linear; } }
-.lite-motion :is(.desk-zz-box[data-came='true'], .desk-task[data-back='true']) { animation: none; }
-@keyframes desk-zz-in { from { transform: translateX(-320px); width: 168px; } }
-@keyframes desk-zz-out { from { transform: translateX(320px); flex-basis: 42px; opacity: 0.5; } }
-@keyframes desk-zz-fade { from { opacity: 0; } }
 @media (forced-colors: active) { .desk .desk-zz-box { border: 1px solid ButtonText; } .desk-zz-box[data-hot='true']::after { background: Highlight; } }

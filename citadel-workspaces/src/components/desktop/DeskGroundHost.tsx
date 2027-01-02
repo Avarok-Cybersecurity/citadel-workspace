@@ -8,6 +8,7 @@ import { FILES_ENTRY, LAUNCHER_ENTRY, type DeskEntry } from './desk-entries';
 import { useDeskPorts, type DeskPorts } from './desk-ports';
 import type { FilesAsk } from './FilesWindow';
 import type { GroundModel, Sharing } from './ground-model';
+import type { BarId } from '@/lib/desktop/bars/bar-spec';
 import { BackgroundPicker } from './looks/BackgroundPicker';
 import type { GroundHand } from './looks/shell/bar/bar-shell';
 import { DeskGround } from './looks/shell/DeskGround';
@@ -27,10 +28,12 @@ export interface GroundHostProps {
   sharing: Sharing | null;
   /** Told what the ground can do now, and null when it goes: the desktop's bar offers the same (looks/shell/bar). */
   onHand: (id: string, hand: GroundHand | null) => void;
+  /** The start bar in use: the background's chooser draws the style with it. */
+  bar: BarId;
 }
 const NONE: readonly string[] = [];
 
-export function DeskGroundHost({ desk, account, here, reaching, path, phone, icons, backing, onBacking, askFiles, onPlace, tabFor, sharing, onHand }: GroundHostProps): JSX.Element {
+export function DeskGroundHost({ desk, account, here, reaching, path, phone, icons, backing, onBacking, askFiles, onPlace, tabFor, sharing, onHand, bar }: GroundHostProps): JSX.Element {
   const ports: DeskPorts = useDeskPorts();
   const { dispatch, memory } = desk;
   const { apps, installed }: DeskEntries = useDeskEntries(reaching, NONE);
@@ -44,7 +47,7 @@ export function DeskGroundHost({ desk, account, here, reaching, path, phone, ico
     <>
       <DeskPaper background={ground.background} picture={ground.picture} />
       {icons && desk.area !== null && <DeskGround ground={ground} phone={phone} />}
-      <BackgroundPicker open={backing} onOpenChange={onBacking} chosen={memory.desk.background} onChoose={(to): void => dispatch({ kind: 'background', to })} picture={picture} />
+      <BackgroundPicker open={backing} onOpenChange={onBacking} chosen={memory.desk.background} onChoose={(to): void => dispatch({ kind: 'background', to })} picture={picture} bar={bar} />
     </>
   );
 }

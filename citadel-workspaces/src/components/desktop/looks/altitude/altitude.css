@@ -32,8 +32,9 @@
 /* ---- ground: contour lines; the fill is the root's, so both layers zoom over one ground ---- */
 .desk[data-look='altitude'] .desk-ground { transform-origin: 50% 50%; }
 .desk[data-look='altitude'] .desk-contours { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--a-contour); stroke-width: 1.5; pointer-events: none; }
-/* The lines are behind the bars as well as the ground: everything else stands in front of them. */
-.desk[data-look='altitude'] > :not(.desk-contours) { position: relative; }
+/* The lines are behind the bars as well as the ground: they are drawn first in the desktop's own layer, so whatever stands on it, however it is placed, is in front of them. */
+.desk[data-look='altitude'] { isolation: isolate; }
+.desk[data-look='altitude'] > .desk-contours { z-index: -1; }
 .desk[data-look='altitude'] .desk-stage { isolation: isolate; }
 
 /* ---- window ---- */
@@ -71,31 +72,25 @@
 .desk[data-look='altitude'] .desk-notch-slot:not([data-phone='true']) .desk-notch { --notch-h: calc(var(--bar-h) + 8px); --notch-r: 14px; }
 .desk[data-look='altitude'] .desk-notch-slot:not([data-phone='true']) .desk-notch[data-wide='true'] { --notch-h: calc(var(--bar-h) + 16px); --notch-r: 16px; }
 .desk[data-look='altitude'] .desk-notch-slot .desk-notch[data-open='true'] { --notch-r: 24px; }
-.desk[data-look='altitude'] .desk-bar .desk-search-box { border-color: var(--a-line); border-radius: 14px; }
+
 .desk[data-look='altitude'][data-plain] .desk-bar-side, :root.lite-motion .desk[data-look='altitude'] .desk-bar-side { background: var(--a-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .desk[data-look='altitude'] .desk-bar-side { background: var(--a-surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
-/* ---- the dock ---- */
-.desk[data-look='altitude'] .desk-search-box { border: 1px solid var(--a-edge); border-radius: var(--desk-ctl-radius); background: var(--a-surface); }
-.desk[data-look='altitude'] .desk-search-box:focus-within { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
-.desk[data-look='altitude'] .desk-search-field::placeholder { color: var(--a-muted); opacity: 1; }
-.desk[data-look='altitude'] .desk-search-found { border: 1px solid var(--a-rim); border-radius: var(--desk-radius); background: var(--a-surface); box-shadow: 0 26px 50px -26px var(--a-shade); }
-.desk[data-look='altitude'] .desk-search-item { border-radius: var(--desk-ctl-radius); }
-.desk[data-look='altitude'] .desk-search-item[data-first], .desk[data-look='altitude'] .desk-search-item:hover { background: var(--a-tint); }
-.desk[data-look='altitude'] .desk-tool, .desk[data-look='altitude'] .desk-start, .desk[data-look='altitude'] .desk-task > span {
-  display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 14px; border: 1px solid var(--a-edge); border-radius: var(--desk-ctl-radius); background: var(--a-surface); font-size: 14px; font-weight: 600; white-space: nowrap;
+/* ---- the start bar (bars/parts/parts.css): it stands on the ground itself. What a bar is drawn with, in this look ---- */
+.desk[data-look='altitude'] {
+  --sb-flat: color-mix(in oklab, var(--a-pri) calc(var(--desk-ground-tint) * 2), hsl(var(--background)));
+  /* The ground shows through its upper edge; lower, it is the ground's own colour, so a window that runs under it does not show between its controls. */
+  --sb-surface: linear-gradient(180deg, transparent, color-mix(in oklab, var(--sb-flat) 90%, transparent) 55%); --sb-glass: color-mix(in oklab, var(--a-surface) 88%, transparent);
+  --sb-ink: var(--a-ink); --sb-quiet: color-mix(in oklab, var(--a-ink) 45%, var(--a-muted));
+  --sb-well: color-mix(in oklab, var(--a-ink) 7%, transparent); --sb-hover: color-mix(in oklab, var(--a-ink) 10%, transparent); --sb-on: color-mix(in oklab, var(--a-pri) 22%, transparent);
+  --sb-light: var(--a-pri-ink); --sb-mark: var(--a-pri); --sb-mark-ink: var(--a-on-pri); --sb-start-word: none; --sb-start-bg: transparent;
+  --sb-desk-on-bg: var(--a-pri); --sb-desk-on-ink: var(--a-on-pri);
+  --sb-go: color-mix(in oklab, hsl(var(--success)) 52%, var(--a-ink)); --sb-go-bg: hsl(var(--success)); --sb-go-ink: hsl(var(--success-foreground));
+  --sb-amber: color-mix(in oklab, hsl(var(--warning)) 62%, var(--a-ink)); --sb-stop: color-mix(in oklab, hsl(var(--destructive)) 80%, var(--a-ink));
+  --sb-ring: hsl(var(--ring)); --sb-shade: var(--a-shade); --sb-ease: var(--a-ease); --sb-away: 0.75; --sb-asleep: 1;
+  --sb-lift: 0 14px 34px -16px var(--a-shade), inset 0 0 0 1px var(--a-line);
 }
-.desk[data-look='altitude'] .desk-tool { flex: none; min-width: 44px; }
-.desk[data-look='altitude'] .desk-tool:disabled { opacity: 0.5; }
-.desk[data-look='altitude'] .desk-tool:hover:not(:disabled), .desk[data-look='altitude'] .desk-start:hover, .desk[data-look='altitude'] .desk-start[data-state='open'], .desk[data-look='altitude'] .desk-task:hover > span { background: var(--a-tint); }
-.desk[data-look='altitude'] .desk-dock { display: flex; flex: none; align-self: center; gap: 6px; max-width: calc(100% - 16px); margin: 6px 8px 10px; padding: 6px; background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 28px; }
-.desk[data-look='altitude'] .desk-dock-windows { display: flex; min-width: 0; gap: 6px; overflow: hidden; }
-.desk[data-look='altitude'] .desk-start { flex: none; padding-left: 8px; }
-.desk[data-look='altitude'] .desk-brand { border-radius: 50%; background: var(--a-tint); color: var(--a-pri-ink); box-shadow: inset 0 0 0 1.5px var(--a-pri-ink); }
-.desk[data-look='altitude'] .desk-task { display: flex; flex: 0 1 auto; max-width: 220px; min-width: 44px; height: 44px; }
-.desk[data-look='altitude'] .desk-task > span { justify-content: flex-start; width: 100%; padding: 0 12px 0 7px; }
-.desk[data-look='altitude'] .desk-task[aria-pressed='true'] > span { background: var(--a-pri); border-color: var(--a-pri); color: var(--a-on-pri); }
-.desk[data-look='altitude'] .desk-task[aria-pressed='true'] .desk-glyph { background: var(--a-on-pri); color: var(--a-pri); box-shadow: none; }
+.dark .desk[data-look='altitude'] { --sb-on: color-mix(in oklab, var(--a-pri) 40%, transparent); --sb-desk-on-bg: var(--a-pri-ink); --sb-desk-on-ink: hsl(var(--background)); --sb-asleep: 0.8; --sb-mark: color-mix(in oklab, var(--a-pri) 68%, hsl(var(--background))); --sb-go: color-mix(in oklab, hsl(var(--success)) 70%, var(--a-ink)); }
 
 /* ---- the map ---- */
 
@@ -126,11 +121,8 @@
 /* ---- a phone ---- */
 .desk[data-look='altitude'] .desk-phone-bar { color: var(--a-ink); border-bottom: 1px solid var(--a-line); }
 .desk[data-look='altitude'] .desk-phone-bar h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; text-decoration-color: var(--a-pri-ink); }
-.desk[data-look='altitude'] .desk-switcher { margin: 6px 8px 8px; padding: 5px; background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 28px; color: var(--a-ink); }
-.desk[data-look='altitude'] .desk-switch { border: 1px solid var(--a-edge); border-radius: var(--desk-ctl-radius); font-weight: 600; }
-.desk[data-look='altitude'] .desk-switch[aria-pressed='true'] { background: var(--a-pri); border-color: var(--a-pri); color: var(--a-on-pri); }
-.desk[data-look='altitude'] .desk-switch[aria-pressed='true'] .desk-glyph { background: var(--a-on-pri); color: var(--a-pri); box-shadow: none; }
-.desk[data-look='altitude'] .desk-phone-bar :focus-visible, .desk[data-look='altitude'] .desk-switcher :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+
+.desk[data-look='altitude'] .desk-phone-bar :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
 
 /* ---- zoom: two layers, moved and faded; the desk shrinks away as the map comes down to meet it ---- */
 @media (prefers-reduced-motion: no-preference) {
@@ -145,12 +137,8 @@
   .desk[data-look='altitude'] .desk-window { background: var(--a-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (forced-colors: active) {
-  .desk[data-look='altitude'] .desk-task[aria-pressed='true'] > span, .desk[data-look='altitude'] .desk-switch[aria-pressed='true'], .desk[data-look='altitude'] .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
+  .desk[data-look='altitude'] .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
 }
 
 /* ---- the people in a window, on its bar (people/people.css) ---- */
 .desk[data-look='altitude'] { --who-bar: var(--a-surface); --who-ink: var(--a-ink); --who-faint: hsl(var(--muted-foreground)); --who-count: color-mix(in oklab, var(--a-ink) 18%, var(--who-bar)); --who-tint: var(--a-tint); --who-press: color-mix(in oklab, var(--a-pri) 40%, var(--a-surface)); --who-edge: hsl(var(--control-border)); --who-focus: hsl(var(--ring)); }
-
-/* ---- suspended apps (shell/suspended) ---- */
-.desk[data-look='altitude'] .desk-zz { margin-left: 2px; padding-left: 10px; border-left: 1px solid hsl(var(--border)); }
-.desk[data-look='altitude'] .desk-zz-box { width: 44px; border-radius: 22px; }

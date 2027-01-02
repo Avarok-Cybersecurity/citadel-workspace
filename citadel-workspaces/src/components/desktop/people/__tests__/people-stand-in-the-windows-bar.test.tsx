@@ -64,8 +64,10 @@ function desktop(cid: bigint, { share = 'read' as ShareMode, place = 'room' as s
   const folder: ReturnType<DeskPorts['useFolder']> = { at: null, storage: { kind: 'ready' }, exists: false, items: [], make: none, rename: none, duplicate: none, remove: none, read: (): Promise<Uint8Array> => Promise.resolve(new Uint8Array()) };
   const ports: DeskPorts = {
     ...PAGE_DESK_PORTS,
+    // No call and no VPN: the page's own readings need the app round them.
+    useCall: (): null => null, useVpn: (): null => null, useSeeing: (): readonly [] => [],
     clock: { ...PAGE_DESK_PORTS.clock, now: clock.now, after: clock.after },
-    store: deskStore({ records: { keyOf: (): string => 'k', keys: (): Promise<string[]> => Promise.resolve(['k']), get: (): Promise<unknown> => Promise.resolve(kept), put: (_k: string, v: unknown): Promise<void> => { kept = v; return none(); } }, locks: { run: <T,>(_n: string, work: () => Promise<T>): Promise<T> => work() }, now: (): number => 3, report: (e: unknown): void => { throw e; } }),
+    store: deskStore({ records: { keyOf: (): string => 'k', barKeyOf: (): string => 'k#start-bar', keys: (): Promise<string[]> => Promise.resolve(['k']), get: (): Promise<unknown> => Promise.resolve(kept), put: (_k: string, v: unknown): Promise<void> => { kept = v; return none(); } }, locks: { run: <T,>(_n: string, work: () => Promise<T>): Promise<T> => work() }, now: (): number => 3, report: (e: unknown): void => { throw e; } }),
     recentFiles: { ...PAGE_DESK_PORTS.recentFiles, list: (): Promise<[]> => Promise.resolve([]), subscribe: () => (): void => undefined },
     useMap: () => MAP, useFolder: () => folder,
     useOrg: () => ({ About: (): null => null, mayRun: (): boolean => true, version: '', openAbout: (): void => undefined }),
@@ -190,7 +192,7 @@ describe('what somebody writes before it is in a file', () => {
     // Both are in the window, and each is told so: the silence below is not that of a desktop that says nothing.
     expect(faces(ada.root)?.getAttribute('aria-label')).toBe('1 person in this window: Maya Lindqvist');
     expect(maya.root.querySelector('.desk-titlebar')?.textContent).toContain(words);
-    expect(maya.root.querySelector('.desk-task')?.textContent).toContain(words);
+    expect((await within(maya.root).findByTestId('desk-taskbar')).querySelector('.sb-win')?.textContent).toContain(words);
     expect(ada.root.innerHTML).not.toMatch(secret);
 
     await act(async (): Promise<void> => {

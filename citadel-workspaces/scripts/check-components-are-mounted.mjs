@@ -38,9 +38,17 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  */
 const RENDERED_INDIRECTLY = new Map([
   // React Flow custom types: TopologyCanvas.tsx registers them as nodeTypes/edgeTypes `topology`, and React Flow renders one per graph node and edge.
-  // A desktop look's chrome: looks/classic/index.tsx names it as the look's `Below`, and looks/shell/DeskSurface.tsx renders that as <look.Below.
-  ['Taskbar', 'desktop/looks/classic/index.tsx CLASSIC_LOOK.Below, rendered by looks/shell/DeskSurface.tsx as <look.Below'],
-  ['LedgeBar', 'desktop/looks/ledge/index.tsx LEDGE_LOOK.Below, rendered by looks/shell/DeskSurface.tsx as <look.Below'],
+  // A start bar: bars/baseline/index.tsx names them as the bar's `Bar` and `Foot`; looks/shell/DeskSurface.tsx renders the one as <Bar and looks/shell/PhoneDesk.tsx the other as <Foot.
+  ['Baseline', 'desktop/bars/baseline/index.tsx BASELINE.Bar, rendered by looks/shell/DeskSurface.tsx as <Bar'],
+  ['Sill', 'desktop/bars/sill/index.tsx SILL.Bar, rendered by looks/shell/DeskSurface.tsx as <Bar'],
+  ['Islands', 'desktop/bars/islands/index.tsx ISLANDS.Bar, rendered by looks/shell/DeskSurface.tsx as <Bar'],
+  ['Filament', 'desktop/bars/filament/index.tsx FILAMENT.Bar, rendered by looks/shell/DeskSurface.tsx as <Bar'],
+  ['Shelf', 'desktop/bars/shelf/index.tsx SHELF.Bar, rendered by looks/shell/DeskSurface.tsx as <Bar'],
+  // What stands for a window in a bar: a bar hands one to bars/parts/Zones.tsx as `face`, and WindowBox and WindowsPart render it as <Face.
+  ['PlateFace', 'desktop/bars/{baseline,sill,islands,filament} pass it to Zones as face, rendered as <Face'],
+  ['PictureFace', 'desktop/bars/shelf/Shelf.tsx passes it to Zones as face, rendered as <Face'],
+  ['PhoneFoot', 'desktop/bars/*/index.tsx the bar\'s Foot, rendered by looks/shell/PhoneDesk.tsx as <Foot'],
+  // A desktop look's chrome: looks/ledge/index.tsx names it as the look's `Above`, and looks/shell/DeskSurface.tsx renders that as <look.Above.
   ['LedgePath', 'desktop/looks/ledge/index.tsx LEDGE_LOOK.Above, rendered by looks/shell/DeskSurface.tsx as <look.Above'],
   ['MapView', 'desktop/looks/altitude/index.tsx ALTITUDE_LOOK.Beyond, rendered by looks/shell/DeskSurface.tsx as <look.Beyond'],
   ['Contours', 'desktop/looks/altitude/index.tsx ALTITUDE_LOOK.Backdrop, rendered by looks/shell/DeskSurface.tsx as <look.Backdrop'],
