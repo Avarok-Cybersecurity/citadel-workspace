@@ -41,9 +41,13 @@ pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
     let workspace_servers = advertised.cids();
     let mut reading = reading_now(this, cid).await;
     if crate::kernel::vpn::helper_approval::is_for(&request, reading) {
-        use crate::kernel::vpn::helper_approval::{ask, outcome};
+        use crate::kernel::vpn::helper_approval::{ask, outcome, Approval};
         let asked = ask().await;
         reading = reading_now(this, cid).await;
+        if asked == Approval::Given {
+            // Given to the person, whose every account and window showed "Allow…".
+            crate::kernel::vpn::windows::tell_everyone(this).await;
+        }
         if let Err(reason) = outcome(asked, reading.support) {
             return failure(cid, request_id, reason);
         }

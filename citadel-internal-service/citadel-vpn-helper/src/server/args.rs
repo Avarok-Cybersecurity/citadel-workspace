@@ -16,6 +16,9 @@ pub enum Command {
     /// An administrator's way to turn the VPN off without the socket: whatever is connected to it
     /// has no say.
     Stop { journal_dir: PathBuf },
+    /// What the package's removal runs, once the service is stopped for good: whatever a VPN or a
+    /// lent line left on this computer is undone here, or the removal is refused.
+    PutBack { journal_dir: PathBuf },
     /// Linux, through pkexec: adds the user polkit authorised to the callers file, the one path
     /// not named here: whoever asks for the approval writes this command line.
     AuthorizeUser { uid: u32 },
@@ -24,7 +27,7 @@ pub enum Command {
 pub fn parse(args: &[String]) -> Result<Command, String> {
     let (verb, rest) = args
         .split_first()
-        .ok_or("usage: citadel-vpn-helper serve|stop|authorize-user ...")?;
+        .ok_or("usage: citadel-vpn-helper serve|stop|put-back|authorize-user ...")?;
     let mut flags = std::collections::BTreeMap::new();
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
@@ -54,6 +57,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                 .map_err(|_| "--recovery-retry-secs is a whole number of seconds, at least 1")?,
         },
         "stop" => Command::Stop {
+            journal_dir: path(take("--journal-dir")?)?,
+        },
+        "put-back" => Command::PutBack {
             journal_dir: path(take("--journal-dir")?)?,
         },
         "authorize-user" => Command::AuthorizeUser {
@@ -91,6 +97,12 @@ mod tests {
             })
         );
         assert_eq!(
+            parse(&args("put-back --journal-dir /var/lib/h")),
+            Ok(Command::PutBack {
+                journal_dir: "/var/lib/h".into()
+            })
+        );
+        assert_eq!(
             parse(&args("authorize-user --uid 1000")),
             Ok(Command::AuthorizeUser { uid: 1000 })
         );
@@ -108,6 +120,7 @@ mod tests {
             "authorize-user --callers /etc/c --uid 1000",
             "stop",
             "stop --journal-dir h",
+            "put-back",
             "run",
         ] {
             assert!(parse(&args(bad)).is_err(), "{bad}");

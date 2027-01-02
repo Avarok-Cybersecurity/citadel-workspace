@@ -149,7 +149,7 @@ The topology graph that exists, filtered to the VPN connection and laid out left
 | OS | What the person sees after flipping the switch the first time |
 |---|---|
 | macOS | our row turns into a step: "Allow Citadel to manage VPN connections", with *Open System Settings*. The system shows its own "background item added" notice; in Login Items they turn Citadel Agent on and confirm with Touch ID or their password. The row notices and continues by itself |
-| Linux, `.deb` | the desktop's own password dialog, once: "Authentication is required to let Citadel manage VPN connections". An administrator answers it; the person who installed the package is not asked |
+| Linux, `.deb` | the desktop's own password dialog, once: "Authentication is required to let Citadel manage VPN connections". An administrator answers it; the person who installed the package is not asked. Beside Allow…, which stays: "An administrator of this computer didn't allow it. Nothing was changed.", "The password prompt was closed. Nothing was changed.", or, with no program to ask for a password, "This computer could not show a prompt for an administrator's password. Nothing was changed." |
 | Linux, AppImage | no dialog: "On Linux, VPN needs the installed Citadel package (.deb).", with *Get the app* ([06](06-client-os.md), section 6.9) |
 | Windows | nothing: the installer already placed the service. If the installed version predates it: "Update the Citadel app to use VPN" |
 

@@ -66,6 +66,18 @@ class Person:
         """A VPN request; the view the agent then holds."""
         return self.window.ask(name, ["VpnSettings"], cid=self.cid, **fields)[1]
 
+    def presses_allow(self, administrator):
+        """What the page sends for "Allow...", answered at the system's own prompt: what the agent then says."""
+        try:
+            mine = self.window.send("VpnAct", cid=self.cid, action="PrepareHelper")
+            administrator.look(30)
+            kind, body = self.window.wait("answer to Allow", lambda k, b: b.get("request_id") == mine, 60)
+        finally:
+            administrator.leave()
+        if not administrator.asked:
+            raise Failed(f"the system asked for no password; the agent answered {body.get('reason', kind)}")
+        return body["support"] if kind == "VpnSettings" else body["reason"]
+
     def connect(self, peer):
         """Registers to `peer`'s account and connects to it with UDP, which the VPN's datagrams
         need: the requests an unattended client sends (kernel/vpn/unattended/peers.rs)."""

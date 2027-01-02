@@ -12,13 +12,9 @@ use citadel_vpn_helper_client::approval::ask;
 use citadel_vpn_helper_client::{socket_path, status, HelperStatus, LINUX_CALLERS, TURN_VPN_OFF};
 
 use common::agent::{said, words, OTHER_USER};
+use common::package::{install, AGENT, GRANT, OUT};
 use common::sh;
 
-const AGENT: &str = "/usr/bin/citadel-agent";
-const HELPER: &str = env!("CARGO_BIN_EXE_citadel-vpn-helper");
-const OUT: &str = "/tmp/cvh-package";
-/// Stands in for an administrator who answers the prompt for `OTHER_USER`.
-const GRANT: &str = "/etc/polkit-1/rules.d/00-cvh-grant.rules";
 const ACTION: &str = "net.avarok.citadel-vpn-helper.authorize";
 
 /// The packaged agent: asks the installed helper what it is, or for the approval.
@@ -39,47 +35,6 @@ fn child() {
         other => format!("{other:?}"),
     };
     println!("CVH {said}");
-}
-
-struct Removed;
-
-impl Drop for Removed {
-    fn drop(&mut self) {
-        let _ = std::process::Command::new("sh")
-            .args([
-                "-c",
-                &format!("dpkg --purge citadel-agent; rm -rf {OUT} /etc/citadel-vpn-helper {GRANT}; userdel cvh-other"),
-            ])
-            .status();
-    }
-}
-
-/// `Removed` puts the machine back when dropped.
-fn install() -> Removed {
-    let this = std::env::current_exe().unwrap();
-    let script = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../scripts/package-linux-agent.sh"
-    );
-    let removed = Removed;
-    // The packaging takes a helper only with an agent that holds the VPN's marker, which this
-    // stand-in for one does not: added after the program, where it changes nothing.
-    sh(&format!(
-        "rm -rf {OUT} && mkdir -m 0755 {OUT} && cp {} {OUT}/agent && \
-         printf citadel-vpn-surface:compiled-in >> {OUT}/agent && \
-         APPIMAGE_EXTRACT_AND_RUN=1 VPN_HELPER={HELPER} {script} {OUT}/agent 0.0.1 {OUT}",
-        this.display()
-    ));
-    sh(&format!("dpkg -i {OUT}/citadel-agent_0.0.1_*.deb"));
-    sh("systemctl is-active citadel-vpn-helper.service");
-    let socket = socket_path().unwrap();
-    for _ in 0..100 {
-        if socket.exists() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    removed
 }
 
 #[test]
@@ -126,6 +81,19 @@ fn the_apps_menu_offers_to_turn_the_vpn_off() {
     assert_eq!(found.trim(), AGENT);
 }
 
+/// Stands in for what an administrator answers when `OTHER_USER` is the one who asks.
+fn polkit_answers(result: &str) {
+    std::fs::write(
+        GRANT,
+        format!(
+            "polkit.addRule(function(action, subject) {{ if (action.id == '{ACTION}' && \
+             subject.user == 'cvh-other') return polkit.Result.{result}; }});\n"
+        ),
+    )
+    .unwrap();
+    sh(&format!("chmod 0644 {GRANT}; systemctl restart polkit"));
+}
+
 #[test]
 #[ignore]
 fn anyone_else_may_use_it_once_an_administrator_says_so_and_not_before() {
@@ -137,19 +105,16 @@ fn anyone_else_may_use_it_once_an_administrator_says_so_and_not_before() {
     let as_shipped = callers();
     let words = |role| words(OTHER_USER, AGENT, role);
 
-    assert_eq!(said(&words("allow me")), ["NotAllowed"]);
-    assert_eq!(callers(), as_shipped, "a refused prompt changes nothing");
-    assert_eq!(said(&words("ask")), ["NotAuthorised"]);
+    // Nobody sits at this computer, so the package's own policy refuses; then a password would do,
+    // and no program is there to ask for it.
+    for (rule, answer) in [(None, "Refused"), (Some("AUTH_ADMIN"), "CannotAsk")] {
+        rule.iter().for_each(|rule| polkit_answers(rule));
+        assert_eq!(said(&words("allow me")), [answer]);
+        assert_eq!(callers(), as_shipped, "{answer} changes nothing");
+        assert_eq!(said(&words("ask")), ["NotAuthorised"]);
+    }
 
-    std::fs::write(
-        GRANT,
-        format!(
-            "polkit.addRule(function(action, subject) {{ if (action.id == '{ACTION}' && \
-             subject.user == 'cvh-other') return polkit.Result.YES; }});\n"
-        ),
-    )
-    .unwrap();
-    sh(&format!("chmod 0644 {GRANT}; systemctl restart polkit"));
+    polkit_answers("YES");
     // An approval reaches the one file and the one person.
     let as_other = |args: &str| {
         let run = format!("setpriv --reuid {OTHER_USER} --regid {OTHER_USER} --clear-groups pkexec \
@@ -162,7 +127,10 @@ fn anyone_else_may_use_it_once_an_administrator_says_so_and_not_before() {
     assert_eq!(as_other(&other_file), Some(1));
     assert_eq!(callers(), as_shipped);
 
-    assert_eq!(said(&words("allow me")), ["Allowed"]);
+    // With the loosest umask: the helper reads no file that others may write.
+    let loosely = format!("umask 0; {}", words("allow me"));
+    assert_eq!(said(&loosely), ["Allowed"]);
+    assert_eq!(sh(&format!("stat -c %a {LINUX_CALLERS}")).trim(), "644");
     let added = format!("{as_shipped}linux_user={OTHER_USER}\n");
     assert_eq!(callers(), added);
     assert_eq!(said(&words("ask")), ["answered"]);

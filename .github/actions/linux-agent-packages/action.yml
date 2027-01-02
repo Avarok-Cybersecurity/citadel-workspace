@@ -27,6 +27,20 @@ runs:
     - name: The agent starts on older distributions
       shell: bash
       run: ./scripts/smoke-linux-portability.sh dl/citadel-agent
+    # The build leg has one exactly when it built the agent with the VPN
+    # (scripts/build-agent-unix.sh), and package-linux-agent.sh refuses either without the other.
+    - name: The VPN helper, where the agent has the VPN
+      uses: actions/download-artifact@v4
+      with:
+        pattern: bin-vpn-helper-x86_64-unknown-linux-musl
+        merge-multiple: true
+        path: dl/vpn-helper
+    - id: vpn-helper
+      shell: bash
+      run: |
+        set -euo pipefail
+        helper=dl/vpn-helper/citadel-vpn-helper
+        if [ -f "$helper" ]; then echo "path=$helper" >> "$GITHUB_OUTPUT"; else echo "No VPN in this build."; fi
     - uses: ./.github/actions/appimage-tools
     - name: Package
       shell: bash
@@ -36,6 +50,7 @@ runs:
         APPIMAGE_RUNTIME: ${{ runner.temp }}/runtime-x86_64
         # appimagetool is itself an AppImage, and the runner has no FUSE to mount it with.
         APPIMAGE_EXTRACT_AND_RUN: 1
+        VPN_HELPER: ${{ steps.vpn-helper.outputs.path }}
       run: ./scripts/package-linux-agent.sh dl/citadel-agent "$EXPECTED_VERSION" dist
     - name: Smoke-test the .deb and the AppImage as a desktop starts them
       shell: bash

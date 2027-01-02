@@ -212,6 +212,10 @@ pub enum VpnFailureReason {
     },
     /// An administrator's permission was asked for and not given. Nothing changed.
     HelperNotAllowed,
+    /// The prompt for an administrator's permission was closed. Nothing changed.
+    HelperPromptClosed,
+    /// Linux: this computer has nothing to ask for an administrator's password with.
+    HelperCannotAsk,
     /// Linux: this kernel cannot keep the agent's own connections outside a tunnel. The version
     /// it runs; nothing was changed.
     LinuxTooOld {

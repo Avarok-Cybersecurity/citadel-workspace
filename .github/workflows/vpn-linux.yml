@@ -22,8 +22,11 @@ on:
       - 'citadel-protocol/**'
       - 'docker/workspace-server/**'
       - 'packaging/linux/**'
+      - '.github/actions/linux-agent-packages/**'
       - 'scripts/build-agent-unix.sh'
+      - 'scripts/build-vpn-helper.sh'
       - 'scripts/package-linux-agent.sh'
+      - 'scripts/smoke-linux-packages.sh'
       - 'Cargo.lock'
   workflow_dispatch:
 
@@ -38,8 +41,8 @@ env:
   TARGET: x86_64-unknown-linux-musl
 
 jobs:
-  package:
-    name: The .deb with the VPN and its helper
+  agent:
+    name: The agent with the VPN, and its helper
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -55,33 +58,61 @@ jobs:
           key: release-agent-${{ env.TARGET }}
           save-if: false
       - run: bash citadel-workspaces/scripts/ci/apt-bounded.sh 600 musl-tools
-      - name: The agent, as the release builds it, with the VPN
+      - name: The agent, as the release builds it, with the VPN and its helper
         run: ./scripts/build-agent-unix.sh "$TARGET" --vpn-preview
-      # Static like the agent, so the package needs no library of the machine it lands on.
-      - name: The helper
-        working-directory: citadel-internal-service
+      # As release-agent.yml's build leg hands them to its linux-packages job.
+      - name: Archive it as the release does
         run: |
           set -euo pipefail
-          rustup target add "$TARGET"
-          cargo build --release --locked --target "$TARGET" -p citadel-vpn-helper
-      - name: Fetch the pinned AppImage tools
-        uses: ./.github/actions/appimage-tools
-      - name: Package
-        env:
-          VPN_HELPER: citadel-internal-service/target/x86_64-unknown-linux-musl/release/citadel-vpn-helper
-          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
-          APPIMAGE_RUNTIME: ${{ runner.temp }}/runtime-x86_64
-          APPIMAGE_EXTRACT_AND_RUN: 1
+          staging="$(mktemp -d)"
+          cp "target/$TARGET/release/citadel-workspace-internal-service" "$staging/citadel-agent"
+          cp docs/AGENT_README.md "$staging/README.md"
+          tar -czf citadel-agent-linux-x64.tar.gz -C "$staging" .
+          sha256sum citadel-agent-linux-x64.tar.gz > citadel-agent-linux-x64.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citadel-agent-linux-x64.tar.gz
+          path: |
+            citadel-agent-linux-x64.tar.gz
+            citadel-agent-linux-x64.tar.gz.sha256
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-vpn-helper-${{ env.TARGET }}
+          path: citadel-internal-service/target/${{ env.TARGET }}/release/citadel-vpn-helper
+          retention-days: 1
+          if-no-files-found: error
+
+  # The release's own steps: what it would publish with the VPN in it is packaged and tried here.
+  package:
+    name: The .deb with the VPN and its helper
+    needs: [agent]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - id: version
+        run: echo "version=$(./scripts/release-version.sh citadel-workspace-internal-service/Cargo.toml "$GITHUB_REF")" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: ./.github/actions/linux-agent-packages
+        with:
+          version: ${{ steps.version.outputs.version }}
+      - name: Name them as what they are
         run: |
           set -euo pipefail
-          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "citadel-workspace-internal-service").version')"
-          ./scripts/package-linux-agent.sh "target/$TARGET/release/citadel-workspace-internal-service" "$version" dist
-          mv "dist/citadel-agent_${version}_amd64.deb" dist/citadel-agent-vpn-preview.deb
-          mv dist/Citadel-Agent-x86_64.AppImage dist/Citadel-Agent-vpn-preview.AppImage
+          mkdir preview
+          mv dist/citadel-agent-linux-x64.deb preview/citadel-agent-vpn-preview.deb
+          mv dist/Citadel-Agent-x86_64.AppImage preview/Citadel-Agent-vpn-preview.AppImage
       - uses: actions/upload-artifact@v4
         with:
           name: citadel-agent-vpn-preview-linux
-          path: dist
+          path: preview
           retention-days: 5
           if-no-files-found: error
 

@@ -240,6 +240,15 @@ jobs:
           path: target/${{ matrix.target }}/release/citadel-workspace-internal-service
           if-no-files-found: error
 
+      # For the linux-packages job: there only when scripts/build-agent-unix.sh built the agent with
+      # the VPN. Named bin-* like the above: it is not a release asset, it travels in the .deb.
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: bin-vpn-helper-${{ matrix.target }}
+          path: citadel-internal-service/target/${{ matrix.target }}/release/citadel-vpn-helper
+          if-no-files-found: ignore
+
   # Citadel-Agent.dmg: the download the page offers on a Mac. One universal app
   # (no "which processor?"), in a disk image that opens as the usual window with
   # Applications beside it. The app and the image are each notarised and

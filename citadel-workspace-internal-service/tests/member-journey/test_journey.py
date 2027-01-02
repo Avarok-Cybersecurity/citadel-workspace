@@ -106,8 +106,10 @@ class Computer(unittest.TestCase):
         repo = HERE.parents[2]
         asked = re.findall(r"^(?:\$\{VPN_HELPER:\+)?(?:Recommends|Depends): ([^\n]+)", (repo / "scripts/package-linux-agent.sh").read_text(), re.M)
         has = re.search(r"--include=(\S+)", (HERE / "make-computer.sh").read_text()).group(1).split(",")
-        self.assertEqual([p for line in asked for p in line.split(", ") if p not in has], [])
-        self.assertIn("libnotify-bin", asked)
+        packages = [p.split(" | ") for line in asked for p in line.split(", ")]
+        self.assertEqual([p for p in packages if not set(p) & set(has)], [])
+        for needed in ("libnotify-bin", "iproute2", "nftables", "pkexec"):
+            self.assertTrue(any(needed in p for p in packages), needed)
 
 
 class LentLine(unittest.TestCase):

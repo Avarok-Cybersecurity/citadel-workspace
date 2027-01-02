@@ -3,7 +3,8 @@
 #
 #   EXPECTED_VERSION=X.Y.Z scripts/smoke-linux-packages.sh <citadel-agent_*.deb> <Citadel-Agent-*.AppImage>
 #
-# The .deb: installed with dpkg -i; the agent and launcher print the expected --version; the
+# The .deb: installed with dpkg -i; the VPN helper is there and answers exactly when the agent has the
+# VPN (scripts/lib/smoke-vpn-helper.sh); the agent and launcher print the expected --version; the
 # menu entry and the login entry run the same command; that command, run as a desktop session
 # would, listens on the bind the Mac app uses, answers the site's handshake with 101, refuses a
 # foreign origin, and keeps the account under $HOME; removal leaves none of it behind.
@@ -23,6 +24,8 @@ LIB="$ROOT/scripts/lib"
 # The client every handshake below speaks through (scripts/lib/agent-handshake.sh), built once.
 # shellcheck source=scripts/lib/pq-handshake.sh
 . "$LIB/pq-handshake.sh"
+# shellcheck source=scripts/lib/smoke-vpn-helper.sh
+. "$LIB/smoke-vpn-helper.sh"
 setting() { python3 "$LIB/agent-settings.py" "$ROOT/apps/macos-agent/Info.plist" get "$1"; }
 ORIGIN="$(setting CitadelWorkspaceOrigin)"
 PORT="$(setting CitadelAgentBind)"; PORT="${PORT##*:}"
@@ -87,6 +90,7 @@ $SUDO dpkg -i "$DEB" >/dev/null
 [ -x /usr/bin/citadel-agent ] || fail "the .deb did not install /usr/bin/citadel-agent"
 "$LIB/assert-agent-version.sh" "$EXPECTED_VERSION" /usr/bin/citadel-agent
 "$LIB/assert-agent-version.sh" "$EXPECTED_VERSION" /usr/bin/citadel-agent-launch
+vpn_helper_is_right
 AUTOSTART=/etc/xdg/autostart/citadel-agent.desktop
 MENU=/usr/share/applications/citadel-agent.desktop
 EXEC="$(exec_line "$AUTOSTART")"
@@ -98,6 +102,7 @@ $SUDO dpkg --purge citadel-agent >/dev/null
 for f in /usr/bin/citadel-agent /usr/bin/citadel-agent-launch "$AUTOSTART" "$MENU"; do
   [ ! -e "$f" ] || fail "removing the .deb left $f behind"
 done
+vpn_helper_is_gone
 echo "  deb: removed cleanly"
 
 echo "== $AI =="

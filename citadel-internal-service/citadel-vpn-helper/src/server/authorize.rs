@@ -2,7 +2,9 @@
 //! --uid <its uid>`; polkit asks for the password once; this adds that user. A
 //! user may add only themself: pkexec says who asked.
 
-use std::io;
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use citadel_vpn_helper_client::LINUX_CALLERS;
@@ -36,6 +38,16 @@ pub fn authorize(uid: u32) -> io::Result<()> {
     text.push_str(&format!("linux_user={uid}\n"));
     crate::core::callers::parse(&text).map_err(io::Error::other)?;
     let tmp = callers.with_extension("tmp");
-    std::fs::write(&tmp, text)?;
+    match std::fs::remove_file(&tmp) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    // Whoever asks chooses the umask, and the helper trusts no file that others may write.
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(&tmp)?
+        .write_all(text.as_bytes())?;
     std::fs::rename(&tmp, callers)
 }

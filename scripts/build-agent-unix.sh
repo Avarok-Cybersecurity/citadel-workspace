@@ -29,7 +29,9 @@ case "$(uname -s)" in
   *) echo "build-agent-unix.sh: unsupported host $(uname -s)" >&2; exit 1 ;;
 esac
 
-# What this file names is what ships (scripts/check-vpn-builds-agree.mjs reads it here).
+# What this file names is what ships (scripts/check-vpn-builds-agree.mjs reads it here), and the
+# VPN's one switch for the Linux release: `vpn` beside native-dialogs above builds the helper too
+# (below), and the .deb then carries it (.github/actions/linux-agent-packages).
 # shellcheck source=lib/vpn-preview-features.sh
 if [ -n "$preview" ]; then . scripts/lib/vpn-preview-features.sh; fi
 
@@ -66,3 +68,7 @@ node scripts/check-no-home-paths-shipped.mjs \
 # §9.4): citadel_proto's VPN_MARKER is compiled in with the feature and nowhere else.
 node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with "$features" \
   "target/$target/release/citadel-workspace-internal-service"
+
+case "$target,$features," in
+  *-linux-*,vpn,*) scripts/build-vpn-helper.sh "$target" ;;
+esac

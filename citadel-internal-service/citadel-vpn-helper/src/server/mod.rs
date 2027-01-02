@@ -14,6 +14,8 @@ mod listen;
 pub mod peer;
 #[cfg(target_os = "linux")]
 mod peer_linux;
+#[cfg(target_os = "linux")]
+mod put_back;
 mod session;
 mod stop_file;
 
@@ -55,6 +57,10 @@ pub fn main() -> ExitCode {
             recovery_retry,
         }) => session::serve(&socket, &journal_dir, &callers, recovery_retry),
         Ok(Command::Stop { journal_dir }) => stop_file::ask(&journal_dir),
+        #[cfg(target_os = "linux")]
+        Ok(Command::PutBack { journal_dir }) => put_back::put_back(&journal_dir),
+        #[cfg(not(target_os = "linux"))]
+        Ok(Command::PutBack { .. }) => Err(std::io::ErrorKind::Unsupported.into()),
         Ok(Command::AuthorizeUser { uid }) => authorize::authorize(uid),
     };
     match result {

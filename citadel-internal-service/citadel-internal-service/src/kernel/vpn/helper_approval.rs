@@ -11,7 +11,9 @@ use super::support::Reading;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) enum Approval {
     Given,
-    NotGiven,
+    Closed,
+    Refused,
+    CannotAsk,
     /// A prompt is already open, from this window or another. One is enough.
     AlreadyAsking,
     Failed,
@@ -35,7 +37,9 @@ pub(crate) fn outcome(asked: Approval, now: VpnSupport) -> Result<(), VpnFailure
     match asked {
         Approval::Given if now == VpnSupport::NeedsHelper => Err(VpnFailureReason::Unavailable),
         Approval::Given | Approval::AlreadyAsking => Ok(()),
-        Approval::NotGiven => Err(VpnFailureReason::HelperNotAllowed),
+        Approval::Closed => Err(VpnFailureReason::HelperPromptClosed),
+        Approval::Refused => Err(VpnFailureReason::HelperNotAllowed),
+        Approval::CannotAsk => Err(VpnFailureReason::HelperCannotAsk),
         Approval::Failed => Err(VpnFailureReason::Unavailable),
     }
 }
@@ -49,7 +53,9 @@ pub(crate) async fn ask() -> Approval {
     };
     let why = match crate::rt::spawn_blocking(ask).await {
         Ok(Asked::Allowed) => return Approval::Given,
-        Ok(Asked::NotAllowed) => return Approval::NotGiven,
+        Ok(Asked::Closed) => return Approval::Closed,
+        Ok(Asked::Refused) => return Approval::Refused,
+        Ok(Asked::CannotAsk) => return Approval::CannotAsk,
         Ok(Asked::Failed(why)) => why,
         Err(why) => why.to_string(),
     };
