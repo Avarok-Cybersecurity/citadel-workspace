@@ -1255,6 +1255,7 @@ dependencies = [
  "hmac",
  "libc",
  "log",
+ "memchr",
  "ml-dsa",
  "parking_lot",
  "reqwest",
@@ -1271,6 +1272,7 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "toml",
+ "tracing-subscriber",
  "uuid",
  "zeroize",
 ]

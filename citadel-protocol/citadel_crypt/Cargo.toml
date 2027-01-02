@@ -22,6 +22,8 @@ filesystem = []
 std = ["citadel_pqcrypto/std", "byteorder/std", "rand/std", "citadel_io/std", "rayon", "blake3/std"]
 wasm-threads = ["rayon", "wasm-bindgen-rayon"]
 skip-argon-tests = []
+# Test-only hooks (src/test_hooks.rs): never in a shipped build.
+localhost-testing = []
 
 [dependencies]
 async-trait = { workspace = true }

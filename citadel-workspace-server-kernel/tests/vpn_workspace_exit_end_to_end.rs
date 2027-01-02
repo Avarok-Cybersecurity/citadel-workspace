@@ -38,6 +38,7 @@ use std::time::Duration;
 use tokio::time::timeout;
 use vpn_members::WITHIN;
 use vpn_workspace_exit_support::admin::{admin, ask, Ask};
+use vpn_workspace_exit_support::kept::{day_file, kept_by};
 use vpn_workspace_exit_support::*;
 
 const ADMIN: &str = common::test_user!("olive7w");
@@ -57,21 +58,6 @@ fn recorded() -> Wishes {
         ask,
         agreed: Some(30),
     })
-}
-
-/// The one day file the exit of account `cid` keeps in its agent's `store`, once it holds a
-/// connection.
-async fn day_file(store: &Path, cid: u64) -> String {
-    let folder = store.join("vpn-connection-records").join(cid.to_string());
-    loop {
-        for day in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-            let text = std::fs::read_to_string(day.path()).unwrap();
-            if text.lines().count() > 2 {
-                return text;
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
 }
 
 /// The member's file: a client of the exit, with no helper, so its tunnel's ends are the test's.
@@ -163,7 +149,7 @@ async fn a_workspace_exit_serves_a_member_until_its_role_changes_and_while_the_s
         .expect("closed in time");
     assert_eq!(reason, Some(CloseReason::NotForYou));
     let member_cid = cid_of(&member, MEMBER).unwrap();
-    let text = timeout(WITHIN, day_file(exit_store, exit_cid))
+    let text = timeout(WITHIN, day_file(&kept_by(exit_store, exit_cid), 1))
         .await
         .expect("the connection is in the exit's file");
     let line = format!("\t{member_cid}\tudp\t1.1.1.1\t443\t32\t0");

@@ -74,6 +74,9 @@ pub mod scramble;
 pub mod secure_buffer;
 
 pub mod sync_toggle;
+/// Test-only hooks (opt-in `localhost-testing` feature).
+#[cfg(feature = "localhost-testing")]
+pub mod test_hooks;
 /// Provides entropy_bank management, update, and versioning. This is what's exposed to the citadel_user api. The entropy_banks themselves are abstracted beneath
 pub mod toolset;
 

@@ -128,6 +128,8 @@ impl EntropyBank {
         quantum_container: &PostQuantumContainer,
         input: T,
     ) -> Result<Vec<u8>, CryptError> {
+        #[cfg(feature = "localhost-testing")]
+        crate::test_hooks::seals(input.as_ref());
         self.wrap_with_unique_nonce_enx_vec(input, move |input, nonce| {
             quantum_container
                 .encrypt(input, nonce)
@@ -156,6 +158,10 @@ impl EntropyBank {
         header_len_bytes: usize,
         full_packet: &mut T,
     ) -> Result<(), CryptError> {
+        #[cfg(feature = "localhost-testing")]
+        crate::test_hooks::seals(
+            full_packet.subset(header_len_bytes.min(full_packet.len())..full_packet.len()),
+        );
         self.wrap_with_unique_nonce_enx(full_packet, move |full_packet, nonce| {
             quantum_container
                 .protect_packet_in_place(header_len_bytes, full_packet, nonce)
@@ -187,6 +193,8 @@ impl EntropyBank {
         aad: &[u8],
         buf: &mut T,
     ) -> Result<(), CryptError> {
+        #[cfg(feature = "localhost-testing")]
+        crate::test_hooks::seals(buf.subset(0..buf.len()));
         self.wrap_with_unique_nonce_enx(buf, move |buf, nonce| {
             quantum_container
                 .encrypt_in_place(buf, aad, nonce)

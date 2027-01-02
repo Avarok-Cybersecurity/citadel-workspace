@@ -137,6 +137,12 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         crate::kernel::vpn::meet::want(&this, cid, person);
     }
 
+    /// Account `cid` asks its workspace server to confirm it to `person`, as its tunnel through them
+    /// does, for a test that holds the tunnel's ends itself.
+    pub fn confirmed_to_person(&self, cid: u64, person: u64) {
+        crate::kernel::vpn::confirm_me::ask(self, cid, Some(person));
+    }
+
     /// Account `cid` agrees to `person`'s server as soon as it is offered it, as its page asks.
     async fn agree_to_person(&self, cid: u64, person: u64) {
         let request_id = Uuid::new_v4();
