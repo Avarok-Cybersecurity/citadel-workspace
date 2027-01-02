@@ -21,8 +21,9 @@ BIN="${1:?$usage}"; VERSION="${2:?$usage}"; OUT="${3:?$usage}"
 : "${APPIMAGETOOL:?APPIMAGETOOL must name the pinned appimagetool}"
 : "${APPIMAGE_RUNTIME:?APPIMAGE_RUNTIME must name the pinned AppImage type2 runtime}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# VPN support (docs/plans/vpn/06-client-os.md §6.2): VPN_HELPER names the built citadel-vpn-helper.
-# Unset, the packages carry no VPN code, as releases do until phase 1's gates pass (09 §9.2).
+# VPN support (docs/plans/vpn/06-client-os.md §6.2): VPN_HELPER names the built citadel-vpn-helper
+# (scripts/build-vpn-helper.sh), which an agent built with `vpn` has beside it. Unset or empty, the
+# packages carry no VPN code, and an agent that has some is refused below.
 VPN_HELPER="${VPN_HELPER:-}"
 [ -z "$VPN_HELPER" ] || [ -f "$VPN_HELPER" ] || { echo "package-linux-agent: no VPN helper at $VPN_HELPER" >&2; exit 1; }
 SETTINGS="$ROOT/apps/macos-agent/Info.plist"
@@ -38,6 +39,10 @@ case "$(file -b "$BIN")" in
   *ELF*x86-64*)  DEB_ARCH=amd64; AI_ARCH=x86_64 ;;
   *ELF*aarch64*) DEB_ARCH=arm64; AI_ARCH=aarch64 ;;
   *) echo "package-linux-agent: $BIN is not a Linux x86-64 or aarch64 executable: $(file -b "$BIN")" >&2; exit 1 ;;
+esac
+case "$DEB_ARCH ${VPN_HELPER:+$(file -b "$VPN_HELPER")}" in
+  "$DEB_ARCH " | amd64*ELF*x86-64* | arm64*ELF*aarch64*) ;;
+  *) echo "package-linux-agent: $VPN_HELPER is not a helper for $DEB_ARCH: $(file -b "$VPN_HELPER")" >&2; exit 1 ;;
 esac
 
 work="$(mktemp -d)"
