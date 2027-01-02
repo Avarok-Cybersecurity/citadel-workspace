@@ -88,6 +88,7 @@
         "storage.local",
         "net.host",
         "net.host.private",
+        "net.host.public",
         "net.server",
         "ihttp.serve",
         "ihttp.call",
@@ -162,6 +163,7 @@
         "storage.local",
         "net.host",
         "net.host.private",
+        "net.host.public",
         "net.server",
         "ihttp.serve",
         "ihttp.call",
@@ -314,6 +316,91 @@
         },
         "report_absent": ["late"]
       }
+    },
+    "pixels": {
+      "about": "Draws its own pixels: a picture of the canvas in device pixels put whole, then one square of it. `needs_canvas`: its answers need a real canvas, so a host without one (the worker in Node) runs it in a browser instead (check-app-pixels.mjs). `size` is the reference host's canvas.",
+      "declared": ["canvas", "events", "log"],
+      "inspect": {"accepted": true},
+      "run": {
+        "granted": ["canvas", "events", "log"],
+        "host": {"max_memory_pages": 1024, "close_grace_ms": 500},
+        "needs_canvas": true,
+        "init": 0,
+        "frame": "ok",
+        "report": {"has_pixels": "true", "size": "320x200@1", "whole": "ok"}
+      }
+    },
+    "pixels-hostile": {
+      "about": "Asks for pixels outside its memory, past its end, in overlapping or broken rows, off the canvas, and too many in one turn. Each is refused by name and paints nothing of the call; the one allowed put is green.",
+      "declared": ["canvas", "events", "log"],
+      "inspect": {"accepted": true},
+      "run": {
+        "granted": ["canvas", "events", "log"],
+        "host": {"max_memory_pages": 64, "close_grace_ms": 500},
+        "needs_canvas": true,
+        "init": 0,
+        "frame": "ok",
+        "report": {
+          "past_memory": "policy:pixels_memory",
+          "after_memory": "policy:pixels_memory",
+          "address_wraps": "policy:pixels_memory",
+          "length_past_memory": "policy:pixels_memory",
+          "rows_past_length": "policy:pixels_memory",
+          "rows_overlap": "policy:pixels_row",
+          "broken_pixels": "policy:pixels_row",
+          "off_canvas": "policy:pixels_place",
+          "place_wraps": "policy:pixels_place",
+          "too_many": "limit:pixels_parts",
+          "the_allowed_one": "ok",
+          "too_many_in_all": "limit:pixels_parts"
+        }
+      }
+    },
+    "redirects": {
+      "about": "Follows redirects itself, one hop at a time. `host.web` is what the far end is: a page's redirect target by URL, null for one that answers 200; every other URL is refused as the agent refuses an address the app may not reach, and past `rate` requests the limit answers.",
+      "declared": ["net.host", "log"],
+      "inspect": {"accepted": true},
+      "run": {
+        "granted": ["net.host", "log"],
+        "host": {
+          "max_memory_pages": 64, "close_grace_ms": 500,
+          "web": {
+            "rate": 20,
+            "pages": {
+              "https://api.acme.com/start": "/next",
+              "https://api.acme.com/next": "https://api.acme.com/end",
+              "https://api.acme.com/end": null,
+              "https://api.acme.com/to-private": "https://192.168.1.1/admin",
+              "https://api.acme.com/to-unlisted": "https://elsewhere.example/",
+              "https://api.acme.com/loop": "/loop"
+            }
+          }
+        },
+        "init": 0,
+        "report": {
+          "good": "200 after 2",
+          "to_private": "policy:denied after 1",
+          "to_unlisted": "policy:denied after 1",
+          "loop": "limit:rate after 15"
+        }
+      }
+    },
+    "roomy": {
+      "about": "Grows to its ceiling and uses the last byte: the most memory a computer gives an app (256 MiB), then the most a phone does.",
+      "declared": ["log"],
+      "inspect": {"accepted": true},
+      "run": {
+        "granted": ["log"],
+        "host": {"max_memory_pages": 4096, "close_grace_ms": 500},
+        "init": 0,
+        "report": {"pages": "4096", "last_byte": "kept", "one_more_page": "code:-1"}
+      },
+      "extra_runs": [{
+        "granted": ["log"],
+        "host": {"max_memory_pages": 2048, "close_grace_ms": 500},
+        "init": 0,
+        "report": {"pages": "2048", "last_byte": "kept", "one_more_page": "code:-1"}
+      }]
     }
   }
 }

@@ -79,3 +79,19 @@ fn an_older_servers_refusal_of_the_claim_is_read() {
     let written = write(&read(json.as_bytes()).unwrap()).unwrap();
     assert_eq!(String::from_utf8(written).unwrap(), json);
 }
+
+/// A page from before a permission existed edits a role by what it changes, never by sending the
+/// whole set, so a right it does not know cannot be saved away; and a page that names one the
+/// server does not know has its whole request refused, so nothing of it is applied.
+#[test]
+fn a_role_edit_says_only_what_it_changes_and_an_unknown_permission_refuses_it_whole() {
+    let edit = |permission: &str| {
+        format!(
+            r#"{{"Request":{{"Roles":{{"Update":{{"id":"admin","changes":[{{"Revoke":["ViewContent"]}},{{"Grant":["{permission}"]}}]}}}}}}}}"#
+        )
+    };
+    let json = edit("AppInstallAllowPublicWeb");
+    let written = write(&read(json.as_bytes()).unwrap()).unwrap();
+    assert_eq!(String::from_utf8(written).unwrap(), json);
+    assert!(read(edit("FromANewerPage").as_bytes()).is_err());
+}

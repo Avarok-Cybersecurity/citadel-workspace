@@ -1,10 +1,12 @@
-//! The production ports: the system resolver, reqwest pinned to the checked addresses, and
-//! the monotonic clock.
+//! The production ports: the system resolver, reqwest pinned to the checked addresses, the
+//! monotonic clock and the interfaces.
 
 use super::ports::{
-    Clock, Connector, NetPorts, PinnedRequest, Resolver, Upstream, UpstreamBody, UpstreamHead,
+    Attached, Clock, Connector, NetPorts, PinnedRequest, Resolver, Upstream, UpstreamBody,
+    UpstreamHead,
 };
 use async_trait::async_trait;
+use citadel_app_net_policy::Network;
 use std::net::IpAddr;
 use web_time::Instant;
 
@@ -77,6 +79,24 @@ impl UpstreamBody for ReqwestBody {
     }
 }
 
+struct SystemInterfaces;
+
+impl Attached for SystemInterfaces {
+    fn networks(&self) -> Result<Vec<Network>, String> {
+        let interfaces = if_addrs::get_if_addrs().map_err(|why| why.to_string())?;
+        Ok(interfaces
+            .into_iter()
+            .map(|interface| Network {
+                address: interface.ip(),
+                prefix: match interface.addr {
+                    if_addrs::IfAddr::V4(v4) => v4.prefixlen,
+                    if_addrs::IfAddr::V6(v6) => v6.prefixlen,
+                },
+            })
+            .collect())
+    }
+}
+
 struct MonotonicClock(Instant);
 
 impl Clock for MonotonicClock {
@@ -91,6 +111,7 @@ pub(crate) fn system_ports() -> NetPorts {
         resolver: Box::new(SystemResolver),
         connector: Box::new(ReqwestConnector),
         clock: Box::new(MonotonicClock(Instant::now())),
+        attached: Box::new(SystemInterfaces),
     }
 }
 

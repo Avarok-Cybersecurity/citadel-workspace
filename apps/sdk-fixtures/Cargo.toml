@@ -21,6 +21,10 @@ members = [
     "close-hang",
     "close-panic",
     "close-calls",
+    "pixels",
+    "pixels-hostile",
+    "redirects",
+    "roomy",
 ]
 exclude = ["harness", "sdk", "shared-tasks"]
 

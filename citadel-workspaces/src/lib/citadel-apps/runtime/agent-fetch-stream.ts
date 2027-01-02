@@ -29,7 +29,7 @@ export class FetchStreams {
 
   constructor(private readonly link: AgentLink, private readonly target: HostFetchTarget) {}
 
-  open(request: HttpRequest): Promise<PortAnswer<OpReplies['HostFetchOpen']>> {
+  open(request: HttpRequest, handBack: boolean): Promise<PortAnswer<OpReplies['HostFetchOpen']>> {
     if (this.streams.size >= MAX_OPEN_FETCH_STREAMS) return Promise.resolve({ refused: { limit: 'streams' } });
     const id: number = ++this.nextId;
     const fetchId: string = this.link.newRequestId();
@@ -54,7 +54,7 @@ export class FetchStreams {
           if (answering(message, 'AppFetchStreamEnd', fetchId) !== undefined) stream.ended = true;
           const failure: Json | undefined = answering(message, 'AppFetchFailure', fetchId);
           if (failure !== undefined) {
-            stream.failed = fetchRefusal(failure.refusal);
+            stream.failed = fetchRefusal(failure.refusal, this.target);
             settle({ refused: stream.failed });
           }
           stream.wake?.();
@@ -62,7 +62,7 @@ export class FetchStreams {
       };
       this.streams.set(id, stream);
       const timer: ReturnType<typeof setTimeout> = setTimeout((): void => settle({ refused: { unavailable: 'agent' } }), this.target.timeoutMs);
-      this.link.send(appFetchRequest(this.target, request, true)(fetchId)).catch((): void => settle({ refused: { unavailable: 'agent' } }));
+      this.link.send(appFetchRequest(this.target, request, true, handBack)(fetchId)).catch((): void => settle({ refused: { unavailable: 'agent' } }));
     });
   }
 

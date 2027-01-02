@@ -68,6 +68,8 @@ export function fakeHostNet(rec: Recorder): HostNetPort {
   return {
     HostFetch: recordingCall(rec, 'HostFetch', okLater({ status: 200, headers: [], body: new Uint8Array([1]) })),
     HostFetchOpen: recordingCall(rec, 'HostFetchOpen', okLater({ stream: 7, status: 200, headers: [] })),
+    HostFetchHop: recordingCall(rec, 'HostFetchHop', okLater({ status: 302, headers: [['location', '/next']], body: new Uint8Array() })),
+    HostFetchHopOpen: recordingCall(rec, 'HostFetchHopOpen', okLater({ stream: 8, status: 302, headers: [['location', '/next']] })),
     NetStreamRead: recordingCall(rec, 'NetStreamRead', okLater({ bytes: new Uint8Array([2]), end: true })),
     NetStreamClose: recordingCall(rec, 'NetStreamClose', okNow(null)),
   };

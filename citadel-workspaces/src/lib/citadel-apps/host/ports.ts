@@ -30,6 +30,8 @@ export type OpHandler<N extends OpName> = (args: OpArgs[N]) => PortReply<OpRepli
 type Port<N extends OpName> = { readonly [K in N]: OpHandler<K> };
 
 export type CanvasPort = Port<'CanvasMeasure' | 'CanvasDraw' | 'MeasureText'>;
+/** An app's own pixels, put on its canvas (canvas-pixels.ts). */
+export type PixelsPort = Port<'CanvasPixels' | 'CanvasPixelSize'>;
 export type UiPort = Port<'SetToolbar' | 'OpenMenu' | 'ShowDialog' | 'ShowToast' | 'RequestHeight' | 'SetMenus' | 'KeepState' | 'ReportWork'>;
 export type EventsPort = Port<'Subscribe' | 'RequestFrames'>;
 export type NodesPort = Port<'NodeGet' | 'NodeChildren' | 'NodeReadMdx' | 'NodeCreate' | 'NodeRename' | 'NodeMove'>;
@@ -43,7 +45,7 @@ export type BlobPort = Port<'BlobPut' | 'BlobGet' | 'BlobDelete'>;
 /** storage.files: the server file store under /apps/<app>/<scope>/. */
 export type StoreFilesPort = Port<'StoreFileWrite' | 'StoreFileRead' | 'StoreFileList'>;
 /** Egress from the member's own machine via the local agent's AppFetch; absent without an agent. */
-export type HostNetPort = Port<'HostFetch' | 'HostFetchOpen' | 'NetStreamRead' | 'NetStreamClose'>;
+export type HostNetPort = Port<'HostFetch' | 'HostFetchOpen' | 'HostFetchHop' | 'HostFetchHopOpen' | 'NetStreamRead' | 'NetStreamClose'>;
 /** Egress from the workspace server (kernel EgressFetcher), metered as bytes_in. */
 export type ServerNetPort = Port<'ServerFetch'>;
 /** Host-mediated; the port requires a live user gesture and refuses `{policy: "no_gesture"}`. */
@@ -113,7 +115,7 @@ export interface IhttpPort {
 }
 
 export interface HostPorts {
-  readonly canvas?: CanvasPort;
+  readonly canvas?: CanvasPort & PixelsPort;
   readonly ui?: UiPort;
   readonly events?: EventsPort;
   readonly navigate?: NavigatePort;

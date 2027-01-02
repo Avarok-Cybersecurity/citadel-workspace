@@ -946,6 +946,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hex",
  "hmac",
+ "if-addrs",
  "if-watch",
  "image",
  "intersession-layer-messaging",

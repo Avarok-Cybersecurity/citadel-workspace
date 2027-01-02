@@ -38,8 +38,11 @@ pub const ABI_MINOR_PEOPLE: u32 = 5;
 /// The minor that added the menus of a window, `NewFileSave`, and suspension: `app_stop`,
 /// `AppContext::suspension`, `KeepState` and `CloseReason::Suspended`.
 pub const ABI_MINOR_SUSPENSION: u32 = 6;
+/// The minor that added `CanvasPixels`, `CanvasPixelSize`, `HostFetchHop` and
+/// `HostFetchHopOpen`.
+pub const ABI_MINOR_PIXELS: u32 = 7;
 /// The minor that added the report of work handed to other computers (`ReportWork`) and
-/// `AppEvent::WorkStop`. 7 is the minor of pixels.
+/// `AppEvent::WorkStop`.
 pub const ABI_MINOR_WORK: u32 = 8;
 /// The ABI minor this crate defines: additive changes within `ABI_ID`. A host sends it as
 /// `AppContext::sdk_abi_minor`.

@@ -96,3 +96,27 @@ fn the_window_is_called_by_its_first_words_until_it_has_a_file() {
     );
     assert_eq!(menus::of(&open("a")).0, None);
 }
+
+#[test]
+fn a_new_note_cannot_stop_while_what_was_typed_is_not_read_yet() {
+    let (mut note, _) = Note::fresh(String::new());
+    note.shown(shown(1, None));
+    assert!(note.can_stop(), "nothing was typed");
+    note.changed();
+    assert!(!note.can_stop());
+    note.read(typed(2, "milk"));
+    assert!(!note.can_stop() && note.kept().bytes.0 == b"milk");
+}
+
+#[test]
+fn what_is_typed_before_the_field_is_answered_for_is_read_once_it_is() {
+    let file = Note::open("a.txt", b"a", saves("r1"));
+    for (mut note, _) in [Note::fresh(String::new()), file] {
+        assert!(note.can_stop());
+        assert!(note.changed().is_empty(), "the field is not shown yet");
+        assert!(!note.can_stop());
+        assert_eq!(note.shown(shown(1, None)).last(), Some(&Do::Read));
+        note.read(typed(2, "milk"));
+        assert!(!note.can_stop() && note.kept().bytes.0.starts_with(b"milk"));
+    }
+}

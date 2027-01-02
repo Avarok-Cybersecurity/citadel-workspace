@@ -133,7 +133,7 @@ pub(crate) async fn report_end<T: IOInterface + Sync, R: Ratchet>(
     ended: DisconnectedConnection<R>,
 ) {
     info!(target: LOG_TARGET, "[Reconnect] {cid}: the carried link with {peer_cid} ended");
-    this.prune_cid_scoped_state(cid, Some(peer_cid));
+    this.prune_cid_scoped_state_of_ended_link(cid, peer_cid, ended.peer_listed());
     let told: Result<(), NetworkError> = peer_gone(this, cid, peer_cid, ended).await;
     if let Err(err) = told {
         warn!(target: LOG_TARGET, "[Reconnect] {cid}: telling of {peer_cid}'s end failed: {err:?}");

@@ -71,6 +71,11 @@ pub struct HostNetGrant {
     /// `net.host.private` is effective for this member: granted, and its installer still holds
     /// `AppInstallAllowPrivateNetwork`.
     pub private: bool,
+    /// `net.host.public` is effective for this member: granted, and its installer still holds
+    /// `AppInstallAllowPublicWeb`. Any public web site, besides `hosts`. A server from before
+    /// this field does not say, and allows none.
+    #[serde(default)]
+    pub public: bool,
     /// The servers of the running release's `citadel.session` request, when that capability is
     /// effective for this member (granted, and its installer still holds
     /// `AppInstallAllowHostNetwork`): the agent opens an app session to no other. Empty when it

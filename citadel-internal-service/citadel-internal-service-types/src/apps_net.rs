@@ -19,7 +19,8 @@ use uuid::Uuid;
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
-/// What the install was granted: `net.host` with these hosts, and `net.host.private`.
+/// What the install was granted: `net.host` with these hosts, `net.host.private`, and
+/// `net.host.public`.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -29,6 +30,10 @@ pub struct AppNetGrant {
     pub hosts: Vec<String>,
     /// `net.host.private`: http, and private, loopback and link-local addresses.
     pub private: bool,
+    /// `net.host.public`: any public web site over https, besides the hosts. Sent only to an
+    /// agent that `opens_public_web`; an older one reads no such field.
+    #[serde(default)]
+    pub public: bool,
 }
 
 /// One request header: a lowercase name and a printable-ASCII value.

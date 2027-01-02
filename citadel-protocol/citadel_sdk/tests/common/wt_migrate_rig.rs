@@ -9,7 +9,7 @@ use citadel_io::tokio::{self, net::UdpSocket};
 use citadel_io::{WebSocketEndpoint, WebTransportEndpoint};
 use citadel_sdk::prelude::*;
 use citadel_sdk::test_common::{
-    localhost_link_policy, managed, server_test_node_with_websocket, ManualClock,
+    localhost_link_policy, loopback_udp, managed, server_test_node_with_websocket, ManualClock,
 };
 use futures::StreamExt;
 use std::future::Future;
@@ -68,9 +68,9 @@ where
     let identity = wtransport::Identity::self_signed(["127.0.0.1"]).unwrap();
     let certificate = &identity.certificate_chain().as_slice()[0];
     let hash = *certificate.hash().as_ref();
-    let wt_server = SocketAddr::from(([127, 0, 0, 1], free_udp_port()));
+    let (wt_socket, wt_server) = loopback_udp();
     let listen = WebTransportListen {
-        addr: wt_server,
+        socket: WebTransportSocket::Bound(wt_socket),
         certificate_chain_der: vec![certificate.der().to_vec()],
         private_key_pkcs8_der: identity.private_key().secret_der().to_vec(),
         timings: TIMINGS,
@@ -146,11 +146,6 @@ where
         .await
         .expect("the test timed out");
     assert!(result.is_ok(), "{result:?}");
-}
-
-pub fn free_udp_port() -> u16 {
-    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-    socket.local_addr().unwrap().port()
 }
 
 /// A UDP relay to `to`, counting each datagram it carries; the client is whoever sent last.

@@ -11,7 +11,9 @@ pub use crate::remote::IhttpRemote;
 use crate::remote::Remote;
 use crate::state::{group_call, reply_len, reply_read};
 pub use crate::state::{Limits, State};
+pub use crate::web::Web;
 use citadel_app_sdk_types::abi::{EXPORT_CLOSE, MEMORY, NAMESPACE, REPLY_LEN, REPLY_READ};
+use citadel_app_sdk_types::calls::pixels::PixelsSpent;
 use citadel_app_sdk_types::{
     encode, AppContext, AppEvent, Capability, CloseReason, Group, LifecycleState, LifecycleStep,
 };
@@ -71,6 +73,8 @@ impl Instance {
             local: BTreeMap::new(),
             published: vec![],
             calls_this_frame: 0,
+            web: None,
+            pixels: PixelsSpent::default(),
         };
         let mut store = Store::new(&engine, state);
         store.set_fuel(limits.fuel_per_call).expect("fuel is on");
@@ -104,6 +108,7 @@ impl Instance {
 
     /// Fuel for the next call, except while closing: then the close grace's fuel is all there is.
     fn refuel(&mut self) {
+        self.store.data_mut().pixels = PixelsSpent::default();
         if self.store.data().lifecycle == LifecycleState::Closing {
             return;
         }
@@ -223,6 +228,11 @@ impl Instance {
 
     pub fn state(&self) -> &State {
         self.store.data()
+    }
+
+    /// What `net.host` reaches in this run.
+    pub fn serve_web(&mut self, web: Web) {
+        self.store.data_mut().web = Some(web);
     }
 
     /// `storage.user` as an earlier run of the app left it, before this one starts.

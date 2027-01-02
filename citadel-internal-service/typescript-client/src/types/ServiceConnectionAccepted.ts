@@ -83,4 +83,14 @@ takes_account_proofs: boolean,
  * This agent reads the computer it runs on (`MachineStats`). False from an agent that does
  * not say, which would not answer, and from the page's own, which cannot.
  */
-machine_stats: boolean, };
+machine_stats: boolean, 
+/**
+ * This agent reads `AppFetch::hand_back_redirects`. False from an agent that does not say:
+ * it would follow the redirect, so an app that asks to judge it is refused in the page.
+ */
+hands_back_redirects: boolean, 
+/**
+ * This agent reads `AppNetGrant::public`. False from an agent that does not say: it would
+ * refuse the whole request.
+ */
+opens_public_web: boolean, };

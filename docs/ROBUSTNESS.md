@@ -499,7 +499,7 @@ actually occur.
 ## Round 478 — three kernel maps that nothing ever pruned
 
 Keyed by a CID pair and living for the life of the process:
-`pending_peer_connect_signals`, `pending_peer_registrations`,
+`pending_peer_connects`, `pending_peer_registrations`,
 `peer_username_cache`. Entries go in when a peer request arrives and come out
 only when the local user explicitly answers it. Nothing removed them at
 teardown — not logout, not the stale-session path in `connect.rs`, not

@@ -1,6 +1,7 @@
 mod decide_tests;
 mod grant_tests;
 mod hard_deny_tests;
+mod public_web_tests;
 mod range_tests;
 mod redirect_tests;
 mod response_header_tests;

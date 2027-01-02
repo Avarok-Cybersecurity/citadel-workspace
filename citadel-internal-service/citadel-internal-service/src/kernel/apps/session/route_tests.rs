@@ -96,6 +96,7 @@ fn grant() -> Result<Option<KernelGrant>, GrantFault> {
         app_id: "app".into(),
         hosts: vec![],
         private: false,
+        public: false,
         servers: vec![SERVER.into()],
         session: Some(SessionLimits {
             max_msg_bytes: 64,

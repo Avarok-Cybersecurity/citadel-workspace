@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { AppInstall, AppListing } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppListing, InstallAsk } from 'citadel-workspace-client-ts';
 import { catalogueText, harness, openStore, toBrowse, viewerHolding, type Harness } from './marketplace-harness';
 import { cap, listingOf } from '@/test/app-manifests';
 
@@ -105,6 +105,16 @@ describe('asking someone to install an app', () => {
     expect(within(card).getByTestId('apps-ask-unknown-capability').textContent).toBe('a permission this version doesn’t know');
     expect((within(card).getByTestId('apps-ask-approve') as HTMLButtonElement).disabled).toBe(true);
     expect((within(card).getByTestId('apps-ask-decline') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('whoever approves is told when it could send what it reads to any site; control: without the reading, not', async () => {
+    const h: Harness = world('carol');
+    const ask = (id: string, capabilities: InstallAsk['capabilities']): InstallAsk => ({ id, app_id: 'com.acme.poll', app_name: 'Poll', version: '1.4.0', scope: 'Workspace', capabilities, note: '', asked_by: 'bob', asked_at_ms: 1n, state: 'Open' });
+    h.kernel.asks.asks.push(ask('ask-1', ['chat.read', 'net.host.public']), ask('ask-2', ['canvas', 'net.host.public']));
+    openRequests(h);
+    const [plain, reads]: HTMLElement[] = await screen.findAllByTestId('apps-ask-to-answer');
+    expect(reads.textContent).toContain('It can also read messages in the page’s chat, and could send that to any site.');
+    expect(plain.textContent).not.toContain('could send');
   });
 
   it('someone the server asked has the Requests tab, though they do not manage apps', async () => {

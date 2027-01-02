@@ -14,10 +14,12 @@ const URL_TEXT = 'a URL or command parsed or rendered as text; no socket';
 
 const entries = [
   [`${A}citadel-app-net-policy/src/tests/hard_deny_tests.rs`, 5, REFUSED],
+  [`${A}citadel-app-net-policy/src/tests/public_web_tests.rs`, 1, REFUSED],
   [`${A}citadel-app-net-policy/src/tests/redirect_tests.rs`, 1, REFUSED],
   [`${NET}allowed.rs`, 1, NET_WORLD],
   [`${NET}authority.rs`, 1, NET_WORLD],
   [`${NET}denied.rs`, 2, NET_WORLD],
+  [`${NET}public_web.rs`, 1, NET_WORLD],
   [`${NET}lifecycle.rs`, 1, NET_WORLD],
   [`${NET}mod.rs`, 1, NET_WORLD],
   [`${NET}private_network.rs`, 2, NET_WORLD],

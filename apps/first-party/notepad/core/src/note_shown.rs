@@ -9,7 +9,13 @@ impl Note {
     /// What became of a `Do::Show`: None when the field refused it, because somebody types in it.
     pub fn shown(&mut self, shown: Option<TextShown>) -> Vec<Do> {
         match std::mem::replace(&mut self.step, Step::Rest) {
-            Step::Opening => shown.map_or_else(Vec::new, |s| self.opened(s)),
+            Step::Opening { again } => {
+                let mut next = shown.map_or_else(Vec::new, |s| self.opened(s));
+                if again {
+                    next.extend(self.changed());
+                }
+                next
+            }
             Step::Following { rev, theirs, again } => {
                 let took = shown.is_some();
                 if let Some(shown) = shown {

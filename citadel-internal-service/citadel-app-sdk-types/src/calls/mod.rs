@@ -10,6 +10,7 @@ mod misc;
 mod net;
 mod nodes;
 pub mod people;
+pub mod pixels;
 mod storage;
 pub mod system;
 pub mod text;
@@ -35,6 +36,7 @@ pub use misc::*;
 pub use net::*;
 pub use nodes::*;
 pub use people::{PeopleHere, PersonHere, PersonKind, WindowPeople};
+pub use pixels::{CanvasPixelSize, CanvasPixels, PixelPart, PixelSize};
 pub use storage::*;
 pub use system::{ClockNow, RandomBytes, UnixTime};
 pub use text::{

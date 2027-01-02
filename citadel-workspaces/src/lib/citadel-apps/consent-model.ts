@@ -7,6 +7,7 @@
 import type { AppInstall, AppManifest, Capability, CapabilityRequest, PeerConsent } from 'citadel-workspace-client-ts';
 import { PERMISSION_LABELS } from '@/lib/permissions-service/types';
 import { CAPABILITY_COPY, FIRST_PARTY_ONLY, MEMBER_CONSENT_COPY, NETWORK_CAPABILITIES, PEER_METADATA_DISCLOSURE, sessionLabel, type Risk } from './capability-copy';
+import { couldSend } from './reads-and-sends';
 import type { ConsentChoice, ConsentPlane } from './member-consent-types';
 import type { Authority } from './scope-options';
 
@@ -22,6 +23,10 @@ export interface ConsentRow {
   blocked: string | null;
   /** The hosts of a network capability, each shown on its own; empty otherwise. */
   hosts: string[];
+  /** More than the label says, for a capability that needs it; null otherwise. */
+  detail: string | null;
+  /** What it could send where this one leads, of what its other rows let it read; null otherwise. */
+  couldSend: string | null;
   /** For a capability each member also allows for themselves: says so, and what the server sees; null otherwise. */
   memberNote: string | null;
 }
@@ -34,7 +39,7 @@ export function memberNoteFor(cap: Capability): string | null {
 }
 
 export function consentRows(manifest: AppManifest, turnedOff: ReadonlySet<Capability>, authority: Authority, domain: string): ConsentRow[] {
-  return manifest.capabilities.map((r: CapabilityRequest): ConsentRow => {
+  const rows: ConsentRow[] = manifest.capabilities.map((r: CapabilityRequest): ConsentRow => {
     const copy: (typeof CAPABILITY_COPY)[Capability] = CAPABILITY_COPY[r.cap];
     const held: string = authority.holds(copy.installerNeeds, domain);
     const blocked: string | null = FIRST_PARTY_ONLY.has(r.cap)
@@ -43,9 +48,12 @@ export function consentRows(manifest: AppManifest, turnedOff: ReadonlySet<Capabi
       : held === 'unknown' ? 'Checking your permissions…' : null;
     return {
       cap: r.cap, label: r.servers === undefined ? copy.label : sessionLabel(r.servers), why: r.why, risk: copy.risk, optional: r.optional,
-      on: !r.optional || (!turnedOff.has(r.cap) && blocked === null), blocked, hosts: r.hosts ?? [], memberNote: memberNoteFor(r.cap),
+      on: !r.optional || (!turnedOff.has(r.cap) && blocked === null), blocked, hosts: r.hosts ?? [], detail: copy.detail ?? null, couldSend: null, memberNote: memberNoteFor(r.cap),
     };
   });
+  // Said beside the switch before it is turned on, so of every other row as it stands now.
+  const others: Capability[] = grantOf(rows);
+  return rows.map((row: ConsentRow): ConsentRow => ({ ...row, couldSend: couldSend(row.cap, others) }));
 }
 
 /** The capabilities Install sends: every row that is on. */

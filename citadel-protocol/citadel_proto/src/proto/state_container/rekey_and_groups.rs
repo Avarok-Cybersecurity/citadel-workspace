@@ -8,6 +8,23 @@ use citadel_io::{error, ErrorCode};
 use citadel_types::proto::{GroupDelivery, GroupHierarchyMode, NotRelayed};
 use std::collections::hash_map::Entry;
 
+/// A rekey its caller is still to be answered on: whoever takes the claim answers, the request's
+/// own task or the completion listener.
+#[derive(Clone, Copy)]
+pub(super) struct RekeyClaim {
+    ticket: Ticket,
+    /// The version in use when the rekey was asked for.
+    before: u32,
+}
+
+impl RekeyClaim {
+    /// The ticket a round that ended with `version` answers. A round that ended before the rekey
+    /// was asked for may be heard of only afterwards, and is not the caller's.
+    pub(super) fn answered_by(self, version: u32) -> Option<Ticket> {
+        (version > self.before).then_some(self.ticket)
+    }
+}
+
 impl<R: Ratchet> StateContainerInner<R> {
     #[allow(unused_results)]
     pub(crate) fn initiate_rekey(
@@ -53,6 +70,11 @@ impl<R: Ratchet> StateContainerInner<R> {
             return return_already_in_progress(&self.kernel_tx, ticket, session_cid);
         }
 
+        let ratchet_manager = v_conn.ratchet_manager.clone();
+        let version =
+            move |of: &ProtocolRatchetManager<R>| of.session_crypto_state().latest_usable_version();
+        let before = version(&ratchet_manager);
+
         // Claim this target CID for the duration of the rekey.
         //
         // Keyed by target_cid alone. It used to be keyed by (target_cid,
@@ -64,16 +86,12 @@ impl<R: Ratchet> StateContainerInner<R> {
             Entry::Occupied(_) => {
                 return return_already_in_progress(&self.kernel_tx, ticket, session_cid)
             }
-            Entry::Vacant(free) => free.insert(ticket),
+            Entry::Vacant(free) => free.insert(RekeyClaim { ticket, before }),
         };
 
         let to_kernel = self.kernel_tx.clone();
         let triggered_rekeys = self.triggered_rekeys.clone();
 
-        let ratchet_manager = v_conn.ratchet_manager.clone();
-        let version =
-            move |of: &ProtocolRatchetManager<R>| of.session_crypto_state().latest_usable_version();
-        let before = version(&ratchet_manager);
         let task = async move {
             // The call may end well with no round of its own: another one is open, and may never
             // complete. Its caller is answered all the same.
@@ -89,7 +107,10 @@ impl<R: Ratchet> StateContainerInner<R> {
             // and refuse every request until then.
             let claimed = {
                 let mut claims = triggered_rekeys.lock();
-                claims.get(&target_cid) == Some(&ticket) && claims.remove(&target_cid).is_some()
+                claims
+                    .get(&target_cid)
+                    .is_some_and(|claim| claim.ticket == ticket)
+                    && claims.remove(&target_cid).is_some()
             };
             if !claimed {
                 return;

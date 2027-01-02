@@ -49,6 +49,18 @@ pub enum DisconnectedConnection<R: Ratchet> {
     },
 }
 
+impl<R: Ratchet> DisconnectedConnection<R> {
+    /// When the peer's link was listed; a session's own link has no peer's requests to weigh.
+    pub(crate) fn peer_listed(&self) -> Option<web_time::Instant> {
+        match self {
+            Self::P2P {
+                peer_connection, ..
+            } => Some(peer_connection.listed),
+            Self::C2S { .. } => None,
+        }
+    }
+}
+
 /// Disconnects a peer or C2S connection at the SDK/protocol layer.
 ///
 /// On success, guarantees the peer/session has been disconnected from the network AND cleared from the SDK.

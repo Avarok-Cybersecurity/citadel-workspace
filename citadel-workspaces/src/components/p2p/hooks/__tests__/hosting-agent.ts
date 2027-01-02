@@ -52,7 +52,7 @@ function fakeAgentSocket(): DeclaringClient {
 
 export async function installHostingAgent(): Promise<HostingAgent> {
   forgetCapabilities();
-  registerCapabilityRoute({ isLeader: () => true, askLeader: async () => ({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, noticesHeard: false, appNotices: false, servesApps: false, notesToSelf: false, linkPreviews: false, readsMachine: false }) });
+  registerCapabilityRoute({ isLeader: () => true, askLeader: async () => ({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, noticesHeard: false, appNotices: false, servesApps: false, notesToSelf: false, linkPreviews: false, readsMachine: false, handsBackRedirects: false, opensPublicWeb: false }) });
   const greeting: Greeting = watchGreeting();
   greeting.observe({ ServiceConnectionAccepted: { cid: 0n, request_id: null } } as never);
   await declareOnLeaderSocket(fakeAgentSocket(), greeting);

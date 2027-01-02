@@ -2917,6 +2917,13 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # An app's own pixels, redirects handed back and the memory it declared, by the SDK's fixtures, hostile ones
+      # included, in Chromium and WebKit, at 1x and 2x.
+      - name: App pixels, redirects and memory
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:app-pixels
+        working-directory: citadel-workspaces
       # A whole call's sound and pictures through the app's own session and codecs, measured where they arrive; once
       # as Chromium, once by the route Safari, iPhones and Firefox take (no track transforms, audio worklets).
       - name: Call media

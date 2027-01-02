@@ -3,7 +3,9 @@
 
 use crate::remote::{IhttpRemote, Remote};
 use crate::respond::{refused, respond};
+use crate::web::Web;
 use citadel_app_sdk_types::abi::{self, AbiError};
+use citadel_app_sdk_types::calls::pixels::PixelsSpent;
 use citadel_app_sdk_types::ops::CallDecodeError;
 use citadel_app_sdk_types::{AppEvent, Capability, Group, HostCall, LifecycleState, Refused};
 use std::collections::BTreeMap;
@@ -48,6 +50,10 @@ pub struct State {
     /// What the app published on its topics and nobody took yet.
     pub(crate) published: Vec<(String, Vec<u8>)>,
     pub(crate) calls_this_frame: u32,
+    /// What `net.host` reaches; None: no such port (`unavailable`).
+    pub(crate) web: Option<Web>,
+    /// What the app put on its canvas this turn.
+    pub(crate) pixels: PixelsSpent,
 }
 
 impl State {
@@ -103,6 +109,7 @@ pub(crate) fn group_call(
         return AbiError::BadRequest.code();
     };
     let too_large = range.len() > caller.data().limits.max_request_bytes as usize;
+    let memory_bytes = data.len() as u64;
     let payload = data[range].to_vec();
     let state = caller.data_mut();
     let call = match HostCall::decode(group, op, &payload) {
@@ -134,7 +141,7 @@ pub(crate) fn group_call(
             return state.issue(Some(refused(Refused::Limit("host_calls".into()))));
         }
     }
-    let reply = respond(state, &call);
+    let reply = respond(state, &call, memory_bytes);
     let reply = state.capped(reply);
     if matches!(group, Group::Canvas | Group::Log | Group::Navigate) {
         return state.issue(Some(reply));

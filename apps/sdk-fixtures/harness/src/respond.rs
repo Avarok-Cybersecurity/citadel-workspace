@@ -5,10 +5,13 @@ use crate::state::State;
 use citadel_app_sdk_types::calls::system::{LIMIT_RANDOM_BYTES, RANDOM_MAX_BYTES};
 use citadel_app_sdk_types::calls::*;
 use citadel_app_sdk_types::ops::{
-    CanvasOps, EventsOps, FilesOps, IhttpOps, LogOps, NavigateOps, StorageOps, SystemOps, TextOps,
-    TopicOps, UiOps,
+    CanvasOps, EventsOps, FilesOps, IhttpOps, LogOps, NavigateOps, NetOps, StorageOps, SystemOps,
+    TextOps, TopicOps, UiOps,
 };
 use citadel_app_sdk_types::{encode, Bytes, HostCall, HostReply, Refused};
+
+/// The canvas, in CSS and in device pixels alike.
+const CANVAS: (u32, u32) = (320, 200);
 
 fn ok<T: serde::Serialize>(value: T) -> Vec<u8> {
     encode(&HostReply::Ok(value))
@@ -18,7 +21,7 @@ pub fn refused(r: Refused) -> Vec<u8> {
     encode(&HostReply::<()>::Refused(r))
 }
 
-pub fn respond(state: &mut State, call: &HostCall) -> Vec<u8> {
+pub fn respond(state: &mut State, call: &HostCall, memory_bytes: u64) -> Vec<u8> {
     if let (HostCall::Ihttp(op), Some(remote)) = (call, state.remote.as_mut()) {
         match op {
             IhttpOps::IhttpCall(c) => {
@@ -38,10 +41,31 @@ pub fn respond(state: &mut State, call: &HostCall) -> Vec<u8> {
             ok(())
         }
         HostCall::Canvas(CanvasOps::CanvasMeasure(_)) => ok(CanvasSize {
-            width: 320,
-            height: 200,
+            width: CANVAS.0,
+            height: CANVAS.1,
             dpr: 1.0,
         }),
+        HostCall::Canvas(CanvasOps::CanvasPixelSize(_)) => ok(PixelSize {
+            width: CANVAS.0,
+            height: CANVAS.1,
+            scale: 1.0,
+        }),
+        HostCall::Canvas(CanvasOps::CanvasPixels(p)) => {
+            match p.check(memory_bytes, CANVAS, state.pixels) {
+                Ok(spent) => {
+                    state.pixels = spent;
+                    ok(())
+                }
+                Err(e) => refused(e.refusal()),
+            }
+        }
+        HostCall::Net(NetOps::HostFetchHop(h)) if state.web.is_some() => {
+            match state.web.as_mut().map(|web| web.hop(&h.request.url)) {
+                Some(Ok(page)) => ok(page),
+                Some(Err(why)) => refused(why),
+                None => unreachable!("checked above"),
+            }
+        }
         HostCall::Canvas(CanvasOps::CanvasDraw(_)) | HostCall::Events(EventsOps::Subscribe(_)) => {
             ok(())
         }

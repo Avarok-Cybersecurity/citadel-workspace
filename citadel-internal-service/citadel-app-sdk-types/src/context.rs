@@ -66,6 +66,12 @@ impl AppContext {
         self.sdk_abi_minor >= crate::abi::ABI_MINOR_CANVAS_EXT
     }
 
+    /// Whether the host puts an app's pixels on its canvas and hands a redirect back. An older
+    /// one refuses the calls (`unknown_op`).
+    pub fn has_pixels(&self) -> bool {
+        self.sdk_abi_minor >= crate::abi::ABI_MINOR_PIXELS
+    }
+
     /// Whether the host has `system` and `conversation`. An older one refuses a module that
     /// imports them before it starts.
     pub fn has_conversation(&self) -> bool {

@@ -48,6 +48,8 @@ groups! {
         CanvasMeasure = 1 -> CanvasSize, Canvas;
         CanvasDraw = 2 -> (), Canvas;
         MeasureText = 3 -> TextMetrics, Canvas;
+        CanvasPixels = 4 -> (), Canvas;
+        CanvasPixelSize = 5 -> PixelSize, Canvas;
     }
     Ui = 1, "ui", UiOps {
         SetToolbar = 1 -> (), Ui;
@@ -109,11 +111,13 @@ groups! {
         KvListAuthored = 12 -> AuthoredPage, StorageNodeAuthored;
     }
     Net = 10, "net", NetOps {
-        HostFetch = 1 -> HttpResponse, NetHost;
+        HostFetch = 1 -> HttpResponse, [NetHost, NetHostPublic];
         ServerFetch = 2 -> HttpResponse, NetServer;
-        HostFetchOpen = 3 -> StreamHead, NetHost;
-        NetStreamRead = 4 -> StreamChunk, NetHost;
-        NetStreamClose = 5 -> (), NetHost;
+        HostFetchOpen = 3 -> StreamHead, [NetHost, NetHostPublic];
+        NetStreamRead = 4 -> StreamChunk, [NetHost, NetHostPublic];
+        NetStreamClose = 5 -> (), [NetHost, NetHostPublic];
+        HostFetchHop = 6 -> HttpResponse, [NetHost, NetHostPublic];
+        HostFetchHopOpen = 7 -> StreamHead, [NetHost, NetHostPublic];
     }
     Ihttp = 11, "ihttp", IhttpOps {
         IhttpServe = 1 -> (), [IhttpServe, IhttpP2pServe];

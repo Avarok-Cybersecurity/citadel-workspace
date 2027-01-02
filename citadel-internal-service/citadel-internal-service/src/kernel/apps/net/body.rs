@@ -5,7 +5,7 @@ use super::rate::InstallKey;
 use super::{AppNet, FetchInput};
 use crate::rt::time::{timeout_at, Instant};
 use citadel_app_net_policy::{
-    response_header_ok, MAX_HEADERS, MAX_HEADER_BYTES, MAX_RESPONSE_BODY_BYTES,
+    response_header_ok, MAX_HEADERS, MAX_HEADER_BYTES, MAX_RESPONSE_BODY_BYTES, MAX_URL_BYTES,
 };
 use citadel_internal_service_types::{
     AppFetchLimit, AppFetchRefusal, AppFetchUnavailable, AppHttpHeader,
@@ -23,13 +23,20 @@ pub(crate) struct Fetched {
 
 /// The response headers an app is shown: none the policy denies (cookies, authentication
 /// challenges, framing), at most `MAX_HEADERS`, each within `MAX_HEADER_BYTES`; the rest are
-/// dropped rather than handed on.
+/// dropped rather than handed on. `location` goes first and may be as long as a URL: it is the
+/// answer where a redirect is handed back.
 pub(crate) fn shown_headers(headers: &[(String, String)]) -> Vec<AppHttpHeader> {
-    headers
+    let is_location = |name: &str| name.eq_ignore_ascii_case("location");
+    let locations = headers
         .iter()
-        .filter(|(name, value)| {
-            response_header_ok(name) && name.len() + value.len() <= MAX_HEADER_BYTES
-        })
+        .filter(|(name, value)| is_location(name) && value.len() <= MAX_URL_BYTES);
+    let others = headers.iter().filter(|(name, value)| {
+        !is_location(name)
+            && response_header_ok(name)
+            && name.len() + value.len() <= MAX_HEADER_BYTES
+    });
+    locations
+        .chain(others)
         .take(MAX_HEADERS)
         .map(|(name, value)| AppHttpHeader {
             name: name.clone(),

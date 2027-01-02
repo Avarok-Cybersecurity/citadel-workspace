@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "net.avarok.notepad",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "sdk": {
     "abi": "citadel-app-abi-1",
     "min": "0.1.0",
@@ -73,8 +73,8 @@
     }
   ],
   "artifact": {
-    "sha256": "226bf5aa7de79eb84b48cf8605518ce36a88082b0b2b474ccda94d3325049ae1",
-    "bytes": 684215,
+    "sha256": "0eef9dcb5f3d90d8f7de93252d232fd31da4c15ed589a0ba44e80df666d4b035",
+    "bytes": 685017,
     "locations": [
       {
         "kind": "https",

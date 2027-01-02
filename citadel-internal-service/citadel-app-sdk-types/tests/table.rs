@@ -6,7 +6,7 @@ use citadel_app_sdk_types::{Capability, Group, OPS};
 use std::collections::BTreeSet;
 
 /// Design 2.2 + R4.1, exactly. A rename or an addition must be made here deliberately.
-const DESIGN_CAPABILITIES: [&str; 40] = [
+const DESIGN_CAPABILITIES: [&str; 41] = [
     "canvas",
     "ui",
     "events",
@@ -29,6 +29,7 @@ const DESIGN_CAPABILITIES: [&str; 40] = [
     "storage.node.authored",
     "net.host",
     "net.host.private",
+    "net.host.public",
     "net.server",
     "ihttp.serve",
     "ihttp.call",
@@ -208,9 +209,9 @@ fn the_intrinsic_capabilities_are_the_ones_that_reach_only_the_apps_own_surface(
 }
 
 /// Any-of rows: the ihttp ops admit either plane (the host then checks the plane the call
-/// names), and the topic ops that a subscriber and a publisher both make.
+/// names), the topic ops that a subscriber and a publisher both make, and the host fetches.
 #[test]
-fn only_the_ihttp_and_topic_ops_are_granted_by_more_than_one_capability() {
+fn only_the_ihttp_topic_and_host_fetch_ops_are_granted_by_more_than_one_capability() {
     use Capability::*;
     let any_of: Vec<(&str, &[Capability])> = OPS
         .iter()
@@ -218,9 +219,16 @@ fn only_the_ihttp_and_topic_ops_are_granted_by_more_than_one_capability() {
         .filter(|(_, caps)| caps.len() > 1)
         .collect();
     let topic: &[Capability] = &[GroupTopicSubscribe, GroupTopicPublish];
+    let web: &[Capability] = &[NetHost, NetHostPublic];
     assert_eq!(
         any_of,
         [
+            ("HostFetch", web),
+            ("HostFetchOpen", web),
+            ("NetStreamRead", web),
+            ("NetStreamClose", web),
+            ("HostFetchHop", web),
+            ("HostFetchHopOpen", web),
             ("IhttpServe", &[IhttpServe, IhttpP2pServe][..]),
             ("IhttpRespond", &[IhttpServe, IhttpP2pServe][..]),
             ("IhttpCall", &[IhttpCall, IhttpP2pCall][..]),

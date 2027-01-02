@@ -7,6 +7,8 @@ import type { BlobRef } from "./BlobRef";
 import type { BytesValue } from "./BytesValue";
 import type { CanvasDraw } from "./CanvasDraw";
 import type { CanvasMeasure } from "./CanvasMeasure";
+import type { CanvasPixelSize } from "./CanvasPixelSize";
+import type { CanvasPixels } from "./CanvasPixels";
 import type { CanvasSize } from "./CanvasSize";
 import type { Capability } from "./Capability";
 import type { ChatMessages } from "./ChatMessages";
@@ -33,6 +35,8 @@ import type { FilesWrite } from "./FilesWrite";
 import type { Group } from "./Group";
 import type { HeightGranted } from "./HeightGranted";
 import type { HostFetch } from "./HostFetch";
+import type { HostFetchHop } from "./HostFetchHop";
+import type { HostFetchHopOpen } from "./HostFetchHopOpen";
 import type { HostFetchOpen } from "./HostFetchOpen";
 import type { HttpMethod } from "./HttpMethod";
 import type { HttpResponse } from "./HttpResponse";
@@ -76,6 +80,7 @@ import type { OpenMenu } from "./OpenMenu";
 import type { OpenedFileSave } from "./OpenedFileSave";
 import type { OpenedFileSaved } from "./OpenedFileSaved";
 import type { PeopleHere } from "./PeopleHere";
+import type { PixelSize } from "./PixelSize";
 import type { RandomBytes } from "./RandomBytes";
 import type { ReportWork } from "./ReportWork";
 import type { RequestFrames } from "./RequestFrames";
@@ -210,6 +215,7 @@ export const CAPABILITY_GROUP: Readonly<Record<Capability, Group>> = {
   "storage.node.authored": "storage",
   "net.host": "net",
   "net.host.private": "net",
+  "net.host.public": "net",
   "net.server": "net",
   "ihttp.serve": "ihttp",
   "ihttp.call": "ihttp",
@@ -263,6 +269,8 @@ export const OPS = [
   { group: "canvas", op: 1, name: "CanvasMeasure", granted_by: ["canvas"] },
   { group: "canvas", op: 2, name: "CanvasDraw", granted_by: ["canvas"] },
   { group: "canvas", op: 3, name: "MeasureText", granted_by: ["canvas"] },
+  { group: "canvas", op: 4, name: "CanvasPixels", granted_by: ["canvas"] },
+  { group: "canvas", op: 5, name: "CanvasPixelSize", granted_by: ["canvas"] },
   { group: "ui", op: 1, name: "SetToolbar", granted_by: ["ui"] },
   { group: "ui", op: 2, name: "OpenMenu", granted_by: ["ui"] },
   { group: "ui", op: 3, name: "ShowDialog", granted_by: ["ui"] },
@@ -304,11 +312,13 @@ export const OPS = [
   { group: "storage", op: 10, name: "StoreFileRead", granted_by: ["storage.files"] },
   { group: "storage", op: 11, name: "StoreFileList", granted_by: ["storage.files"] },
   { group: "storage", op: 12, name: "KvListAuthored", granted_by: ["storage.node.authored"] },
-  { group: "net", op: 1, name: "HostFetch", granted_by: ["net.host"] },
+  { group: "net", op: 1, name: "HostFetch", granted_by: ["net.host", "net.host.public"] },
   { group: "net", op: 2, name: "ServerFetch", granted_by: ["net.server"] },
-  { group: "net", op: 3, name: "HostFetchOpen", granted_by: ["net.host"] },
-  { group: "net", op: 4, name: "NetStreamRead", granted_by: ["net.host"] },
-  { group: "net", op: 5, name: "NetStreamClose", granted_by: ["net.host"] },
+  { group: "net", op: 3, name: "HostFetchOpen", granted_by: ["net.host", "net.host.public"] },
+  { group: "net", op: 4, name: "NetStreamRead", granted_by: ["net.host", "net.host.public"] },
+  { group: "net", op: 5, name: "NetStreamClose", granted_by: ["net.host", "net.host.public"] },
+  { group: "net", op: 6, name: "HostFetchHop", granted_by: ["net.host", "net.host.public"] },
+  { group: "net", op: 7, name: "HostFetchHopOpen", granted_by: ["net.host", "net.host.public"] },
   { group: "ihttp", op: 1, name: "IhttpServe", granted_by: ["ihttp.serve", "ihttp.p2p.serve"] },
   { group: "ihttp", op: 2, name: "IhttpRespond", granted_by: ["ihttp.serve", "ihttp.p2p.serve"] },
   { group: "ihttp", op: 3, name: "IhttpCall", granted_by: ["ihttp.call", "ihttp.p2p.call"] },
@@ -344,6 +354,8 @@ export type OpArgs = {
   CanvasMeasure: CanvasMeasure;
   CanvasDraw: CanvasDraw;
   MeasureText: MeasureText;
+  CanvasPixels: CanvasPixels;
+  CanvasPixelSize: CanvasPixelSize;
   SetToolbar: SetToolbar;
   OpenMenu: OpenMenu;
   ShowDialog: ShowDialog;
@@ -390,6 +402,8 @@ export type OpArgs = {
   HostFetchOpen: HostFetchOpen;
   NetStreamRead: NetStreamRead;
   NetStreamClose: NetStreamClose;
+  HostFetchHop: HostFetchHop;
+  HostFetchHopOpen: HostFetchHopOpen;
   IhttpServe: IhttpServe;
   IhttpRespond: IhttpRespond;
   IhttpCall: IhttpCall;
@@ -425,6 +439,8 @@ export type OpReplies = {
   CanvasMeasure: CanvasSize;
   CanvasDraw: null;
   MeasureText: TextMetrics;
+  CanvasPixels: null;
+  CanvasPixelSize: PixelSize;
   SetToolbar: null;
   OpenMenu: null;
   ShowDialog: null;
@@ -471,6 +487,8 @@ export type OpReplies = {
   HostFetchOpen: StreamHead;
   NetStreamRead: StreamChunk;
   NetStreamClose: null;
+  HostFetchHop: HttpResponse;
+  HostFetchHopOpen: StreamHead;
   IhttpServe: null;
   IhttpRespond: null;
   IhttpCall: null;

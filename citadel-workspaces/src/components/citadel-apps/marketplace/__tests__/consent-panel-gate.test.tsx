@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ConsentPanel } from '../ConsentPanel';
 import { listedApps, type ListedApp } from '@/lib/citadel-apps/listing-model';
+import { CAPABILITY_COPY, OFF_UNTIL_ALLOWED } from '@/lib/citadel-apps/capability-copy';
 import { consentRows, type ConsentRow } from '@/lib/citadel-apps/consent-model';
 import type { Tri } from '@/lib/citadel-apps/scope-options';
 import type { Clock } from '@/lib/host-ports/clock';
@@ -27,6 +28,26 @@ const setVisibility = (state: DocumentVisibilityState): void => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
   act(() => { document.dispatchEvent(new Event('visibilitychange')); });
 };
+
+describe('what the consent panel says', () => {
+  it('any public web site is explained in full beside its switch, which is off; control: no other row is', () => {
+    const app: ListedApp = listedApps([listingOf({ capabilities: [cap('canvas'), cap('net.host.public', true)] })])[0];
+    const rows: ConsentRow[] = consentRows(app.manifest, new Set(OFF_UNTIL_ALLOWED), { holds: (): Tri => 'yes' }, 'root');
+    render(<ConsentPanel app={app} scopeSentence="Just you" whoSees="Only you will be able to open it." rows={rows} onToggle={() => {}} surfaces={null} trust={{ kind: 'first-time' }} problem={null} onAsk={null} onInstall={() => {}} onBack={() => {}} clock={clock} />);
+    expect(screen.getAllByTestId('apps-consent-detail').map((e: HTMLElement) => e.textContent)).toEqual([CAPABILITY_COPY['net.host.public'].detail]);
+    expect(screen.getByRole('switch', { name: 'Allow: Open any public web site you ask it to' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByTestId('apps-consent-could-send'), 'it reads nothing of the workspace').toBeNull();
+  });
+
+  it('beside something it reads, the same row says it could send it to any site', () => {
+    const app: ListedApp = listedApps([listingOf({ capabilities: [cap('files.read'), cap('net.host.public', true)] })])[0];
+    const rows: ConsentRow[] = consentRows(app.manifest, new Set(OFF_UNTIL_ALLOWED), { holds: (): Tri => 'yes' }, 'root');
+    render(<ConsentPanel app={app} scopeSentence="Just you" whoSees="Only you will be able to open it." rows={rows} onToggle={() => {}} surfaces={null} trust={{ kind: 'first-time' }} problem={null} onAsk={null} onInstall={() => {}} onBack={() => {}} clock={clock} />);
+    const said: HTMLElement = screen.getByTestId('apps-consent-could-send');
+    expect(said.textContent).toBe('It can also read files stored in this workspace, and could send that to any site.');
+    expect(said.closest('[data-testid="apps-consent-row"]')?.getAttribute('data-cap')).toBe('net.host.public');
+  });
+});
 
 describe('the consent gate', () => {
   afterEach(() => { setVisibility('visible'); clock = new ManualClock(); });
@@ -142,5 +163,20 @@ describe('the consent gate when the timer and the clock disagree', () => {
     hand.fire(600);
     expect(install().disabled).toBe(false);
     expect(hand.pending).toBe(0);
+  });
+});
+
+describe('memory above what every app may have', () => {
+  const shown = (memory_pages: number): string | null => {
+    const limits: ListedApp['manifest']['limits'] = { ...APP.manifest.limits, memory_pages };
+    const { unmount } = render(<ConsentPanel app={{ ...APP, manifest: { ...APP.manifest, limits } }} scopeSentence="Just you" whoSees="" rows={ROWS} onToggle={() => {}} surfaces={null} trust={{ kind: 'first-time' }} problem={null} onAsk={null} onInstall={() => {}} onBack={() => {}} clock={clock} />);
+    const text: string | null = screen.queryByTestId('apps-consent-memory')?.textContent ?? null;
+    unmount();
+    return text;
+  };
+
+  it('is said to the person who installs it, and nothing is said of the rest', () => {
+    expect(shown(1024)).toBeNull();
+    expect(shown(4096)).toMatch(/up to 256 MB of memory/);
   });
 });

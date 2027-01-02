@@ -44,7 +44,7 @@ function mounted(agent: FakeAgent): { r: Rig; host: HTMLDivElement } {
   const kernel: FakeRuntimeKernel = new FakeRuntimeKernel(release(opensAtInit(), ['citadel.session'], { capabilities: CAPABILITIES, limits: LIMITS }));
   const r: Rig = rig(kernel, {
     portWorld: async () => ({
-      transport: kernel, agent, agentSession: { cid: 42n }, log: { LogWrite: () => ({ ok: null }) },
+      transport: kernel, agent, agentSession: { cid: 42n, handsBackRedirects: true, opensPublicWeb: true }, log: { LogWrite: () => ({ ok: null }) },
       pushes: () => (): void => undefined, sha256Hex: async (b: Uint8Array): Promise<string> => sha256Hex(b),
       nowMs: (): number => Date.now(), every: () => (): void => undefined,
       // Nothing here asks the peer planes: the app neither serves, calls nor opens a topic.
