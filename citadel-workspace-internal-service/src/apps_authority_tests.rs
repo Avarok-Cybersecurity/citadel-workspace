@@ -124,3 +124,32 @@ fn other_traffic_is_unrelated() {
 #[cfg(unix)]
 #[path = "apps_authority_session_tests.rs"]
 mod session;
+
+/// An older server's answer has no `public`, and a newer one may say more than this agent knows:
+/// the first allows no public site, and neither loses the hosts.
+#[test]
+fn an_answer_from_an_older_or_newer_server_keeps_its_hosts() {
+    let answer = |more: &str| {
+        format!(
+            r#"{{"Response":{{"Apps":{{"HostNetGrant":{{"install_id":"inst-1","tag":9,"grant":{{"app_id":"a.b","hosts":["api.acme.com"],"private":false,"servers":[],"session":null{more}}}}}}}}}}}"#
+        )
+    };
+    for (more, public) in [
+        ("", false),
+        (r#","public":true"#, true),
+        (r#","public":true,"later":1"#, true),
+    ] {
+        let signal = WorkspaceHostNetAuthority.classify(answer(more).as_bytes());
+        let AuthoritySignal::Grant {
+            grant: Some(grant), ..
+        } = signal
+        else {
+            panic!("not read as a grant: {more}")
+        };
+        assert_eq!(
+            (grant.hosts, grant.public),
+            (vec!["api.acme.com".to_string()], public),
+            "{more}"
+        );
+    }
+}
