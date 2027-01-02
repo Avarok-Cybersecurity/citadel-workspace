@@ -10,7 +10,8 @@ import { effectiveGrant, type Capability } from './capabilities';
 import type { PortInvoker } from './dispatch';
 import { parseArgs } from './op-args';
 import { findOp, invokePort, type OpEntry } from './ops';
-import type { HostPorts, PortReply } from './ports';
+import type { HostPorts, LogPort, PortReply } from './ports';
+import type { WorkerChannel } from './worker-protocol';
 
 export function directInvoker(ports: HostPorts): PortInvoker {
   return { invoke: (entry: OpEntry, args: CborMap): PortReply | undefined => invokePort(ports, entry, args) };
@@ -31,3 +32,11 @@ export function regrantedCall(ports: HostPorts, granted: ReadonlySet<Capability>
   if (!entry.admits(checked, effectiveGrant(granted))) return { refused: 'ungranted' };
   return invokePort(ports, entry, checked) ?? { refused: { unavailable: entry.port } };
 }
+
+/** A log line is answered in the worker, and the page is told of it. */
+export const logToPage = (channel: Pick<WorkerChannel, 'post'>): LogPort => ({
+  LogWrite: ({ level, message }) => {
+    channel.post({ kind: 'log', level, message });
+    return { ok: null };
+  },
+});
