@@ -26,6 +26,10 @@ async function sunk(page, address) {
   await page.goto(address);
   await page.getByTestId('desk-filament').waitFor();
   await settled(page);
+  // The stage measures itself after it is drawn (a ResizeObserver), and the window in front is laid in what it measured:
+  // for a moment after the page has settled the window can still be the size of the room before. Seen in CI once, 16px
+  // too tall. The desktop is looked at once it has laid itself out; a window that stays under the line still fails below.
+  await page.waitForFunction(() => document.querySelector('[data-testid="desk-window-1"]').getBoundingClientRect().bottom <= document.querySelector('[data-testid="desk-filament"]').getBoundingClientRect().y + 0.5, null, { timeout: 5000 }).catch(() => undefined);
 }
 
 async function aSunkBarLeavesAWayBackForAMouseAndAKey({ page, url, viewport }) {
